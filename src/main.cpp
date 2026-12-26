@@ -245,6 +245,7 @@ std::optional<Menu::Input> menu_input(SDL_GamepadButton button)
 constexpr std::string_view ORIGINAL_DISTANCE = "original_distance=1";
 constexpr std::string_view SOLID_OBJECTS = "solid_objects=1";
 constexpr std::string_view BLACK_SURROUNDINGS = "black_surroundings=1";
+constexpr std::string_view HEAD_AIM = "head_aim=1";
 
 Settings load_settings(std::filesystem::path const& path)
 {
@@ -257,6 +258,8 @@ Settings load_settings(std::filesystem::path const& path)
       settings.solid_objects = true;
     } else if (line == BLACK_SURROUNDINGS) {
       settings.black_surroundings = true;
+    } else if (line == HEAD_AIM) {
+      settings.head_aim = true;
     }
   }
   return settings;
@@ -269,7 +272,8 @@ void save_settings(std::filesystem::path const& path, Settings const& settings)
   std::ofstream out(path);
   out << (settings.original_distance ? ORIGINAL_DISTANCE : "original_distance=0") << '\n'
       << (settings.solid_objects ? SOLID_OBJECTS : "solid_objects=0") << '\n'
-      << (settings.black_surroundings ? BLACK_SURROUNDINGS : "black_surroundings=0") << '\n';
+      << (settings.black_surroundings ? BLACK_SURROUNDINGS : "black_surroundings=0") << '\n'
+      << (settings.head_aim ? HEAD_AIM : "head_aim=0") << '\n';
   if (!out.flush()) {
     SDL_Log("Cannot write %s", path.c_str());
   }
@@ -288,8 +292,8 @@ private:
   void open_menu();
   void after_menu();
   void update(double elapsed);
-  void draw(double elapsed);
-  bool draw_vr(std::optional<RiftView> const& view, int width, int height);
+  void draw(double elapsed, std::optional<vr::Eyes> const& eyes);
+  void draw_vr(std::optional<RiftView> const& view, vr::Eyes const& eyes, int width, int height);
   void queue_audio(float const* samples, int count);
   double queued_audio() const;
 
@@ -574,27 +578,20 @@ void App::update(double elapsed)
   }
 }
 
-/** Returns false if the headset shows nothing */
-bool App::draw_vr(std::optional<RiftView> const& view, int width, int height)
+void App::draw_vr(std::optional<RiftView> const& view, vr::Eyes const& eyes, int width, int height)
 {
-  auto const eyes = m_vr->begin_frame();
-  m_quit |= m_vr->exit_requested();
-  if (!eyes) {
-    return false;
-  }
   unsigned const menu = m_menu.is_open() ? m_overlay.draw_texture(m_menu, m_machine) : 0;
   for (int i = 0; i < 2; ++i) {
     m_vr->begin_eye(i);
-    m_renderer.draw_eye(m_machine, view, m_clock, (*eyes)[static_cast<size_t>(i)],
+    m_renderer.draw_eye(m_machine, view, m_clock, eyes[static_cast<size_t>(i)],
                         m_vr->width(i), m_vr->height(i), menu);
     m_vr->end_eye(i);
   }
   m_vr->end_frame();
   m_vr->mirror(width, height);
-  return true;
 }
 
-void App::draw(double elapsed)
+void App::draw(double elapsed, std::optional<vr::Eyes> const& eyes)
 {
   // The machine advances in steps of a frame, follow it smoothly
   m_clock += m_menu.is_open() ? 0 : elapsed;
@@ -617,7 +614,9 @@ void App::draw(double elapsed)
   m_renderer.set_original_distance(m_settings.original_distance);
   m_renderer.set_solid_objects(m_settings.solid_objects);
   m_renderer.set_black_surroundings(m_settings.black_surroundings);
-  if (!m_vr || !draw_vr(view, width, height)) {
+  if (eyes) {
+    draw_vr(view, *eyes, width, height);
+  } else {
     m_renderer.draw(m_machine, view, m_clock, width, height);
     if (m_menu.is_open()) {
       m_overlay.draw(m_menu, m_machine, width, height);
@@ -637,8 +636,16 @@ void App::run()
     while (SDL_PollEvent(&event)) {
       handle_event(event);
     }
+    // Use the same predicted head orientation for input and for both eyes.
+    std::optional<vr::Eyes> eyes;
+    if (m_vr) {
+      eyes = m_vr->begin_frame();
+      m_quit |= m_vr->exit_requested();
+      m_machine.set_head_aim(eyes && m_settings.head_aim ? std::optional{head_aim(*eyes)}
+                                                       : std::nullopt);
+    }
     update(elapsed);
-    draw(elapsed);
+    draw(elapsed, eyes);
     // Without vsync, or while hidden, do not spin
     uint64_t const used = SDL_GetTicksNS() - start;
     constexpr uint64_t MIN_FRAME = 4'000'000;

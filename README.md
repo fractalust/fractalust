@@ -76,11 +76,19 @@ it, so aiming is the same. Everything outside of the rifts, and the original
 graphics, are a flat screen. F12 or pressing the right stick makes the current
 place and direction of the head the new center.
 
-"Around cockpit" in the menu, only there with `--vr`, can be changed from "Rift" to
-"Black". The rift is then only visible through the window of the cockpit.
+With `--vr` the pause menu (F10 or Start) remembers two more settings.
 
-Keyboard and gamepad work as usual, the controllers of the headset are not
-supported. The window needs the focus, it shows the picture of the left eye. See
+- Change "Aim" from "Joystick" to "Head" to aim where you look. The crosshair
+  follows the direction of the headset up to the edges of the cockpit window.
+  The left stick still drives and the fire buttons work as usual. On the keyboard,
+  hold Up to drive, use Left and Right to turn and press Ctrl to fire. To use
+  the cockpit buttons, look down to the bottom of the window and press Down
+  and Ctrl together.
+- Change "Around cockpit" from "Rift" to "Black" to see the rift only through
+  the window of the cockpit.
+
+Headset controllers are not supported. The window needs the focus and shows
+the picture of the left eye. See
 [docs/vr.md](docs/vr.md) for details and problems with SteamVR on NixOS.
 
 ## Menu

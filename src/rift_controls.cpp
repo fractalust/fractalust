@@ -41,6 +41,10 @@ constexpr uint8_t MODE_LOWER = 1;
 constexpr uint8_t MODE_UPPER = 0x80;
 
 constexpr int ACTION_TICKS = 25; // 0.5 seconds
+constexpr int MIN_X = 0x30;
+constexpr int MAX_X = 0xd0;
+constexpr int MIN_Y = 0x05;
+constexpr int MAX_Y = 0x5b;
 
 bool has_upper_buttons(uint8_t const* ram)
 {
@@ -72,6 +76,24 @@ uint8_t move(uint8_t position, float amount, float& rest, int min, int max)
 }
 
 } // namespace
+
+RiftAim head_aim(vr::Eyes const& eyes)
+{
+  // The negative third row of each view is forward in seat space. Use the
+  // bisector for canted displays. Like the crosshair, it is at infinity.
+  auto const& left = eyes[0].view;
+  auto const& right = eyes[1].view;
+  double const x = -left[2] - right[2];
+  double const y = -left[6] - right[6];
+  // Keep the cursor at the edge when looking past the sides of the cockpit.
+  double const depth = std::max(left[10] + right[10], 1e-6);
+
+  // One step of the crosshair is two pixels across or one line up.
+  double const column = 0x80 + (RIFT_FOCAL_PIXELS / 2) * x / depth;
+  double const line = 0x30 + RIFT_FOCAL_LENGTH * y / depth;
+  return {static_cast<uint8_t>(std::clamp<long>(std::lround(column), MIN_X, MAX_X)),
+          static_cast<uint8_t>(std::clamp<long>(std::lround(line), MIN_Y, MAX_Y))};
+}
 
 bool PadState::idle() const
 {
@@ -110,7 +132,7 @@ uint8_t RiftControls::set_pad(PadState const& pad, uint8_t const* ram)
   return bits;
 }
 
-void RiftControls::handle(uint16_t addr, c64_t& sys)
+void RiftControls::handle(uint16_t addr, c64_t& sys, std::optional<RiftAim> const& head)
 {
   uint8_t* ram = sys.ram;
   if (!is_driving(ram)) {
@@ -119,7 +141,22 @@ void RiftControls::handle(uint16_t addr, c64_t& sys)
     m_in_action = false;
     return;
   }
+  if (head && addr == DRAW_CROSSHAIR) {
+    // After the joystick moves it, before the game sets the sprite registers
+    // and uses the same position for firing.
+    ram[CROSSHAIR_X] = head->x;
+    ram[CROSSHAIR_Y] = head->y;
+    ram[CROSSHAIR_SPEED_X] = 0;
+    ram[CROSSHAIR_SPEED_Y] = 0;
+    return;
+  }
   if (!m_active) {
+    if (head && addr == STEERING_DONE) {
+      // The cursor keys drive instead of looking at an edge to steer.
+      uint8_t const keys = sys.joy_joy1_mask;
+      float const x = ((keys & C64_JOYSTICK_RIGHT) != 0) - ((keys & C64_JOYSTICK_LEFT) != 0);
+      steer(ram, x, keys & C64_JOYSTICK_UP ? 1 : 0);
+    }
     if (m_released && addr == TICK_AIM) {
       navigate(sys);
       m_released = false;
@@ -129,19 +166,25 @@ void RiftControls::handle(uint16_t addr, c64_t& sys)
 
   switch (addr) {
   case STEERING_DONE:
-    steer(ram);
+    steer(ram, m_pad.move_x, m_pad.move_y);
     break;
   case TICK_AIM:
     navigate(sys);
-    // Tells the automatic aiming to not interfere
-    ram[JOYSTICK] &= static_cast<uint8_t>(~direction_bits(m_pad.aim_x, m_pad.aim_y));
+    if (!head) {
+      // Tells the automatic aiming to not interfere
+      ram[JOYSTICK] &= static_cast<uint8_t>(~direction_bits(m_pad.aim_x, m_pad.aim_y));
+    }
     break;
   case TICK_CURSOR:
     m_crosshair_x = ram[CROSSHAIR_X];
     m_crosshair_y = ram[CROSSHAIR_Y];
     break;
   case TICK_FIRE:
-    aim(ram);
+    if (!head) {
+      aim(ram);
+    }
+    // Down and fire would switch to the buttons
+    ram[JOYSTICK] |= 0x0f;
     begin_action(ram);
     break;
   case TICK_DONE:
@@ -152,18 +195,18 @@ void RiftControls::handle(uint16_t addr, c64_t& sys)
   }
 }
 
-void RiftControls::steer(uint8_t* ram) const
+void RiftControls::steer(uint8_t* ram, float x, float y) const
 {
   // The game has set all this from the position of the crosshair
-  float const amount = std::abs(m_pad.move_x);
+  float const amount = std::abs(x);
   int turn = static_cast<int>(std::lround(static_cast<float>(ram[TURN_RATE]) * amount));
   if (amount > 0) {
     turn = std::max(turn, 1);
   }
-  ram[TURN] = static_cast<uint8_t>(m_pad.move_x < 0 ? -turn : turn);
+  ram[TURN] = static_cast<uint8_t>(x < 0 ? -turn : turn);
 
   // Full speed also when steering a bit
-  float const speed = std::clamp(m_pad.move_y * 1.4f, 0.0f, 1.0f);
+  float const speed = std::clamp(y * 1.4f, 0.0f, 1.0f);
   ram[DRIVING] = speed > 0 ? 1 : 0;
   ram[SPEED] = static_cast<uint8_t>(static_cast<float>(ram[SPEED]) * speed);
 }
@@ -209,15 +252,15 @@ void RiftControls::navigate(c64_t& sys)
 
 void RiftControls::aim(uint8_t* ram)
 {
-  // Of the 50 per second. The crosshair can be at $30 to $D0 and $05 to $5B.
+  // Per tick, 50 per second.
   constexpr float SPEED_X = 4;
   constexpr float SPEED_Y = 2.5f;
 
   if (m_pad.aim_x != 0 || m_pad.aim_y != 0) {
     ram[CROSSHAIR_X] = move(m_crosshair_x, m_pad.aim_x * std::abs(m_pad.aim_x) * SPEED_X,
-                            m_rest_x, 0x30, 0xd0);
+                            m_rest_x, MIN_X, MAX_X);
     ram[CROSSHAIR_Y] = move(m_crosshair_y, m_pad.aim_y * std::abs(m_pad.aim_y) * SPEED_Y,
-                            m_rest_y, 0x05, 0x5b);
+                            m_rest_y, MIN_Y, MAX_Y);
     ram[CROSSHAIR_SPEED_X] = 0;
     ram[CROSSHAIR_SPEED_Y] = 0;
   } else if ((ram[JOYSTICK] & 0x0f) == 0x0f) {
@@ -225,8 +268,6 @@ void RiftControls::aim(uint8_t* ram)
     ram[CROSSHAIR_X] = m_crosshair_x;
     ram[CROSSHAIR_Y] = m_crosshair_y;
   }
-  // Down and fire would switch to the buttons
-  ram[JOYSTICK] |= 0x0f;
 }
 
 void RiftControls::begin_action(uint8_t* ram)

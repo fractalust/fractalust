@@ -161,17 +161,23 @@ int main()
   press({BACK});
   CHECK(!menu.is_open());
 
-  // Only with a headset there is one more setting
-  CHECK(!settings.black_surroundings);
+  // The headset has two more settings
+  CHECK(!settings.black_surroundings && !settings.head_aim);
   Menu vr_menu(states, machine, settings, true);
   menu.open();
   vr_menu.open();
-  CHECK(vr_menu.items().size() == menu.items().size() + 1);
+  CHECK(vr_menu.items().size() == menu.items().size() + 2);
+  vr_menu.input(UP);
+  CHECK(vr_menu.items().back() == "Aim: Joystick");
+  vr_menu.input(CONFIRM);
+  CHECK(settings.head_aim && vr_menu.items().back() == "Aim: Head");
+  vr_menu.input(RIGHT);
+  CHECK(!settings.head_aim && vr_menu.items().back() == "Aim: Joystick");
   vr_menu.input(UP);
   vr_menu.input(CONFIRM);
-  CHECK(settings.black_surroundings && vr_menu.items().back() == "Around cockpit: Black");
+  CHECK(settings.black_surroundings && vr_menu.items()[6] == "Around cockpit: Black");
   vr_menu.input(LEFT);
-  CHECK(!settings.black_surroundings && vr_menu.items().back() == "Around cockpit: Rift");
+  CHECK(!settings.black_surroundings && vr_menu.items()[6] == "Around cockpit: Rift");
 
   CHECK((wrap_text("one two three", 7) == std::vector<std::string>{"one two", "three"}));
   CHECK((wrap_text("abcdef", 4) == std::vector<std::string>{"abcd", "ef"}));

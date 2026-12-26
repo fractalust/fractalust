@@ -188,7 +188,7 @@ void Machine::on_tick(void* user_data, uint64_t pins)
   if ((sys.cpu.irq_pip & 0x400) || (sys.cpu.nmi_pip & 0xfc00)) {
     return;
   }
-  self.m_controls.on_instruction(addr, sys);
+  self.m_controls.on_instruction(addr, sys, self.m_head_aim);
   if (addr < 0xe000 || !is_trap(addr)) {
     return;
   }

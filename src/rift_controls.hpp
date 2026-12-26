@@ -1,14 +1,24 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
 
-// Controls for gamepads. The game has one joystick for a crosshair that also
-// steers the rover and has to leave the window to use the buttons below. Here
-// all of that is separate, see docs/engine.md.
+// Controls for gamepads and headsets. The game has one joystick for a crosshair
+// that also steers the rover and has to leave the window to use the buttons
+// below. Here all of that is separate, see docs/engine.md.
 
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 #include "chips.h"
+#include "vr_math.hpp"
+
+struct RiftAim
+{
+  uint8_t x, y; // crosshair coordinates, right and up
+};
+
+/** Project the direction of the head into the cockpit window. */
+RiftAim head_aim(vr::Eyes const& eyes);
 
 struct PadState
 {
@@ -36,14 +46,16 @@ public:
   void release() { m_released = true; }
 
   /** To be called for each instruction, before it runs */
-  void on_instruction(uint16_t addr, c64_t& sys)
+  void on_instruction(uint16_t addr, c64_t& sys,
+                      std::optional<RiftAim> const& head = std::nullopt)
   {
     if (addr == FRAME_BEGIN) {
       m_in_rift = true;
     } else if (addr == GAME_INIT || addr == SHIP_INIT) {
       m_in_rift = false;
-    } else if (addr == STEERING_DONE || (addr >= CONTROLS_BEGIN && addr <= CONTROLS_END)) {
-      handle(addr, sys);
+    } else if (addr == STEERING_DONE || (addr >= CONTROLS_BEGIN && addr <= CONTROLS_END) ||
+               (addr == DRAW_CROSSHAIR && head)) {
+      handle(addr, sys, head);
     }
   }
 
@@ -54,10 +66,11 @@ private:
   static constexpr uint16_t STEERING_DONE = 0x1be2;
   static constexpr uint16_t CONTROLS_BEGIN = 0x22e9;
   static constexpr uint16_t CONTROLS_END = 0x22f2;
+  static constexpr uint16_t DRAW_CROSSHAIR = 0x3f7b;
 
   bool is_driving(uint8_t const* ram) const;
-  void handle(uint16_t addr, c64_t& sys);
-  void steer(uint8_t* ram) const;
+  void handle(uint16_t addr, c64_t& sys, std::optional<RiftAim> const& head);
+  void steer(uint8_t* ram, float x, float y) const;
   void navigate(c64_t& sys);
   void aim(uint8_t* ram);
   void begin_action(uint8_t* ram);

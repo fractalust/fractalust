@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
 
-// Tests the gamepad controls on made up memory of the game
+// Tests gamepad and headset controls on made up memory of the game
 
 #include <cstdio>
 #include <cstdlib>
@@ -46,19 +46,23 @@ int main()
   ram[0xfee2] = 0x30;
   ram[0xfeea] = 1; // last buttons
   ram[0xfeeb] = 5;
+  std::optional<RiftAim> head;
   // One run of the interrupt, returns the mode in which fire was pressed or -1
   auto const tick = [&] {
-    joystick = 0xff;
-    controls.on_instruction(0x22e9, *sys);
-    controls.on_instruction(0x22ec, *sys);
-    controls.on_instruction(0x22ef, *sys);
+    joystick = static_cast<uint8_t>(~sys->joy_joy1_mask);
+    controls.on_instruction(0x22e9, *sys, head);
+    controls.on_instruction(0x22ec, *sys, head);
+    if (mode == 0) {
+      controls.on_instruction(0x3f7b, *sys, head);
+    }
+    controls.on_instruction(0x22ef, *sys, head);
     int const pressed = fire_latch == 0xff && !(joystick & C64_JOYSTICK_BTN) ? mode : -1;
-    controls.on_instruction(0x22f2, *sys);
+    controls.on_instruction(0x22f2, *sys, head);
     return pressed;
   };
   auto const steer = [&] {
     ram[0xfe94] = 40; // the game has calculated the speed
-    controls.on_instruction(0x1be2, *sys);
+    controls.on_instruction(0x1be2, *sys, head);
   };
 
   // The first menu of the ship, before the game sets the flag for it
@@ -147,5 +151,40 @@ int main()
   mode = 0x80;
   tick();
   CHECK(mode == 0x80);
+
+  // Looking at the edge without a gamepad moves only the crosshair.
+  head = RiftAim{0xd0, 0x5b};
+  mode = 0;
+  ram[0xfee3] = ram[0xfee4] = 10;
+  tick();
+  steer();
+  CHECK(ram[0xfee1] == 0xd0 && ram[0xfee2] == 0x5b);
+  CHECK(ram[0xfee3] == 0 && ram[0xfee4] == 0);
+  CHECK(ram[0xfe92] == 0 && ram[0xfe8d] == 0);
+  sys->joy_joy1_mask = C64_JOYSTICK_UP | C64_JOYSTICK_LEFT;
+  steer();
+  CHECK(ram[0xfe92] == 0xfc && ram[0xfe94] == 40);
+
+  // The left stick still drives. Fire sees the head position even when
+  // the right stick is held. Switching back resumes relative movement.
+  head = RiftAim{0x60, 0x20};
+  pad = {};
+  pad.aim_x = 1;
+  pad.move_x = 1;
+  pad.fire = true;
+  fire_latch = 0xff;
+  sys->joy_joy1_mask = controls.set_pad(pad, ram);
+  CHECK(tick() == 0);
+  CHECK(ram[0xfee1] == 0x60 && ram[0xfee2] == 0x20);
+  steer();
+  CHECK(ram[0xfe92] == 4);
+  head.reset();
+  tick();
+  CHECK(ram[0xfee1] == 0x64 && ram[0xfee2] == 0x20);
+
+  ram[0xffca] = 1;
+  head = RiftAim{0x80, 0x30};
+  tick();
+  CHECK(ram[0xfee1] == 0x64 && ram[0xfee2] == 0x20);
   return EXIT_SUCCESS;
 }

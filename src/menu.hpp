@@ -14,6 +14,7 @@ struct Settings
   bool original_distance = false; // see only as far as in the original
   bool solid_objects = false;     // models instead of pictures
   bool black_surroundings = false; // headset: see the rift only through the window
+  bool head_aim = false;          // headset: aim where the head points
 };
 
 class Menu

@@ -451,13 +451,7 @@ std::optional<vr::Eyes> VrSession::begin_frame()
 
   if (s.recenter) {
     s.recenter = false;
-    vr::Matrix head = to_matrix(s.views[0].pose);
-    auto const& a = s.views[0].pose.position;
-    auto const& b = s.views[1].pose.position;
-    head[12] = (a.x + b.x) / 2;
-    head[13] = (a.y + b.y) / 2;
-    head[14] = (a.z + b.z) / 2;
-    s.seat = vr::level_seat(head);
+    s.seat = vr::level_seat(to_matrix(s.views[0].pose), to_matrix(s.views[1].pose));
   }
   vr::Eyes eyes;
   for (size_t i = 0; i < 2; ++i) {

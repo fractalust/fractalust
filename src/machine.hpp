@@ -66,6 +66,9 @@ public:
   /** Steer with the joystick again */
   void release_pad() { m_controls.release(); }
 
+  /** Current headset input, independent of saved gamepad state */
+  void set_head_aim(std::optional<RiftAim> aim) { m_head_aim = aim; }
+
   /** Answer the crack intro, documentation and trainer pages */
   void skip_intro();
 
@@ -111,6 +114,7 @@ private:
   std::unique_ptr<c64_t> m_sys;
   Trace* m_trace = nullptr;
   RiftControls m_controls;
+  std::optional<RiftAim> m_head_aim;
   RiftFrame m_rift;
   RiftFrame m_rift_pending;
   int m_rift_number = 0; // last one loaded, 1 to 20

@@ -7,7 +7,7 @@
 
 namespace {
 
-enum MainItem { RESUME, SAVE, LOAD, DISTANCE, OBJECTS, SYMBOLS, SURROUNDINGS };
+enum MainItem { RESUME, SAVE, LOAD, DISTANCE, OBJECTS, SYMBOLS, SURROUNDINGS, AIM };
 
 } // namespace
 
@@ -54,6 +54,7 @@ void Menu::show(Page page, int selected)
     if (m_vr) {
       m_items.push_back(std::string("Around cockpit: ") +
                         (m_settings.black_surroundings ? "Black" : "Rift"));
+      m_items.push_back(std::string("Aim: ") + (m_settings.head_aim ? "Head" : "Joystick"));
     }
     break;
   case Page::SAVE:
@@ -114,6 +115,7 @@ void Menu::toggle()
   case DISTANCE: setting = &m_settings.original_distance; break;
   case OBJECTS: setting = &m_settings.solid_objects; break;
   case SURROUNDINGS: setting = &m_settings.black_surroundings; break;
+  case AIM: setting = &m_settings.head_aim; break;
   default: return;
   }
   *setting = !*setting;
@@ -143,7 +145,8 @@ void Menu::confirm()
       case LOAD: show(Page::LOAD); break;
       case DISTANCE:
       case OBJECTS:
-      case SURROUNDINGS: toggle(); break;
+      case SURROUNDINGS:
+      case AIM: toggle(); break;
       case SYMBOLS: show(Page::SYMBOLS); break;
       default: break;
       }

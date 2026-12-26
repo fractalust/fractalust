@@ -25,6 +25,18 @@ the angles of the cockpit window is the same as that of `rift_matrix()`, which
 - Saucers and hulks are in the game's memory for all directions, also behind.
 - "Objects: Pictures" are upright pictures that face the seat.
 
+## Head aiming
+
+With "Aim: Head", the game uses the same OpenXR views for input and drawing.
+`head_aim()` takes the direction halfway between the eyes in seat coordinates.
+Only rotation matters because the crosshair is at infinity. Each horizontal
+step of the crosshair is two pixels and each vertical step is one line.
+
+At `$3F7B` the joystick has moved the cursor and the game is about to set the
+sprite position. Writing the new coordinates here puts the crosshair and the
+shot at the same place. At `$1BE2` the left stick or cursor keys steer the rover
+so that looking at the edge of the window doesn't move it.
+
 ## OpenXR
 
 The window's context is GLX, or EGL if the runtime has `XR_MNDX_egl_enable` as

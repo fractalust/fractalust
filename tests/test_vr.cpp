@@ -9,6 +9,7 @@
 #include <numbers>
 
 #include "rift.hpp"
+#include "rift_controls.hpp"
 #include "vr_math.hpp"
 
 #define CHECK(expr)                                                   \
@@ -62,15 +63,39 @@ int main()
   CHECK(near(transform(eyes[1].view, {0, 0, -1, 1}), {-0.032, 0, -1, 1}));
   CHECK(near(transform(vr::scale_distance(eyes[0].view, 0), {0, 0, -1, 1}), {0, 0, -1, 1}));
 
+  // The crosshair is at infinity too. Head position and eye spacing do not move it.
+  eyes[0].view[12] += 0.1;
+  eyes[1].view[12] += 0.1;
+  RiftAim aim = head_aim(eyes);
+  CHECK(aim.x == 0x80 && aim.y == 0x30);
+  // A point 96 pixels right and 20 lines up in the cockpit window.
+  double const yaw = std::atan(0.5);
+  double const pitch = std::atan(20 * std::cos(yaw) / RIFT_FOCAL_LENGTH);
+  aim = head_aim(vr::make_eyes(yaw, pitch, 0.064, 1, 1));
+  CHECK(aim.x == 0x80 + 48 && aim.y == 0x30 + 20);
+  aim = head_aim(vr::make_eyes(-yaw, -pitch, 0, 1, 1));
+  CHECK(aim.x == 0x80 - 48 && aim.y == 0x30 - 20);
+  aim = head_aim(vr::make_eyes(RIGHT_ANGLE, 0.5, 0, 1, 1));
+  CHECK(aim.x == 0xd0 && aim.y == 0x5b);
+  aim = head_aim(vr::make_eyes(-2, -0.5, 0, 1, 1));
+  CHECK(aim.x == 0x30 && aim.y == 0x05);
+
   // The new seat has place and direction of the head, but is level
   vr::Matrix const turned = vr::pose(0, std::sin(0.3), 0, std::cos(0.3), {1, 2, 3});
   vr::Matrix const head =
     vr::multiply(turned, vr::pose(std::sin(0.2), 0, 0, std::cos(0.2), {0, 0, 0}));
-  vr::Matrix const seat = vr::level_seat(head);
+  vr::Matrix const left =
+    vr::multiply(head, vr::pose(0, std::sin(0.05), 0, std::cos(0.05), {-0.032, 0, 0}));
+  vr::Matrix const right =
+    vr::multiply(head, vr::pose(0, -std::sin(0.05), 0, std::cos(0.05), {0.032, 0, 0}));
+  vr::Matrix const seat = vr::level_seat(left, right);
   CHECK(near(transform(seat, {0, 0, 0, 1}), {1, 2, 3, 1}));
   CHECK(near(transform(seat, {0, 1, 0, 0}), {0, 1, 0, 0}));
   CHECK(near(transform(seat, {0, 0, -1, 0}), transform(turned, {0, 0, -1, 0})));
   CHECK(near(transform(vr::inverse(seat), {1, 2, 3, 1}), {0, 0, 0, 1}));
+  eyes[0].view = vr::multiply(vr::inverse(left), seat);
+  eyes[1].view = vr::multiply(vr::inverse(right), seat);
+  CHECK(head_aim(eyes).x == 0x80);
 
   // An asymmetric picture reaches exactly to its borders
   vr::Eye const eye{{}, -1.2, 0.8, 1.1, -0.9};

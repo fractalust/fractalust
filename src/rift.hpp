@@ -25,7 +25,8 @@ constexpr double RIFT_FAR = 40;
 
 /** Distance in lines from which the picture has the same angles as the scene of
     rift_scene_matrix(). One unit of side/depth is 192 pixels. */
-constexpr double RIFT_FOCAL_LENGTH = 192 * 0.9365;
+constexpr double RIFT_FOCAL_PIXELS = 192;
+constexpr double RIFT_FOCAL_LENGTH = RIFT_FOCAL_PIXELS * 0.9365;
 
 struct RiftCamera
 {

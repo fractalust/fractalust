@@ -59,10 +59,12 @@ inline Matrix inverse(Matrix const& m)
 }
 
 /** A seat at the place of the head that looks in the same direction, but level */
-inline Matrix level_seat(Matrix const& head)
+inline Matrix level_seat(Matrix const& left, Matrix const& right)
 {
-  double const yaw = std::atan2(head[8], head[10]);
-  return pose(0, std::sin(yaw / 2), 0, std::cos(yaw / 2), {head[12], head[13], head[14]});
+  // Use the same direction as head aiming even if the eyes face slightly apart.
+  double const yaw = std::atan2(left[8] + right[8], left[10] + right[10]);
+  return pose(0, std::sin(yaw / 2), 0, std::cos(yaw / 2),
+              {(left[12] + right[12]) / 2, (left[13] + right[13]) / 2, (left[14] + right[14]) / 2});
 }
 
 /** The same view from a head movement multiplied by factor, 0 is for things at infinity */

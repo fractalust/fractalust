@@ -8,8 +8,8 @@
 namespace {
 
 enum MainItem { RESUME, SAVE, LOAD, DISTANCE, OBJECTS, STYLE, COLORS, GRID, LIGHT,
-                HAZE, HEADLIGHT, JAGGED, MUSIC, ATMOSPHERE, SYMBOLS,
-                SURROUNDINGS, AIM };
+                HAZE, HEADLIGHT, JAGGED, FOG, MUSIC, ATMOSPHERE,
+                SYMBOLS, SURROUNDINGS, AIM };
 
 } // namespace
 
@@ -60,6 +60,7 @@ void Menu::show(Page page, int selected)
                std::string("Headlight: ") + (m_settings.headlight ? "On" : "Off"),
                std::string("Jagged lines: ") +
                  JAGGED_LABELS[static_cast<size_t>(m_settings.jagged)],
+               std::string("Ground fog: ") + (m_settings.ground_fog ? "On" : "Off"),
                std::string("Music: ") + (m_settings.music ? "On" : "Off"),
                std::string("Atmosphere: ") + (m_settings.atmosphere ? "On" : "Off"),
                "Symbols..."};
@@ -145,6 +146,7 @@ void Menu::change(int step)
   case LIGHT: setting = &m_settings.ground_light; break;
   case HAZE: setting = &m_settings.haze; break;
   case HEADLIGHT: setting = &m_settings.headlight; break;
+  case FOG: setting = &m_settings.ground_fog; break;
   case MUSIC: setting = &m_settings.music; break;
   case ATMOSPHERE: setting = &m_settings.atmosphere; break;
   case SURROUNDINGS: setting = &m_settings.black_surroundings; break;
@@ -185,6 +187,7 @@ void Menu::confirm()
       case HAZE:
       case HEADLIGHT:
       case JAGGED:
+      case FOG:
       case MUSIC:
       case ATMOSPHERE:
       case SURROUNDINGS:

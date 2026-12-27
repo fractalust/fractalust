@@ -47,7 +47,8 @@ constexpr char USAGE[] =
   "  colors-smooth:on or colors-smooth:off  Smooth colors of the landscape\n"
   "  grid:on or grid:off  Grid lines of the landscape\n"
   "  light:on or light:off  Subtle light on the landscape\n"
-  "  haze:on or haze:off, headlight:on or headlight:off  The same for these settings\n"
+  "  haze:on or haze:off, headlight:on or headlight:off, fog:on or fog:off\n"
+  "                  The same for these settings\n"
   "  jagged:0, jagged:1 or jagged:2  Additional bumps of the landscape\n"
   "  music:on or music:off, atmosphere:on or atmosphere:off  Sounds of wav:\n"
   "  wav:SECONDS:FILE.wav  Run and record the sound\n"
@@ -140,6 +141,7 @@ GlOutput& gl_output()
   output.renderer.set_haze(g_settings.haze);
   output.renderer.set_jagged(g_settings.jagged);
   output.renderer.set_headlight(g_settings.headlight);
+  output.renderer.set_ground_fog(g_settings.ground_fog);
   output.renderer.set_solid_objects(g_settings.solid_objects);
   output.renderer.set_black_surroundings(g_settings.black_surroundings);
   return output;
@@ -342,7 +344,7 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
     }
     g_settings.c64_style = arg == "c64";
   } else if (verb == "colors-smooth" || verb == "grid" || verb == "light" ||
-             verb == "haze" || verb == "headlight" || verb == "music" ||
+             verb == "haze" || verb == "headlight" || verb == "fog" || verb == "music" ||
              verb == "atmosphere") {
     if (arg != "on" && arg != "off") {
       throw std::runtime_error("bad value for " + verb + ": " + arg);
@@ -351,6 +353,7 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
                     : verb == "light"     ? g_settings.ground_light
                     : verb == "haze"      ? g_settings.haze
                     : verb == "headlight" ? g_settings.headlight
+                    : verb == "fog"       ? g_settings.ground_fog
                     : verb == "music"     ? g_settings.music
                     : verb == "atmosphere" ? g_settings.atmosphere
                                           : g_settings.smooth_colors;

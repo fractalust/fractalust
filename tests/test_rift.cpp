@@ -224,17 +224,24 @@ int main()
   camera = {};
   camera.x = 96;
   camera.y = 24;
-  RiftWind wind = rift_wind(wind_ram.data(), camera);
+  RiftWind wind = rift_wind(wind_ram.data(), camera, 0);
   CHECK(wind.enclosed == 0 && wind.sheltered == 0);
   double const from = std::atan2(wind.right, wind.ahead);
   camera.heading = from;
-  wind = rift_wind(wind_ram.data(), camera);
+  wind = rift_wind(wind_ram.data(), camera, 0);
   CHECK(near(wind.ahead, 1) && near(wind.right, 0));
+  CHECK(near(std::remainder(rift_wind_from(wind_ram.data()) - from, 2 * std::numbers::pi), 0));
+  // Fog moves as fast as the gusts are strong
+  for (double time = 0; time < 60; time += 0.7) {
+    double const speed = (rift_wind_travel(time + 0.01) - rift_wind_travel(time - 0.01)) / 0.02;
+    float const gust = rift_wind(wind_ram.data(), camera, time).gust;
+    CHECK(gust >= 0 && gust <= 1 && near(speed, 0.25 * (0.5 + double(gust))));
+  }
   camera.heading = from - std::numbers::pi / 2;
-  wind = rift_wind(wind_ram.data(), camera);
+  wind = rift_wind(wind_ram.data(), camera, 0);
   CHECK(near(wind.ahead, 0) && near(wind.right, 1));
   std::fill_n(wind_ram.begin() + 0x780a, 0x190, uint8_t{0xff});
-  wind = rift_wind(wind_ram.data(), camera);
+  wind = rift_wind(wind_ram.data(), camera, 0);
   CHECK(wind.enclosed == 1 && wind.sheltered == 1);
   // Only the mountains in the east, their map decides where the wind is from
   for (int i = 0; i < 0x190; ++i) {
@@ -242,7 +249,7 @@ int main()
   }
   camera.x = 94;
   camera.heading = std::numbers::pi / 2;
-  wind = rift_wind(wind_ram.data(), camera);
+  wind = rift_wind(wind_ram.data(), camera, 0);
   CHECK(wind.enclosed > 0 && wind.enclosed < 1 && (wind.sheltered > wind.enclosed) == (wind.ahead > 0));
   return EXIT_SUCCESS;
 }

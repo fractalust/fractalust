@@ -63,6 +63,9 @@ public:
   /** The rover lights the ground in front of it */
   void set_headlight(bool headlight) { m_headlight = headlight; }
 
+  /** Banks of fog in low places, they drift with the wind of rift_wind() */
+  void set_ground_fog(bool fog) { m_ground_fog = fog; }
+
   /** Add bumps to the landscape, 0 is none as in the original, up to 2 */
   void set_jagged(int jagged) { m_jagged = jagged; }
 
@@ -80,13 +83,18 @@ private:
 
   // The view is all around in a headset: without the large pixels of the C64, and
   // with objects that are not in front of the camera
-  void draw_landscape(Machine const& machine, RiftCamera const& camera, Matrix const& matrix,
-                      bool all_around);
-  void draw_objects(Machine const& machine, RiftView const& view);
+  void draw_landscape(Machine const& machine, RiftCamera const& camera, double time,
+                      Matrix const& matrix, bool all_around);
+  void draw_objects(Machine const& machine, RiftView const& view, double time);
   void draw_billboards(Machine const& machine, RiftView const& view, double time,
                        Matrix const& matrix);
   void draw_models(Machine const& machine, RiftView const& view, double time,
                    Matrix const& matrix, bool all_around);
+  void set_ground_fog_uniforms(Machine const& machine, RiftCamera const& camera, double time,
+                               unsigned program);
+  /** Where an object is in the fog, for its picture */
+  void set_fog_place(unsigned program, RiftCamera const& camera, RiftObject const& object,
+                     RiftModel const& place);
   void set_object_colors(Machine const& machine, unsigned program);
 
   struct Haze
@@ -132,6 +140,7 @@ private:
   bool m_ground_light = false;
   bool m_haze = false;
   bool m_headlight = false;
+  bool m_ground_fog = false;
   int m_jagged = 0;
   bool m_solid_objects = false;
   bool m_black_surroundings = false;

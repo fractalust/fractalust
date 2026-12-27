@@ -63,7 +63,7 @@ the original does not show yet. "View distance" in the menu changes that, from
 "Original" the landscape ends where it does in the game, has its two shades
 instead of fog, and only the hulk next to the rover is visible.
 
-Seven more settings in the menu change the look:
+Eight more settings in the menu change the look:
 
 - "Style: C64" draws the rift like the original, but still with smooth motion: the
   same large pixels, flat colors without light, and dotted ridge lines. Together
@@ -80,6 +80,9 @@ Seven more settings in the menu change the look:
   of the sky's color, blue first. This makes near and far easier to tell apart.
 - "Headlight: On" lets the rover light the ground in front of it, which shows its
   slopes. Hulks and saucers are not lit.
+- "Ground fog: On" adds banks of fog in low places. They drift with the wind of
+  "Atmosphere", see below, and faster in its gusts. In the C64 style they are a
+  pattern of dots.
 - "Jagged lines: More" or "Most" adds bumps to the landscape, large ones to the
   mountains and small ones to the ground. They are only for show, the rover drives
   as before.
@@ -138,7 +141,7 @@ Start on the gamepad or F10 stops the game and opens a menu:
   middle of a fight. They can become unusable with a new version of this
   program, the game's own saves in the Scoutcraft do not.
 - View distance, Objects, Style, Smooth colors, Grid lines, Ground light, Haze,
-  Headlight, Jagged lines, Music and Atmosphere, see above. They are remembered.
+  Headlight, Jagged lines, Ground fog, Music and Atmosphere, see above. They are remembered.
 - Symbols... explains the symbols on the modules and the displays of the rover.
   In a wide window that is also left and right of the menu.
 

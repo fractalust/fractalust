@@ -410,16 +410,46 @@ int rift_cell_height(uint8_t const* ram, int x, int y)
   return mountain ? 0x80 | (value | 0xc0) >> 1 : (value & 0x7f) >> 1;
 }
 
-RiftWind rift_wind(uint8_t const* ram, RiftCamera const& camera)
-{
-  constexpr int REACH = 4;       // cells
-  constexpr double DENSE = 0.35; // part of mountains that counts as all around
+namespace {
 
+/** The strength of the wind is a sum of waves that do not repeat together */
+struct GustWave
+{
+  double amount;
+  double period; // seconds
+  double phase;
+};
+constexpr GustWave GUSTS[] = {{0.25, 13, 0}, {0.15, 7.3, 1}, {0.1, 29, 2}};
+
+} // namespace
+
+double rift_wind_from(uint8_t const* ram)
+{
   uint32_t hash = 2166136261;
   for (int i = 0; i < RIFT_MAP_SIZE; ++i) {
     hash = (hash ^ ram[RIFT_MAP + i]) * 16777619;
   }
-  double const from = (hash >> 16) * 2 * std::numbers::pi / 65536;
+  return (hash >> 16) * 2 * std::numbers::pi / 65536;
+}
+
+double rift_wind_travel(double time)
+{
+  constexpr double SPEED = 0.25; // cells per second, half to one and a half of it
+  // The integral of 0.5 + gust
+  double sum = time;
+  for (GustWave const& wave : GUSTS) {
+    double const frequency = 2 * std::numbers::pi / wave.period;
+    sum -= wave.amount / frequency * std::cos(frequency * time + wave.phase);
+  }
+  return sum * SPEED;
+}
+
+RiftWind rift_wind(uint8_t const* ram, RiftCamera const& camera, double time)
+{
+  constexpr int REACH = 4;       // cells
+  constexpr double DENSE = 0.35; // part of mountains that counts as all around
+
+  double const from = rift_wind_from(ram);
   double const from_x = std::sin(from);
   double const from_y = std::cos(from);
 
@@ -445,7 +475,12 @@ RiftWind rift_wind(uint8_t const* ram, RiftCamera const& camera)
       upwind_mountains += mountain ? facing : 0;
     }
   }
+  double gust = 0.5;
+  for (GustWave const& wave : GUSTS) {
+    gust += wave.amount * std::sin(2 * std::numbers::pi / wave.period * time + wave.phase);
+  }
   RiftWind wind;
+  wind.gust = static_cast<float>(gust);
   wind.ahead = static_cast<float>(std::cos(from - camera.heading));
   wind.right = static_cast<float>(std::sin(from - camera.heading));
   wind.enclosed = static_cast<float>(std::min(all_mountains / all / DENSE, 1.0));

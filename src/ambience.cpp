@@ -370,7 +370,7 @@ struct Ambience::Synth
   // Atmosphere
   RiftWind wind_target;
   RiftWind wind;
-  Wander gust, pitch, turbulence;
+  Wander pitch, turbulence;
   std::array<Filter, 2> air{};   // steady noise, left and right
   std::array<Filter, 2> howl{};  // between mountains
   Filter whistle;                // at the edges of the rover
@@ -495,19 +495,19 @@ void Ambience::Synth::control()
   wind.right += (wind_target.right - wind.right) * amount;
   wind.enclosed += (wind_target.enclosed - wind.enclosed) * amount;
   wind.sheltered += (wind_target.sheltered - wind.sheltered) * amount;
+  wind.gust += (wind_target.gust - wind.gust) * amount;
 
   // The level hardly changes on its own, or it sounds like waves at a beach
-  gust.update(elapsed, 6, 15, noise);
   pitch.update(elapsed, 4, 10, noise);
   turbulence.update(elapsed, 0.15f, 0.4f, noise);
-  float const exposed = (1 - 0.75f * wind.sheltered) * (0.9f + 0.2f * gust.value);
+  float const exposed = (1 - 0.75f * wind.sheltered) * (0.86f + 0.28f * wind.gust);
   float const ahead = std::max(wind.ahead, 0.0f);
   float const across = wind.right * wind.right;
   // Most of it at the front, least at the back where the engine is
   air_level = exposed * (0.4f + 0.2f * wind.ahead + 0.1f * across);
   buffet_level = exposed * ahead * ahead * (0.5f + turbulence.value);
   whistle_level = exposed * across * (0.8f + 0.4f * pitch.value);
-  howl_level = wind.enclosed * (0.8f + 0.4f * gust.value);
+  howl_level = wind.enclosed * (0.8f + 0.4f * wind.gust);
   for (size_t i = 0; i < 2; ++i) {
     float const offset = i == 0 ? 0.97f : 1.03f;
     air[i].set((210 + 130 * ahead - 60 * wind.enclosed) * offset, 0.5f, rate);
@@ -702,7 +702,7 @@ void Ambience::follow(Machine const& machine, bool music, bool atmosphere)
   uint8_t const* const ram = machine.sys().ram;
   set(in_rift && music, in_rift && atmosphere, in_rift && is_rift_attack(ram));
   if (in_rift && atmosphere) {
-    set_wind(rift_wind(ram, machine.rift_frame().view.camera));
+    set_wind(rift_wind(ram, machine.rift_frame().view.camera, machine.time()));
   }
 }
 

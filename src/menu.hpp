@@ -24,6 +24,7 @@ struct Settings
   bool haze = false;              // larger range of colors from near to far
   int jagged = 0;                 // additional bumps, index of JAGGED_LABELS
   bool headlight = false;         // the rover lights the ground
+  bool ground_fog = false;        // drifts with the wind
   bool music = false;             // in a rift, not from the game
   bool atmosphere = false;        // wind and distant noises in a rift
   bool black_surroundings = false; // headset: see the rift only through the window

@@ -254,6 +254,7 @@ constexpr std::string_view GROUND_LIGHT = "ground_light=1";
 constexpr std::string_view HAZE = "haze=1";
 constexpr std::string_view JAGGED = "jagged="; // and 0 to 2
 constexpr std::string_view HEADLIGHT = "headlight=1";
+constexpr std::string_view GROUND_FOG = "ground_fog=1";
 constexpr std::string_view MUSIC = "music=1";
 constexpr std::string_view ATMOSPHERE = "atmosphere=1";
 constexpr std::string_view BLACK_SURROUNDINGS = "black_surroundings=1";
@@ -285,6 +286,8 @@ Settings load_settings(std::filesystem::path const& path)
       settings.jagged = line.back() - '0';
     } else if (line == HEADLIGHT) {
       settings.headlight = true;
+    } else if (line == GROUND_FOG) {
+      settings.ground_fog = true;
     } else if (line == MUSIC) {
       settings.music = true;
     } else if (line == ATMOSPHERE) {
@@ -312,6 +315,7 @@ void save_settings(std::filesystem::path const& path, Settings const& settings)
       << (settings.haze ? HAZE : "haze=0") << '\n'
       << JAGGED << settings.jagged << '\n'
       << (settings.headlight ? HEADLIGHT : "headlight=0") << '\n'
+      << (settings.ground_fog ? GROUND_FOG : "ground_fog=0") << '\n'
       << (settings.music ? MUSIC : "music=0") << '\n'
       << (settings.atmosphere ? ATMOSPHERE : "atmosphere=0") << '\n'
       << (settings.black_surroundings ? BLACK_SURROUNDINGS : "black_surroundings=0") << '\n'
@@ -671,6 +675,7 @@ void App::draw(double elapsed, std::optional<vr::Eyes> const& eyes)
   m_renderer.set_haze(m_settings.haze);
   m_renderer.set_jagged(m_settings.jagged);
   m_renderer.set_headlight(m_settings.headlight);
+  m_renderer.set_ground_fog(m_settings.ground_fog);
   m_renderer.set_solid_objects(m_settings.solid_objects);
   m_renderer.set_black_surroundings(m_settings.black_surroundings);
   if (eyes) {

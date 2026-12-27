@@ -17,6 +17,7 @@
 namespace {
 
 constexpr float FOG_START = 0.3f; // part of the view distance
+constexpr float MAX_ENEMY_FOG = 0.4f; // they must stay visible
 constexpr int BLOCKS_X = VIEW_WIDTH / 4; // the game draws the view with pixels this wide
 constexpr int BLOCKS_Y = VIEW_HEIGHT;
 
@@ -188,6 +189,56 @@ void main()
 }
 )";
 
+// Fog in low places, inserted into the shaders of everything it can cover. The
+// density is added up on the way from the camera.
+constexpr char GROUND_FOG[] = R"(
+uniform bool ground_fog;
+uniform vec3 fog_color;
+uniform vec4 fog_drift;     // of large and small banks
+uniform vec3 fog_camera;    // cells
+
+float fog_random(ivec2 pos)
+{
+  pos &= 63;                // so that the drift can start again
+  uint n = uint(pos.x) * 0x9e3779b1u ^ uint(pos.y) * 0x85ebca77u;
+  n = (n ^ n >> 15) * 0x2c1b3c6du;
+  n = (n ^ n >> 12) * 0x297a2d39u;
+  return float((n ^ n >> 15) & 0xffffu) / 65535.0;
+}
+
+float fog_noise(vec2 pos)
+{
+  ivec2 corner = ivec2(floor(pos));
+  vec2 part = pos - vec2(corner);
+  part *= part * (3.0 - 2.0 * part);
+  return mix(mix(fog_random(corner), fog_random(corner + ivec2(1, 0)), part.x),
+             mix(fog_random(corner + ivec2(0, 1)), fog_random(corner + 1), part.x), part.y);
+}
+
+// Part of the fog in the color of something at offset, cells from the camera
+float fog_amount(vec3 offset)
+{
+  if (!ground_fog) {
+    return 0.0;
+  }
+  const int STEPS = 8;
+  const float THICKNESS = 0.16;
+  float range = length(offset);
+  float sum = 0.0;
+  for (int i = 0; i < STEPS; ++i) {
+    // More steps nearby
+    float t = (float(i) + 0.5) / float(STEPS);
+    vec3 pos = fog_camera + offset * t * t;
+    float bank = 0.65 * fog_noise(pos.xy - fog_drift.xy) +
+                 0.35 * fog_noise(pos.xy * 3.0 - fog_drift.zw);
+    // Too far away for single banks
+    bank = mix(smoothstep(0.36, 0.7, bank), 0.42, smoothstep(3.0, 12.0, range * t * t));
+    sum += bank * exp(-max(pos.z, 0.0) / THICKNESS) * 2.0 * t / float(STEPS);
+  }
+  return 0.85 * (1.0 - exp(-5.0 * range * sum));
+}
+)";
+
 constexpr char LANDSCAPE_VERTEX[] = R"(#version 330 core
 layout(location = 0) in vec2 cell;
 uniform sampler2D terrain;  // height and slope
@@ -356,6 +407,16 @@ void main()
     shade = mix(sky, shade, exp(-depth * vec3(0.05, 0.08, 0.13)));
   }
 
+  float fog = fog_amount(position - vec3(0.0, 0.0, eye_height));
+  if (blocks) {
+    // Only the colors of the C64, in a pattern. Thin fog would be dots everywhere.
+    ivec2 dot_index = ivec2(gl_FragCoord.xy) & 3;
+    int bayer = ((dot_index.x ^ dot_index.y) & 1) * 8 + (dot_index.y & 1) * 4 +
+                ((dot_index.x ^ dot_index.y) >> 1) * 2 + (dot_index.y >> 1);
+    fog = smoothstep(0.35, 1.0, fog) > (float(bayer) + 0.5) / 16.0 ? 1.0 : 0.0;
+  }
+  shade = mix(shade, fog_color, fog);
+
   // The square moves in steps of a cell, so with smooth colors there is fog instead
   if (original_distance && !smooth_colors) {
     if (ring > 3.0) {
@@ -413,6 +474,8 @@ uniform float fog;
 uniform float opacity;
 uniform float dissolved;
 uniform bool c64_style;
+uniform vec4 fog_place;     // cells from the camera to the bottom, height
+uniform float fog_limit;
 in vec2 uv;
 out vec4 color;             // premultiplied
 void main()
@@ -434,6 +497,8 @@ void main()
     part = texture(shapes, vec3(uv, shape));
   }
   vec3 shade = part.r * black + part.g * object + part.b * white;
+  float low = min(fog_amount(fog_place.xyz + vec3(0.0, 0.0, uv.y * fog_place.w)), fog_limit);
+  shade = mix(shade, fog_color * part.a, low);
   color = vec4(mix(shade, sky * part.a, fog), part.a) * opacity;
 }
 )";
@@ -484,6 +549,7 @@ uniform vec3 sky;
 uniform float fog;
 uniform float opacity;
 uniform float dissolved;
+uniform float fog_limit;
 in vec3 shape_position;
 in vec3 world_normal;
 in vec3 to_camera;
@@ -518,6 +584,8 @@ void main()
   float rim = pow(1.0 - clamp(dot(normal, eye), 0.0, 1.0), 3.0);
   float shine = pow(max(dot(normal, normalize(light + eye)), 0.0), 40.0);
   vec3 shade = base * (0.35 + 0.8 * diffuse) + sky * 0.18 * rim + vec3(0.22 * shine);
+  vec3 offset = -to_camera * vec3(1.0, 1.0, 2.0); // the same unit in all directions
+  shade = mix(shade, fog_color, min(fog_amount(offset), fog_limit));
   color = vec4(mix(shade, sky, fog), 1.0) * opacity;
 }
 )";
@@ -543,6 +611,12 @@ float smoothstep(float from, float to, float x)
 {
   float const t = std::clamp((x - from) / (to - from), 0.0f, 1.0f);
   return t * t * (3 - 2 * t);
+}
+
+/** A fragment shader with GROUND_FOG after its first line, the version */
+std::string with_ground_fog(std::string source)
+{
+  return source.insert(source.find('\n') + 1, GROUND_FOG);
 }
 
 std::array<float, 3> to_rgb(uint32_t rgba)
@@ -580,11 +654,11 @@ Renderer::Renderer()
     throw std::runtime_error("OpenGL 3.3 is needed");
   }
   m_picture_program = link_program(PICTURE_VERTEX, PICTURE_FRAGMENT);
-  m_landscape_program = link_program(LANDSCAPE_VERTEX, LANDSCAPE_FRAGMENT);
+  m_landscape_program = link_program(LANDSCAPE_VERTEX, with_ground_fog(LANDSCAPE_FRAGMENT).c_str());
 
-  m_object_program = link_program(OBJECT_VERTEX, OBJECT_FRAGMENT);
-  m_model_program = link_program(MODEL_VERTEX, MODEL_FRAGMENT);
-  m_billboard_program = link_program(BILLBOARD_VERTEX, OBJECT_FRAGMENT);
+  m_object_program = link_program(OBJECT_VERTEX, with_ground_fog(OBJECT_FRAGMENT).c_str());
+  m_model_program = link_program(MODEL_VERTEX, with_ground_fog(MODEL_FRAGMENT).c_str());
+  m_billboard_program = link_program(BILLBOARD_VERTEX, with_ground_fog(OBJECT_FRAGMENT).c_str());
   m_panel_program = link_program(PICTURE_VERTEX, PANEL_FRAGMENT);
   m_surroundings_program = link_program(SURROUNDINGS_VERTEX, SURROUNDINGS_FRAGMENT);
 
@@ -691,8 +765,6 @@ size_t Renderer::object_count(RiftView const& view) const
 
 Renderer::Haze Renderer::haze(RiftCamera const& camera, RiftObject const& object) const
 {
-  constexpr float MAX_ENEMY_FOG = 0.4f;
-
   bool const original = m_view_distance == ViewDistance::ORIGINAL;
   float const end = info(m_view_distance).cells;
   auto const distance = static_cast<float>(std::hypot(object.x - camera.x, object.y - camera.y));
@@ -775,6 +847,49 @@ void Renderer::update_models()
   }
 }
 
+void Renderer::set_ground_fog_uniforms(Machine const& machine, RiftCamera const& camera,
+                                       double time, unsigned program)
+{
+  auto const uniform = [&](char const* name) { return glGetUniformLocation(program, name); };
+  glUniform1i(uniform("ground_fog"), m_ground_fog);
+  if (!m_ground_fog) {
+    return;
+  }
+  uint8_t const* const ram = machine.sys().ram;
+  // Light gray, or with some of the sky if colors do not have to be those of the C64
+  auto color = to_rgb(machine.palette()[15]);
+  if (!m_c64_style) {
+    auto const sky = to_rgb(machine.palette()[rift_sky_color(ram)]);
+    for (size_t i = 0; i < color.size(); ++i) {
+      color[i] = 0.55f * color[i] + 0.45f * sky[i];
+    }
+  }
+  glUniform3fv(uniform("fog_color"), 1, color.data());
+  glUniform3f(uniform("fog_camera"), static_cast<float>(camera.x), static_cast<float>(camera.y),
+              static_cast<float>(camera.height / 128));
+
+  // Small banks are a bit faster, so the shape changes on the way. The noise
+  // repeats after 64.
+  double const from = rift_wind_from(ram);
+  double const travel = rift_wind_travel(time);
+  auto const drift = [&](double direction, double scale) {
+    return static_cast<float>(std::fmod(-direction * travel * scale, 64.0));
+  };
+  glUniform4f(uniform("fog_drift"), drift(std::sin(from), 1), drift(std::cos(from), 1),
+              drift(std::sin(from), 3 * 1.25), drift(std::cos(from), 3 * 1.25));
+}
+
+void Renderer::set_fog_place(unsigned program, RiftCamera const& camera,
+                             RiftObject const& object, RiftModel const& place)
+{
+  glUniform4f(glGetUniformLocation(program, "fog_place"), place.x - static_cast<float>(camera.x),
+              place.y - static_cast<float>(camera.y),
+              (place.height - static_cast<float>(camera.height)) / 128,
+              SHAPE_HEIGHT * place.row / 128);
+  glUniform1f(glGetUniformLocation(program, "fog_limit"),
+              object.kind == RiftObject::Kind::HULK ? 1 : MAX_ENEMY_FOG);
+}
+
 void Renderer::set_object_colors(Machine const& machine, unsigned program)
 {
   auto const set_color = [&](char const* name, int color) {
@@ -805,6 +920,7 @@ void Renderer::draw_models(Machine const& machine, RiftView const& view, double 
   glUniform3f(uniform("camera"), static_cast<float>(camera.x), static_cast<float>(camera.y),
               static_cast<float>(camera.height));
   set_object_colors(machine, program);
+  set_ground_fog_uniforms(machine, view.camera, time, program);
 
   glEnable(GL_DEPTH_TEST);
   glEnable(GL_BLEND);
@@ -823,6 +939,7 @@ void Renderer::draw_models(Machine const& machine, RiftView const& view, double 
     glUniform2f(uniform("right"), place.right_x, place.right_y);
     glUniform2f(uniform("lean"), place.lean_x, place.lean_y);
     glUniform1f(uniform("nearer"), place.nearer);
+    set_fog_place(program, camera, object, place);
     glUniform1f(uniform("shape"), static_cast<float>(object.shape));
     glUniform1f(uniform("fog"), air.fog);
     glUniform1f(uniform("opacity"), air.opacity);
@@ -836,7 +953,7 @@ void Renderer::draw_models(Machine const& machine, RiftView const& view, double 
   glDisable(GL_DEPTH_TEST);
 }
 
-void Renderer::draw_objects(Machine const& machine, RiftView const& view)
+void Renderer::draw_objects(Machine const& machine, RiftView const& view, double time)
 {
   std::vector<std::pair<RiftSprite, RiftObject const*>> sprites;
   size_t const count = object_count(view);
@@ -859,6 +976,7 @@ void Renderer::draw_objects(Machine const& machine, RiftView const& view)
   glUseProgram(program);
   update_shapes(machine.sys().ram);
   set_object_colors(machine, program);
+  set_ground_fog_uniforms(machine, view.camera, time, program);
 
   glEnable(GL_DEPTH_TEST);
   glDepthMask(GL_FALSE);
@@ -869,6 +987,9 @@ void Renderer::draw_objects(Machine const& machine, RiftView const& view)
     glUniform4f(glGetUniformLocation(program, "area"), sprite.left, sprite.bottom, sprite.right,
                 sprite.top);
     glUniform1f(glGetUniformLocation(program, "z"), sprite.z);
+    if (RiftModel place; rift_model(view.camera, *object, time, place)) {
+      set_fog_place(program, view.camera, *object, place);
+    }
     glUniform1f(glGetUniformLocation(program, "shape"), static_cast<float>(object->shape));
     Haze const air = haze(view.camera, *object);
     glUniform1f(glGetUniformLocation(program, "fog"), air.fog);
@@ -906,6 +1027,7 @@ void Renderer::draw_billboards(Machine const& machine, RiftView const& view, dou
   glUseProgram(program);
   glUniformMatrix4fv(uniform("matrix"), 1, GL_FALSE, matrix.data());
   set_object_colors(machine, program);
+  set_ground_fog_uniforms(machine, view.camera, time, program);
 
   glEnable(GL_DEPTH_TEST);
   glDepthMask(GL_FALSE);
@@ -920,6 +1042,7 @@ void Renderer::draw_billboards(Machine const& machine, RiftView const& view, dou
     glUniform3f(uniform("size"), (place.y - static_cast<float>(camera.y)) * half_width,
                 (static_cast<float>(camera.x) - place.x) * half_width, SHAPE_HEIGHT * place.row);
     glUniform1f(uniform("nearer"), place.nearer);
+    set_fog_place(program, camera, *object, place);
     glUniform1f(uniform("shape"), static_cast<float>(object->shape));
     Haze const air = haze(camera, *object);
     glUniform1f(uniform("fog"), air.fog);
@@ -934,7 +1057,7 @@ void Renderer::draw_billboards(Machine const& machine, RiftView const& view, dou
 }
 
 void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
-                              Matrix const& matrix, bool all_around)
+                              double time, Matrix const& matrix, bool all_around)
 {
   update_mesh(machine.sys().ram);
 
@@ -978,6 +1101,7 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
   glUniform2f(glGetUniformLocation(program, "forward"),
               static_cast<float>(std::sin(camera.heading)),
               static_cast<float>(std::cos(camera.heading)));
+  set_ground_fog_uniforms(machine, camera, time, program);
   glUniform1i(glGetUniformLocation(program, "blocks"), m_c64_style && !all_around);
 
   // Sort the visible cells by level. Without bumps there is nothing to see in the
@@ -1138,11 +1262,11 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view,
       set_area({VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT});
       glEnable(GL_SCISSOR_TEST);
     }
-    draw_landscape(machine, view->camera, matrix, false);
+    draw_landscape(machine, view->camera, time, matrix, false);
     if (m_solid_objects) {
       draw_models(machine, *view, time, matrix, false);
     } else {
-      draw_objects(machine, *view);
+      draw_objects(machine, *view, time);
     }
     if (m_c64_style) {
       glBindFramebuffer(GL_FRAMEBUFFER, static_cast<unsigned>(target));
@@ -1221,7 +1345,7 @@ void Renderer::draw_eye(Machine const& machine, std::optional<RiftView> const& v
     Matrix const matrix = to_float(
       vr::multiply(vr::projection(eye, RIFT_NEAR, RIFT_FAR),
                    vr::multiply(vr::scale_distance(eye.view, 1 / CELL_SIZE), scene)));
-    draw_landscape(machine, view->camera, matrix, true);
+    draw_landscape(machine, view->camera, time, matrix, true);
     if (m_solid_objects) {
       draw_models(machine, *view, time, matrix, true);
     } else {

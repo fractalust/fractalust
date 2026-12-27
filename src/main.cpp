@@ -418,9 +418,7 @@ App::App(Options const& opts, std::filesystem::path const& save_dir)
 void App::queue_audio(float const* samples, int count)
 {
   if (m_audio && !m_warp) {
-    bool const in_rift = m_machine.in_rift();
-    m_ambience.set(in_rift && m_settings.music, in_rift && m_settings.atmosphere,
-                   in_rift && is_rift_attack(m_machine.sys().ram));
+    m_ambience.follow(m_machine, m_settings.music, m_settings.atmosphere);
     m_ambience.mix(samples, count, m_mixed);
     SDL_PutAudioStreamData(m_audio.get(), m_mixed.data(),
                            static_cast<int>(m_mixed.size() * sizeof(float)));

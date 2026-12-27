@@ -401,9 +401,7 @@ try {
   Machine machine(Roms::load(argv[1]), Drive(D64(read_file(argv[2])), argv[3]), SAMPLE_RATE,
                   [&](float const* samples, int count) {
                     if (g_recording && playing) {
-                      bool const in_rift = playing->in_rift();
-                      ambience.set(in_rift && g_settings.music, in_rift && g_settings.atmosphere,
-                                   in_rift && is_rift_attack(playing->sys().ram));
+                      ambience.follow(*playing, g_settings.music, g_settings.atmosphere);
                       ambience.mix(samples, count, mixed);
                       g_recording->insert(g_recording->end(), mixed.begin(), mixed.end());
                     }

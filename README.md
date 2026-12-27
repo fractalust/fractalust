@@ -92,8 +92,11 @@ the menu add something, both are off at first and not from the original:
 - "Music: On" plays slow and dark music, about five minutes until it repeats, with
   bells that are different each time. While saucers attack only a drone and a
   heartbeat are left of it.
-- "Atmosphere: On" adds wind with gusts, and sometimes distant thunder or the
-  groaning metal of an old machine.
+- "Atmosphere: On" adds the wind as heard from inside the rover, and sometimes
+  distant thunder or the groaning metal of an old machine. Each rift has its own
+  direction of the wind: it is strongest from ahead, whistles from the side and is
+  quiet from behind. Mountains on that side keep it away, and it howls where they
+  are all around.
 
 They are only heard in a rift, and also while the menu is open there.
 

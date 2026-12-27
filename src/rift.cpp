@@ -410,6 +410,49 @@ int rift_cell_height(uint8_t const* ram, int x, int y)
   return mountain ? 0x80 | (value | 0xc0) >> 1 : (value & 0x7f) >> 1;
 }
 
+RiftWind rift_wind(uint8_t const* ram, RiftCamera const& camera)
+{
+  constexpr int REACH = 4;       // cells
+  constexpr double DENSE = 0.35; // part of mountains that counts as all around
+
+  uint32_t hash = 2166136261;
+  for (int i = 0; i < RIFT_MAP_SIZE; ++i) {
+    hash = (hash ^ ram[RIFT_MAP + i]) * 16777619;
+  }
+  double const from = (hash >> 16) * 2 * std::numbers::pi / 65536;
+  double const from_x = std::sin(from);
+  double const from_y = std::cos(from);
+
+  double all = 0;
+  double all_mountains = 0;
+  double upwind = 0;
+  double upwind_mountains = 0;
+  int const cell_x = static_cast<int>(std::floor(camera.x));
+  int const cell_y = static_cast<int>(std::floor(camera.y));
+  for (int y = cell_y - REACH; y <= cell_y + REACH + 1; ++y) {
+    for (int x = cell_x - REACH; x <= cell_x + REACH + 1; ++x) {
+      double const dx = x - camera.x;
+      double const dy = y - camera.y;
+      double const distance = std::hypot(dx, dy);
+      // Nothing changes suddenly while driving
+      double const weight = std::max(0.0, 1 - distance / REACH) / (1 + distance);
+      double const facing =
+        weight * std::max(0.0, (dx * from_x + dy * from_y) / std::max(distance, 0.5));
+      bool const mountain = rift_cell_height(ram, x, y) >= 0x80;
+      all += weight;
+      upwind += facing;
+      all_mountains += mountain ? weight : 0;
+      upwind_mountains += mountain ? facing : 0;
+    }
+  }
+  RiftWind wind;
+  wind.ahead = static_cast<float>(std::cos(from - camera.heading));
+  wind.right = static_cast<float>(std::sin(from - camera.heading));
+  wind.enclosed = static_cast<float>(std::min(all_mountains / all / DENSE, 1.0));
+  wind.sheltered = static_cast<float>(std::min(upwind_mountains / upwind / DENSE, 1.0));
+  return wind;
+}
+
 bool Landscape::update(uint8_t const* ram)
 {
   std::vector<uint8_t> source;

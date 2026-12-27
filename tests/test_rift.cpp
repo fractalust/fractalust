@@ -218,5 +218,31 @@ int main()
   ram[0x35fc] = 0;
   CHECK(landscape.update(ram.data()));
   CHECK(near(height(80, 20), rift_cell_height(ram.data(), 80, 20)));
+
+  // Wind: it turns with the rover, mountains shelter only on its side
+  std::vector<uint8_t> wind_ram(0x10000);
+  camera = {};
+  camera.x = 96;
+  camera.y = 24;
+  RiftWind wind = rift_wind(wind_ram.data(), camera);
+  CHECK(wind.enclosed == 0 && wind.sheltered == 0);
+  double const from = std::atan2(wind.right, wind.ahead);
+  camera.heading = from;
+  wind = rift_wind(wind_ram.data(), camera);
+  CHECK(near(wind.ahead, 1) && near(wind.right, 0));
+  camera.heading = from - std::numbers::pi / 2;
+  wind = rift_wind(wind_ram.data(), camera);
+  CHECK(near(wind.ahead, 0) && near(wind.right, 1));
+  std::fill_n(wind_ram.begin() + 0x780a, 0x190, uint8_t{0xff});
+  wind = rift_wind(wind_ram.data(), camera);
+  CHECK(wind.enclosed == 1 && wind.sheltered == 1);
+  // Only the mountains in the east, their map decides where the wind is from
+  for (int i = 0; i < 0x190; ++i) {
+    wind_ram[static_cast<size_t>(0x780a + i)] = i % 8 >= 4 ? 0xff : 0;
+  }
+  camera.x = 94;
+  camera.heading = std::numbers::pi / 2;
+  wind = rift_wind(wind_ram.data(), camera);
+  CHECK(wind.enclosed > 0 && wind.enclosed < 1 && (wind.sheltered > wind.enclosed) == (wind.ahead > 0));
   return EXIT_SUCCESS;
 }

@@ -9,6 +9,8 @@
 #include <numbers>
 #include <span>
 
+#include "machine.hpp"
+
 namespace {
 
 constexpr float TAU = 2 * std::numbers::pi_v<float>;
@@ -366,13 +368,23 @@ struct Ambience::Synth
   Echo echo;
 
   // Atmosphere
-  Wander gust, side, pitch;
-  std::array<Filter, 2> wind{};
-  std::array<Filter, 2> whistle{};
+  RiftWind wind_target;
+  RiftWind wind;
+  Wander gust, pitch, turbulence;
+  std::array<Filter, 2> air{};   // steady noise, left and right
+  std::array<Filter, 2> howl{};  // between mountains
+  Filter whistle;                // at the edges of the rover
   Filter rumble;
+  std::array<Filter, 2> hull{};  // what gets through the armor
+  std::array<Filter, 2> hull_far{}; // for reverberation only
+  std::array<Filter, 2> boom{};  // resonance of the inside
+  float air_level = 0;
+  float howl_level = 0;
+  float whistle_level = 0;
+  float buffet_level = 0;
   float thunder = 0; // level
   float thunder_target = 0;
-  float next_thunder = 12;
+  float next_thunder = 40;
   float next_groan = 20;
   Groan groan;
 
@@ -478,19 +490,38 @@ void Ambience::Synth::control()
     }
   }
 
-  gust.update(elapsed, 3, 8, noise);
-  side.update(elapsed, 4, 9, noise);
-  pitch.update(elapsed, 2, 6, noise);
+  float const amount = 1 - std::exp(-elapsed / 0.7f);
+  wind.ahead += (wind_target.ahead - wind.ahead) * amount;
+  wind.right += (wind_target.right - wind.right) * amount;
+  wind.enclosed += (wind_target.enclosed - wind.enclosed) * amount;
+  wind.sheltered += (wind_target.sheltered - wind.sheltered) * amount;
+
+  // The level hardly changes on its own, or it sounds like waves at a beach
+  gust.update(elapsed, 6, 15, noise);
+  pitch.update(elapsed, 4, 10, noise);
+  turbulence.update(elapsed, 0.15f, 0.4f, noise);
+  float const exposed = (1 - 0.75f * wind.sheltered) * (0.9f + 0.2f * gust.value);
+  float const ahead = std::max(wind.ahead, 0.0f);
+  float const across = wind.right * wind.right;
+  // Most of it at the front, least at the back where the engine is
+  air_level = exposed * (0.4f + 0.2f * wind.ahead + 0.1f * across);
+  buffet_level = exposed * ahead * ahead * (0.5f + turbulence.value);
+  whistle_level = exposed * across * (0.8f + 0.4f * pitch.value);
+  howl_level = wind.enclosed * (0.8f + 0.4f * gust.value);
   for (size_t i = 0; i < 2; ++i) {
-    float const offset = i == 0 ? 0.92f : 1.08f;
-    wind[i].set((220 + 480 * gust.value + 160 * pitch.value) * offset, 0.9f, rate);
-    whistle[i].set((520 + 700 * pitch.value) * offset, 22, rate);
+    float const offset = i == 0 ? 0.97f : 1.03f;
+    air[i].set((210 + 130 * ahead - 60 * wind.enclosed) * offset, 0.5f, rate);
+    howl[i].set((i == 0 ? 205.0f : 290.0f) * (0.94f + 0.12f * pitch.value), 14, rate);
+    hull[i].set(380, 0.7f, rate);
+    hull_far[i].set(380, 0.7f, rate);
+    boom[i].set(118 * offset, 3, rate);
   }
-  rumble.set(80, 0.7f, rate);
+  whistle.set(430 + 90 * pitch.value, 20, rate);
+  rumble.set(65, 0.8f, rate);
 
   next_thunder -= elapsed;
   if (next_thunder <= 0) {
-    next_thunder = noise.range(25, 70);
+    next_thunder = noise.range(60, 150);
     thunder_target = noise.range(0.5f, 1);
   }
   thunder_target *= std::exp(-elapsed / 2.5f);
@@ -592,25 +623,37 @@ void Ambience::Synth::add_groan(Stereo& wet)
 
 void Ambience::Synth::add_atmosphere(Stereo& dry, Stereo& wet, float volume)
 {
-  std::array<float, 2> out{};
-  float const strength = 0.1f + 0.5f * gust.value * gust.value;
-  float const howl = 0.5f * gust.value * gust.value * gust.value;
+  rumble.process(noise() * 2 - 1);
+  whistle.process(noise() * 2 - 1);
+  float const low = rumble.low * (0.15f + 0.8f * buffet_level + 1.5f * thunder);
+  Stereo outside{low, low};
+  outside.add(whistle.band * whistle_level * 0.9f, wind.right * 0.8f);
+  std::array<float, 2> sides{};
   for (size_t i = 0; i < 2; ++i) {
     float const white = noise() * 2 - 1;
-    wind[i].process(white);
-    whistle[i].process(white);
-    float const balance = i == 0 ? 1.3f - 0.6f * side.value : 0.7f + 0.6f * side.value;
-    out[i] = (wind[i].band * strength + whistle[i].band * howl) * balance;
+    air[i].process(white);
+    howl[i].process(white);
+    // More of it on the side of the wind
+    float const balance = 1 + (i == 0 ? -0.35f : 0.35f) * wind.right;
+    sides[i] = air[i].band * air_level * balance;
   }
-  rumble.process(noise() * 2 - 1);
-  float const low = rumble.low * (0.15f + 0.3f * gust.value + 2.5f * thunder);
-  Stereo const sum{out[0] + low, out[1] + low};
-  dry.add(sum, volume);
-  wet.add(sum, volume * 0.12f);
-
+  outside.add({sides[0], sides[1]}, 1);
+  outside.add(howl[0].band * howl_level, -0.4f);
+  outside.add(howl[1].band * howl_level * 0.7f, 0.4f);
   Stereo far;
   add_groan(far);
-  wet.add(far, volume);
+
+  // All of this is heard from inside the rover
+  hull[0].process(outside.left);
+  hull[1].process(outside.right);
+  hull_far[0].process(far.left);
+  hull_far[1].process(far.right);
+  boom[0].process(outside.left);
+  boom[1].process(outside.right);
+  Stereo const inside{hull[0].low + boom[0].band * 0.5f, hull[1].low + boom[1].band * 0.5f};
+  dry.add(inside, volume);
+  wet.add(inside, volume * (0.05f + 0.25f * wind.enclosed));
+  wet.add({hull_far[0].low, hull_far[1].low}, volume * 0.8f);
 }
 
 Stereo Ambience::Synth::next()
@@ -646,6 +689,21 @@ void Ambience::set(bool music, bool atmosphere, bool attack)
   m_synth->music = music;
   m_synth->atmosphere = atmosphere;
   m_synth->attack = attack;
+}
+
+void Ambience::set_wind(RiftWind const& wind)
+{
+  m_synth->wind_target = wind;
+}
+
+void Ambience::follow(Machine const& machine, bool music, bool atmosphere)
+{
+  bool const in_rift = machine.in_rift();
+  uint8_t const* const ram = machine.sys().ram;
+  set(in_rift && music, in_rift && atmosphere, in_rift && is_rift_attack(ram));
+  if (in_rift && atmosphere) {
+    set_wind(rift_wind(ram, machine.rift_frame().view.camera));
+  }
 }
 
 void Ambience::mix(float const* game, int count, std::vector<float>& stereo)

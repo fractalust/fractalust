@@ -80,6 +80,18 @@ bool is_rift_attack(uint8_t const* ram); // by saucers
 RiftFrame read_rift_frame(c64_t const& sys);
 uint8_t rift_sky_color(uint8_t const* ram);
 
+/** Wind as it reaches the rover. Only for sounds, the game has none. */
+struct RiftWind
+{
+  float ahead = 1;     // direction it comes from, 1 is ahead and -1 behind
+  float right = 0;     // 1 is from the right, -1 from the left
+  float enclosed = 0;  // 0 on open ground, 1 with mountains all around
+  float sheltered = 0; // the same, but only for the side the wind comes from
+};
+
+/** Each rift has its own direction of the wind */
+RiftWind rift_wind(uint8_t const* ram, RiftCamera const& camera);
+
 /** Column major matrix for (x, y, height, 1) that gives the picture the same
     projection as the game */
 void rift_matrix(RiftCamera const& camera, float matrix[16]);

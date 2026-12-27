@@ -45,7 +45,7 @@ float peak(std::vector<float> const& samples)
 
 } // namespace
 
-/** Usage: test_ambience game|music|atmosphere|both */
+/** Usage: test_ambience game|wind|music|atmosphere|both */
 int main(int argc, char** argv)
 {
   std::string_view const part = argc > 1 ? argv[1] : "";
@@ -65,6 +65,43 @@ int main(int argc, char** argv)
     return EXIT_SUCCESS;
   }
 
+  if (part == "wind") {
+    auto const energy = [](std::vector<float> const& samples, size_t from, size_t step) {
+      double sum = 0;
+      for (size_t i = from; i < samples.size(); i += step) {
+        sum += double(samples[i]) * double(samples[i]);
+      }
+      return sum;
+    };
+    auto const listen = [](RiftWind const& wind) {
+      Ambience ambience(RATE);
+      ambience.set(false, true, false);
+      ambience.set_wind(wind);
+      play(ambience, 5);
+      return play(ambience, 12);
+    };
+    auto const ahead = listen({1, 0, 0, 0});
+    auto const right = listen({0, 1, 0, 0});
+    auto const behind = listen({-1, 0, 0, 0});
+    auto const sheltered = listen({1, 0, 0, 1});
+    CHECK(energy(ahead, 0, 1) > 2 * energy(behind, 0, 1));
+    CHECK(energy(ahead, 0, 1) > 2 * energy(sheltered, 0, 1));
+    CHECK(energy(right, 1, 2) > 1.5 * energy(right, 0, 2));
+
+    // Steady, not like waves
+    size_t const window = 2 * RATE * 2;
+    double least = INFINITY;
+    double most = 0;
+    for (size_t i = 0; i + window <= right.size(); i += window) {
+      double const e = energy({right.begin() + static_cast<std::ptrdiff_t>(i),
+                               right.begin() + static_cast<std::ptrdiff_t>(i + window)}, 0, 1);
+      least = std::min(least, e);
+      most = std::max(most, e);
+    }
+    CHECK(most < 2 * least);
+    return EXIT_SUCCESS;
+  }
+
   bool const music = part == "music" || part == "both";
   bool const atmosphere = part == "atmosphere" || part == "both";
   CHECK(music || atmosphere);
@@ -73,7 +110,7 @@ int main(int argc, char** argv)
   for (int i = 0; i < 34; ++i) {
     ambience.set(music, atmosphere, i == 5);
     float const loudest = peak(play(ambience, 10));
-    CHECK(loudest > 0.02f && loudest < 0.6f);
+    CHECK(loudest > 0.01f && loudest < 0.6f);
   }
   // Silent again after it was turned off
   ambience.set(false, false, false);

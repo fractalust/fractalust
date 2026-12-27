@@ -65,7 +65,7 @@ target_link_libraries(test_models PRIVATE koronis_core)
 add_test(NAME models COMMAND test_models)
 add_executable(test_ambience tests/test_ambience.cpp)
 target_link_libraries(test_ambience PRIVATE koronis_core)
-foreach(part game music atmosphere both) # independent, for ctest -j
+foreach(part game wind music atmosphere both) # independent, for ctest -j
   add_test(NAME ambience_${part} COMMAND test_ambience ${part})
 endforeach()
 add_executable(test_menu tests/test_menu.cpp)

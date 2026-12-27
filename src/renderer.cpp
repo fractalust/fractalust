@@ -247,8 +247,8 @@ float fog_amount(vec3 offset)
 }
 )";
 
-constexpr char LANDSCAPE_VERTEX[] = R"(#version 330 core
-layout(location = 0) in vec2 cell;
+// The surface of the landscape, inserted into the vertex shaders of it and the rocks
+constexpr char SURFACE[] = R"(
 uniform sampler2D terrain;  // height and slope
 uniform mat4 matrix;
 uniform ivec3 map;          // vertices per cell in the texture, its first cell x and y
@@ -299,27 +299,145 @@ float bumps(vec2 place)
   return result;
 }
 
-void main()
+// Height and slope at a vertex of a cell, place is where it has moved to
+vec3 surface(vec2 cell, ivec2 index, out vec2 place)
 {
-  ivec2 index = ivec2(gl_VertexID % (detail + 1), gl_VertexID / (detail + 1));
-  vec2 place = cell + vec2(index) / float(detail);
+  place = cell + vec2(index) / float(detail);
   float moved = clamp((distance(place, origin) - morph.x) / (morph.y - morph.x), 0.0, 1.0);
   place -= vec2(index & 1) / float(detail) * moved;
 
   vec3 point = terrain_at(place);
-  depth = distance(place, origin); // turning the camera does not change it
   if (roughness.y > 0.0) {
     float amount = mix(roughness.x, roughness.y, smoothstep(50.0, 200.0, point.x));
     // The eyes are not far above the ground
-    amount *= mix(0.3, 1.0, smoothstep(0.1, 0.8, depth));
+    amount *= mix(0.3, 1.0, smoothstep(0.1, 0.8, distance(place, origin)));
     point.x += amount * bumps(place);
   }
+  return point;
+}
+)";
+
+constexpr char LANDSCAPE_VERTEX[] = R"(#version 330 core
+layout(location = 0) in vec2 cell;
+void main()
+{
+  vec2 place;
+  vec3 point = surface(cell, ivec2(gl_VertexID % (detail + 1), gl_VertexID / (detail + 1)), place);
+  depth = distance(place, origin); // turning the camera does not change it
   position = vec3(place - origin, point.x / 128.0);
   gl_Position = matrix * vec4(place, point.x, 1.0);
   slope = point.yz;
 }
 )";
 
+// Small rocks. Each instance is a square of a grid around the camera, that has one or
+// not. The mesh is three rings of ROCK_SIDES vertices and one at the top.
+constexpr int ROCK_SIDES = 7;
+constexpr char ROCK_VERTEX[] = R"(#version 330 core
+uniform int squares;        // per side of a cell
+uniform ivec2 first_square;
+uniform int row;            // squares of the grid
+uniform float end;          // where the last ones disappear, cells
+uniform vec2 pixel_fade;    // size of a pixel in squares, where they start and end to fade
+uniform float pixel_size;   // at a distance of 1, cells
+uniform bool blocks;
+flat out vec3 look;         // brightness, part of the ridge's color, opacity
+out float rock_height;      // 0 is the ground, 1 the top
+
+// Four numbers from 0 to 1
+vec4 rock_random(ivec2 pos)
+{
+  uint n = uint(pos.x) * 0x9e3779b1u ^ uint(pos.y) * 0x85ebca77u;
+  n = (n ^ n >> 15) * 0x2c1b3c6du;
+  n = (n ^ n >> 12) * 0x297a2d39u;
+  n ^= n >> 15;
+  uint m = (n ^ 0x5bd1e995u) * 0x2c1b3c6du;
+  m ^= m >> 14;
+  return vec4(n & 0xffffu, n >> 16, m & 0xffffu, m >> 16) / 65535.0;
+}
+
+// Height of the triangles drawn for the landscape
+float ground_height(vec2 place)
+{
+  vec2 cell = floor(place);
+  vec2 part = (place - cell) * float(detail);
+  ivec2 index = min(ivec2(part), detail - 1);
+  part -= vec2(index);
+  vec2 moved;
+  float right = surface(cell, index + ivec2(1, 0), moved).x;
+  float up = surface(cell, index + ivec2(0, 1), moved).x;
+  if (part.x + part.y < 1.0) {
+    float corner = surface(cell, index, moved).x;
+    return corner + (right - corner) * part.x + (up - corner) * part.y;
+  }
+  float corner = surface(cell, index + 1, moved).x;
+  return corner + (up - corner) * (1.0 - part.x) + (right - corner) * (1.0 - part.y);
+}
+
+void main()
+{
+  gl_Position = vec4(0.0, 0.0, 2.0, 1.0); // nothing to see
+  look = vec3(0.0);
+  rock_height = 0.0;
+  slope = vec2(0.0);
+  position = vec3(0.0);
+  depth = 0.0;
+
+  ivec2 square = first_square + ivec2(gl_InstanceID % row, gl_InstanceID / row);
+  vec4 place = rock_random(square);
+  vec4 form = rock_random(square + ivec2(7919, 104729));
+  vec2 center = (vec2(square) + mix(vec2(0.1), vec2(0.9), place.xy)) / float(squares);
+  float range = distance(center, origin);
+  if (form.x > 0.6 || range >= end) {
+    return;
+  }
+
+  // Most are on level ground, none on mountains. Those can be flat at the top, but
+  // are higher than any ground, which ends at 63.
+  vec3 ground = terrain_at(center);
+  float density = 0.6 * (1.0 - smoothstep(0.1, 0.55, length(ground.yz)));
+  if (form.x >= density || ground.x > 64.0) {
+    return;
+  }
+
+  // They fade out before they are too small for the pixels, which would flicker
+  float pixel = pixel_size * (matrix * vec4(center, ground.x, 1.0)).w * float(squares);
+  float visible = (1.0 - smoothstep(0.3 * end, end, range)) *
+                  (1.0 - smoothstep(pixel_fade.x, pixel_fade.y, pixel));
+  if (visible <= (blocks ? form.y : 0.0)) { // no colors in between in large pixels
+    return;
+  }
+
+  // Rings from below the ground to the top, each vertex a bit off
+  const int SIDES = 7; // ROCK_SIDES
+  int ring = gl_VertexID / SIDES;
+  vec4 off = rock_random(square * 32 + ivec2(gl_VertexID, 5)) - 0.5;
+  float angle = (float(gl_VertexID % SIDES) + 0.5 * float(ring) + 0.6 * off.x) *
+                6.2832 / float(SIDES);
+  float radius = ring == 0 ? 1.0 : ring == 1 ? 0.9 : ring == 2 ? 0.52 : 0.0;
+  float height = ring == 0 ? -0.5 : ring == 1 ? 0.45 : ring == 2 ? 0.88 : 1.0;
+  vec2 offset = vec2(cos(angle), sin(angle)) * radius * (1.0 + 0.4 * off.y);
+  offset += ring == 3 ? 0.4 * off.xy : vec2(0.0);
+  height += ring == 0 ? 0.0 : 0.25 * off.z;
+
+  float size = mix(0.09, 0.22, place.z * place.z) / float(squares);
+  float turn = place.w * 6.2832;
+  offset *= size * vec2(1.0, mix(0.6, 1.0, form.y));
+  offset = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * offset;
+  float up = height * size * mix(0.55, 0.85, form.z);
+
+  vec2 point = center + offset;
+  float z = ground_height(center) / 128.0 + dot(ground.yz, offset) + up;
+  position = vec3(point - origin, z);
+  gl_Position = matrix * vec4(point, z * 128.0, 1.0);
+  depth = range;
+  slope = ground.yz;
+  rock_height = height;
+  look = vec3(mix(0.88, 1.12, form.w), 0.25 * fract(form.w * 16.0), blocks ? 1.0 : visible);
+}
+)";
+
+// With ROCK defined for the small rocks, which have the colors of the ground
 constexpr char LANDSCAPE_FRAGMENT[] = R"(#version 330 core
 uniform vec3 ground;
 uniform vec3 ridge;
@@ -337,8 +455,6 @@ uniform bool headlight;
 uniform float eye_height;   // cells
 uniform vec2 forward;       // where the rover points to
 uniform bool blocks;        // the pixels are those of the C64
-uniform bool small_rocks;
-uniform vec3 eye;           // like position, not the same for both eyes of a headset
 in vec2 slope;
 in vec3 position;
 in float depth;
@@ -346,117 +462,10 @@ out vec4 color;
 
 const vec2 LIGHT = vec2(-0.8, 0.6); // the side it comes from
 
-// Four numbers from 0 to 1
-vec4 rock_random(ivec2 pos)
-{
-  uint n = uint(pos.x) * 0x9e3779b1u ^ uint(pos.y) * 0x85ebca77u;
-  n = (n ^ n >> 15) * 0x2c1b3c6du;
-  n = (n ^ n >> 12) * 0x297a2d39u;
-  n ^= n >> 15;
-  uint m = (n ^ 0x5bd1e995u) * 0x2c1b3c6du;
-  m ^= m >> 14;
-  return vec4(n & 0xffffu, n >> 16, m & 0xffffu, m >> 16) / 65535.0;
-}
-
-// Draws the rocks of one size on the ground: half ellipsoids, at most one in each
-// square of a grid and never across its border. So only the squares below the line
-// from the ground to the eye can have one in front of it. pixel is the size of a
-// pixel in cells, seen from the eye.
-vec3 add_rocks(vec3 shade, vec3 base, int squares, float end, float pixel)
-{
-  const int STEPS = 8;
-  const float MAX_HEIGHT = 0.17;  // of a square
-  float scale = float(squares);
-  pixel *= scale;
-
-  // The ground is flat here, with the slope of the landscape
-  vec3 to_eye = eye - position;
-  float range = max(length(to_eye.xy), 1e-4);
-  vec2 dir = to_eye.xy / range;
-  float rise = (to_eye.z - dot(slope, to_eye.xy)) / range;
-
-  // They fade out before they are too small for the pixels, which would flicker, and
-  // where the ground is seen from the side: many would be behind each other
-  float visible = (1.0 - smoothstep(0.3 * end, end, depth)) *
-                  (blocks ? 1.0 - smoothstep(0.1, 0.4, pixel)
-                          : 1.0 - smoothstep(0.015, 0.05, pixel)) *
-                  smoothstep(0.035, 0.08, rise);
-  // Part of the squares with a rock: most on level ground, none on mountains. Those
-  // can be flat at the top, but are higher than any ground, which ends at 63 / 128.
-  float density = 0.6 * (1.0 - smoothstep(0.1, 0.55, length(slope))) *
-                  (1.0 - smoothstep(0.5, 0.6, position.z));
-  if (visible <= 0.0 || density <= 0.0) {
-    return shade;
-  }
-
-  vec2 start = (position.xy + fract(origin)) * scale;
-  ivec2 first = ivec2(floor(origin)) * squares;
-  ivec2 square = ivec2(floor(start));
-  ivec2 direction = ivec2(dir.x < 0.0 ? -1 : 1, dir.y < 0.0 ? -1 : 1);
-  vec2 per_square = 1.0 / max(abs(dir), 1e-5);
-  vec2 next = (vec2(square) + vec2(greaterThan(direction, ivec2(0))) - start) *
-              vec2(direction) * per_square;
-  bool flat_colors = c64_style || blocks;
-
-  // Away from the ground, so what comes later is in front
-  for (int i = 0; i < STEPS; ++i) {
-    vec4 place = rock_random(first + square);
-    vec4 form = rock_random(first + square + ivec2(7919, 104729));
-    // Not all or nothing, the slope can change within a rock
-    float present = smoothstep(0.0, 0.04, density - form.x) * visible;
-    if (present > 0.0) {
-      vec2 size = mix(0.09, 0.22, place.z * place.z) * vec2(1.0, mix(0.6, 1.0, form.y));
-      float height = size.x * mix(0.5, 0.77, form.z);
-      vec2 offset = start - vec2(square) - mix(vec2(0.25), vec2(0.75), place.xy);
-      float angle = place.w * 6.2832;
-      mat2 turn = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
-
-      if (i == 0 && !flat_colors) {
-        float shadow = length(turn * (offset + LIGHT * 0.4 * height) / size);
-        shade *= 1.0 - 0.25 * present * (1.0 - smoothstep(0.8, 1.3, shadow));
-      }
-
-      // With the rock as a sphere of size 1
-      vec3 from = vec3(turn * offset / size, 0.0);
-      vec3 ray = vec3(turn * dir / size, rise / height);
-      float a = dot(ray, ray);
-      float middle = max(-dot(from, ray) / a, 0.0);
-      float distance_to_ray = length(from + middle * ray);
-      float cover = clamp((1.0 - distance_to_ray) * size.y / pixel + 0.5, 0.0, 1.0);
-      if (cover > 0.0) {
-        if (blocks) { // no colors in between, so one after the other disappears
-          shade = cover > 0.5 && present > form.y ? ridge : shade;
-        } else if (flat_colors) {
-          shade = mix(shade, ridge, 0.6 * cover * present);
-        } else {
-          float b = dot(from, ray);
-          float t = (-b + sqrt(max(b * b - a * (dot(from, from) - 1.0), 0.0))) / a;
-          vec3 hit = from + max(t, 0.0) * ray;
-          vec3 normal = normalize(vec3((hit.xy / size) * turn, hit.z / height));
-          // Some flat faces instead of a smooth ball
-          normal = normalize(mix(normal, floor(normal * 1.5 + form.yzw) + 0.5 - form.yzw / 1.5,
-                                 0.35));
-          float light = 0.72 + 0.42 * max(dot(normal, normalize(vec3(LIGHT, 0.9))), 0.0);
-          vec3 rock = mix(base, ridge, 0.25 * form.w) * mix(0.88, 1.12, form.y);
-          shade = mix(shade, rock * light, cover * present);
-        }
-      }
-    }
-
-    float t = min(next.x, next.y);
-    if (t * rise > MAX_HEIGHT) {
-      break;
-    }
-    if (next.x < next.y) {
-      square.x += direction.x;
-      next.x += per_square.x;
-    } else {
-      square.y += direction.y;
-      next.y += per_square.y;
-    }
-  }
-  return shade;
-}
+#ifdef ROCK
+flat in vec3 look;          // see the vertex shader
+in float rock_height;
+#endif
 
 void main()
 {
@@ -475,25 +484,41 @@ void main()
                                           min(6.5, 0.875 * view_distance), depth));
   }
 
+#ifndef ROCK
   // Some light from the side to give the mountains a shape
   if (!smooth_colors && !c64_style) {
     vec3 normal = normalize(cross(dFdx(position), dFdy(position)));
     normal *= sign(normal.z);
-    shade *= 1.0 + 0.30 * dot(normal.xy, normalize(vec2(-0.8, 0.6)));
+    shade *= 1.0 + 0.30 * dot(normal.xy, normalize(LIGHT));
   }
+#endif
 
   // Subtle light from the same side, by the slope of larger parts. It is for the
   // ground, which is nearly flat. The steep mountains get less, or nothing more if
   // they have the light above.
   if (ground_light) {
-    float facing = dot(-slope, normalize(vec2(-0.8, 0.6)));
+    float facing = dot(-slope, normalize(LIGHT));
     float steep = smoothstep(0.3, 1.0, length(slope));
     float amount = mix(0.25, smooth_colors || c64_style ? 0.12 : 0.0, steep);
     shade *= 1.0 + amount * facing / sqrt(facing * facing + 0.03);
   }
 
-  vec3 base = shade;
-
+  float opacity = 1.0;
+  vec3 surface_normal = normalize(vec3(-slope, 1.0));
+#ifdef ROCK
+  opacity = look.z;
+  if (blocks) {
+    shade = ridge;
+  } else if (c64_style) {
+    shade = mix(shade, ridge, 0.6);
+  } else {
+    // Flat faces, darker where they touch the ground
+    surface_normal = normalize(cross(dFdx(position), dFdy(position)));
+    float light = 0.72 + 0.42 * max(dot(surface_normal, normalize(vec3(LIGHT, 0.9))), 0.0);
+    light *= mix(0.75, 1.0, smoothstep(0.0, 0.5, rock_height));
+    shade = mix(shade, ridge, look.y) * look.x * light;
+  }
+#else
   // Outlines of the cells
   vec2 line = abs(fract(position.xy + fract(origin) + 0.5) - 0.5);
   if (grid_lines && blocks) {
@@ -511,16 +536,7 @@ void main()
     outline *= 1.0 - smoothstep(0.1, 0.4, max(width.x, width.y));
     shade = mix(shade, ridge, outline);
   }
-
-  if (small_rocks) {
-    float pixel = sqrt(abs(dot(cross(dFdx(position), dFdy(position)), normalize(eye - position))));
-    if (blocks) { // smaller ones would be lost between the pixels
-      shade = add_rocks(shade, base, 24, 1.0, pixel);
-    } else {
-      shade = add_rocks(shade, base, 110, 0.5, pixel);
-      shade = add_rocks(shade, base, 40, 1.0, pixel);
-    }
-  }
+#endif
 
   if (haze) {
     // Most of the ground on the screen is closer than a cell, so the nearest part
@@ -534,7 +550,7 @@ void main()
     // each slope changes it a lot.
     vec3 to_light = vec3(-position.xy, eye_height + 0.1 - position.z);
     float range = length(to_light);
-    float facing = max(dot(normalize(vec3(-slope, 1.0)), to_light / range), 0.0);
+    float facing = max(dot(surface_normal, to_light / range), 0.0);
     float beam = smoothstep(0.45, 1.0, dot(-to_light.xy, forward) / max(depth, 1e-4));
     shade *= 1.0 + vec3(2.3, 2.0, 1.5) * facing * beam / (1.0 + 0.6 * range * range);
   }
@@ -559,17 +575,17 @@ void main()
     if (ring > 3.0) {
       discard;
     }
-    color = vec4(shade, 1.0);
+    color = vec4(shade, opacity);
     return;
   }
   if (c64_style && !smooth_colors) {
     if (depth > view_distance) {
       discard;
     }
-    color = vec4(shade, 1.0);
+    color = vec4(shade, opacity);
     return;
   }
-  color = vec4(mix(shade, sky, smoothstep(fog_start, view_distance, depth)), 1.0);
+  color = vec4(mix(shade, sky, smoothstep(fog_start, view_distance, depth)), opacity);
 }
 )";
 
@@ -751,30 +767,15 @@ float smoothstep(float from, float to, float x)
   return t * t * (3 - 2 * t);
 }
 
-/** The point a perspective matrix looks from: where x, y and w of the result are 0 */
-std::array<double, 3> eye_position(std::array<float, 16> const& matrix)
+/** A shader with something added after its first line, the version */
+std::string insert_source(std::string source, std::string_view addition)
 {
-  using Vector = std::array<double, 3>;
-  auto const column = [&](size_t i) {
-    return Vector{matrix[i * 4], matrix[i * 4 + 1], matrix[i * 4 + 3]};
-  };
-  auto const determinant = [](Vector const& a, Vector const& b, Vector const& c) {
-    return a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) +
-           a[2] * (b[0] * c[1] - b[1] * c[0]);
-  };
-  Vector const x = column(0);
-  Vector const y = column(1);
-  Vector const z = column(2);
-  Vector const offset = column(3);
-  double const all = -determinant(x, y, z);
-  return {determinant(offset, y, z) / all, determinant(x, offset, z) / all,
-          determinant(x, y, offset) / all};
+  return source.insert(source.find('\n') + 1, addition);
 }
 
-/** A fragment shader with GROUND_FOG after its first line, the version */
 std::string with_ground_fog(std::string source)
 {
-  return source.insert(source.find('\n') + 1, GROUND_FOG);
+  return insert_source(std::move(source), GROUND_FOG);
 }
 
 std::array<float, 3> to_rgb(uint32_t rgba)
@@ -812,8 +813,11 @@ Renderer::Renderer()
     throw std::runtime_error("OpenGL 3.3 is needed");
   }
   m_picture_program = link_program(PICTURE_VERTEX, PICTURE_FRAGMENT);
-  m_landscape_program = link_program(LANDSCAPE_VERTEX, with_ground_fog(LANDSCAPE_FRAGMENT).c_str());
-
+  std::string const landscape_fragment = with_ground_fog(LANDSCAPE_FRAGMENT);
+  m_landscape_program = link_program(insert_source(LANDSCAPE_VERTEX, SURFACE).c_str(),
+                                     landscape_fragment.c_str());
+  m_rock_program = link_program(insert_source(ROCK_VERTEX, SURFACE).c_str(),
+                                insert_source(landscape_fragment, "#define ROCK\n").c_str());
   m_object_program = link_program(OBJECT_VERTEX, with_ground_fog(OBJECT_FRAGMENT).c_str());
   m_model_program = link_program(MODEL_VERTEX, with_ground_fog(MODEL_FRAGMENT).c_str());
   m_billboard_program = link_program(BILLBOARD_VERTEX, with_ground_fog(OBJECT_FRAGMENT).c_str());
@@ -882,11 +886,36 @@ Renderer::Renderer()
   glBufferData(GL_ELEMENT_ARRAY_BUFFER,
                static_cast<GLsizeiptr>(indices.size() * sizeof(indices[0])), indices.data(),
                GL_STATIC_DRAW);
+
+  // The rings of a rock and its top, counterclockwise from outside
+  std::vector<uint8_t> rock;
+  for (int ring = 0; ring < 3; ++ring) {
+    for (int side = 0; side < ROCK_SIDES; ++side) {
+      auto const vertex = [&](int up, int i) {
+        return static_cast<uint8_t>(std::min((ring + up) * ROCK_SIDES + (side + i) % ROCK_SIDES,
+                                             3 * ROCK_SIDES));
+      };
+      rock.insert(rock.end(), {vertex(0, 0), vertex(0, 1), vertex(1, 0)});
+      if (ring < 2) {
+        rock.insert(rock.end(), {vertex(0, 1), vertex(1, 1), vertex(1, 0)});
+      }
+    }
+  }
+  m_rock_index_count = static_cast<int>(rock.size());
+  glGenVertexArrays(1, &m_rock_vao);
+  glBindVertexArray(m_rock_vao);
+  glGenBuffers(1, &m_rock_indices);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_rock_indices);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(rock.size()), rock.data(),
+               GL_STATIC_DRAW);
   glBindVertexArray(0);
 }
 
 Renderer::~Renderer()
 {
+  glDeleteBuffers(1, &m_rock_indices);
+  glDeleteVertexArrays(1, &m_rock_vao);
+  glDeleteProgram(m_rock_program);
   for (Model const& model : m_models) {
     glDeleteBuffers(1, &model.vertices);
     glDeleteVertexArrays(1, &model.vao);
@@ -1240,43 +1269,44 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
   glEnable(GL_DEPTH_TEST);
 
-  unsigned const program = m_landscape_program;
-  glUseProgram(program);
-  glUniformMatrix4fv(glGetUniformLocation(program, "matrix"), 1, GL_FALSE, matrix.data());
-  glActiveTexture(GL_TEXTURE0);
-  glBindTexture(GL_TEXTURE_2D, m_terrain);
-  glUniform1i(glGetUniformLocation(program, "terrain"), 0);
-  glUniform3i(glGetUniformLocation(program, "map"), Landscape::DETAIL, Landscape::MIN_X,
-              Landscape::MIN_Y);
-  glUniform2f(glGetUniformLocation(program, "roughness"), static_cast<float>(m_jagged) * GROUND_BUMPS,
-              static_cast<float>(m_jagged) * MOUNTAIN_BUMPS);
-  glUniform2f(glGetUniformLocation(program, "origin"), static_cast<float>(camera.x),
-              static_cast<float>(camera.y));
-  glUniform3fv(glGetUniformLocation(program, "sky"), 1, sky.data());
-  glUniform3fv(glGetUniformLocation(program, "ground"), 1, ground.data());
-  glUniform3fv(glGetUniformLocation(program, "ridge"), 1, ridge.data());
   float const view_distance = info(m_view_distance).cells;
-  glUniform1f(glGetUniformLocation(program, "view_distance"), view_distance);
-  glUniform1f(glGetUniformLocation(program, "fog_start"), FOG_START * view_distance);
-  glUniform1i(glGetUniformLocation(program, "original_distance"),
-              m_view_distance == ViewDistance::ORIGINAL);
-  glUniform1i(glGetUniformLocation(program, "c64_style"), m_c64_style);
-  glUniform1i(glGetUniformLocation(program, "smooth_colors"), m_smooth_colors);
-  glUniform1i(glGetUniformLocation(program, "grid_lines"), m_grid_lines);
-  glUniform1i(glGetUniformLocation(program, "ground_light"), m_ground_light);
-  glUniform1i(glGetUniformLocation(program, "haze"), m_haze);
-  glUniform1i(glGetUniformLocation(program, "headlight"), m_headlight);
-  glUniform1f(glGetUniformLocation(program, "eye_height"),
-              static_cast<float>(camera.height / 128));
-  glUniform2f(glGetUniformLocation(program, "forward"),
-              static_cast<float>(std::sin(camera.heading)),
-              static_cast<float>(std::cos(camera.heading)));
-  set_ground_fog_uniforms(machine, camera, time, program);
-  glUniform1i(glGetUniformLocation(program, "blocks"), m_c64_style && !all_around);
-  glUniform1i(glGetUniformLocation(program, "small_rocks"), m_small_rocks);
-  auto const eye = eye_position(matrix);
-  glUniform3f(glGetUniformLocation(program, "eye"), static_cast<float>(eye[0] - camera.x),
-              static_cast<float>(eye[1] - camera.y), static_cast<float>(eye[2] / 128));
+  bool const blocks = m_c64_style && !all_around;
+  // For the landscape and the rocks on it
+  auto const use_program = [&](unsigned program) {
+    glUseProgram(program);
+    glUniformMatrix4fv(glGetUniformLocation(program, "matrix"), 1, GL_FALSE, matrix.data());
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, m_terrain);
+    glUniform1i(glGetUniformLocation(program, "terrain"), 0);
+    glUniform3i(glGetUniformLocation(program, "map"), Landscape::DETAIL, Landscape::MIN_X,
+                Landscape::MIN_Y);
+    glUniform2f(glGetUniformLocation(program, "roughness"), static_cast<float>(m_jagged) * GROUND_BUMPS,
+                static_cast<float>(m_jagged) * MOUNTAIN_BUMPS);
+    glUniform2f(glGetUniformLocation(program, "origin"), static_cast<float>(camera.x),
+                static_cast<float>(camera.y));
+    glUniform3fv(glGetUniformLocation(program, "sky"), 1, sky.data());
+    glUniform3fv(glGetUniformLocation(program, "ground"), 1, ground.data());
+    glUniform3fv(glGetUniformLocation(program, "ridge"), 1, ridge.data());
+    glUniform1f(glGetUniformLocation(program, "view_distance"), view_distance);
+    glUniform1f(glGetUniformLocation(program, "fog_start"), FOG_START * view_distance);
+    glUniform1i(glGetUniformLocation(program, "original_distance"),
+                m_view_distance == ViewDistance::ORIGINAL);
+    glUniform1i(glGetUniformLocation(program, "c64_style"), m_c64_style);
+    glUniform1i(glGetUniformLocation(program, "smooth_colors"), m_smooth_colors);
+    glUniform1i(glGetUniformLocation(program, "grid_lines"), m_grid_lines);
+    glUniform1i(glGetUniformLocation(program, "ground_light"), m_ground_light);
+    glUniform1i(glGetUniformLocation(program, "haze"), m_haze);
+    glUniform1i(glGetUniformLocation(program, "headlight"), m_headlight);
+    glUniform1f(glGetUniformLocation(program, "eye_height"),
+                static_cast<float>(camera.height / 128));
+    glUniform2f(glGetUniformLocation(program, "forward"),
+                static_cast<float>(std::sin(camera.heading)),
+                static_cast<float>(std::cos(camera.heading)));
+    set_ground_fog_uniforms(machine, camera, time, program);
+    glUniform1i(glGetUniformLocation(program, "blocks"), blocks);
+  };
+  unsigned const program = m_landscape_program;
+  use_program(program);
 
   // Sort the visible cells by level. Without bumps there is nothing to see in the
   // finest ones.
@@ -1325,7 +1355,60 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
     }
     first_index += static_cast<size_t>(indices);
   }
+  if (m_small_rocks) {
+    use_program(m_rock_program);
+    draw_rocks(camera, matrix, blocks);
+  }
   glDisable(GL_DEPTH_TEST);
+}
+
+void Renderer::draw_rocks(RiftCamera const& camera, Matrix const& matrix, bool blocks)
+{
+  unsigned const program = m_rock_program;
+
+  // The level of detail that the landscape has nearby
+  Level const& level = *std::ranges::find_if(
+    LEVELS, [&](Level const& l) { return m_jagged != 0 || l.detail <= Landscape::DETAIL; });
+  glUniform1i(glGetUniformLocation(program, "detail"), level.detail);
+  glUniform2f(glGetUniformLocation(program, "morph"), level.start, level.end - 0.02f);
+
+  std::array<int, 4> viewport{};
+  glGetIntegerv(GL_VIEWPORT, viewport.data());
+  // Length of a row for x or y of the matrix, heights are in other units
+  auto const focal_length = [&](size_t row) {
+    return std::hypot(matrix[row], matrix[4 + row], matrix[8 + row] * 128);
+  };
+  float const area = focal_length(0) * static_cast<float>(viewport[2]) * focal_length(1) *
+                     static_cast<float>(viewport[3]);
+  glUniform1f(glGetUniformLocation(program, "pixel_size"), 2 / std::sqrt(area));
+  glUniform2f(glGetUniformLocation(program, "pixel_fade"), blocks ? 0.1f : 0.015f,
+              blocks ? 0.4f : 0.05f);
+
+  glEnable(GL_CULL_FACE);
+  glEnable(GL_BLEND);
+  // The picture itself stays opaque
+  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+  glBindVertexArray(m_rock_vao);
+  auto const draw = [&](int squares, float end) {
+    int const reach = static_cast<int>(std::ceil(static_cast<float>(squares) * end));
+    int const row = 2 * reach + 1;
+    glUniform1i(glGetUniformLocation(program, "squares"), squares);
+    glUniform1f(glGetUniformLocation(program, "end"), end);
+    glUniform1i(glGetUniformLocation(program, "row"), row);
+    glUniform2i(glGetUniformLocation(program, "first_square"),
+                static_cast<int>(std::floor(camera.x * squares)) - reach,
+                static_cast<int>(std::floor(camera.y * squares)) - reach);
+    glDrawElementsInstanced(GL_TRIANGLES, m_rock_index_count, GL_UNSIGNED_BYTE, nullptr,
+                            row * row);
+  };
+  if (blocks) { // smaller ones would be lost between the pixels
+    draw(24, 1.0f);
+  } else {
+    draw(40, 1.0f);
+    draw(110, 0.5f);
+  }
+  glDisable(GL_BLEND);
+  glDisable(GL_CULL_FACE);
 }
 
 void Renderer::begin_picture(Machine const& machine)

@@ -108,6 +108,8 @@ private:
   // with objects that are not in front of the camera
   void draw_landscape(Machine const& machine, RiftCamera const& camera, double time,
                       Matrix const& matrix, bool all_around);
+  /** Small rocks around the camera, with the uniforms of the landscape already set */
+  void draw_rocks(RiftCamera const& camera, Matrix const& matrix, bool blocks);
   /** window is the scale and offset from the cockpit's window to the viewport */
   void draw_objects(Machine const& machine, RiftView const& view, double time,
                     std::array<float, 4> const& window);
@@ -153,6 +155,10 @@ private:
   unsigned m_empty_vao = 0;
   unsigned m_vao = 0;
   unsigned m_terrain = 0;
+  unsigned m_rock_program = 0;
+  unsigned m_rock_vao = 0;
+  unsigned m_rock_indices = 0;
+  int m_rock_index_count = 0;
   unsigned m_cells = 0; // of one level of detail
   unsigned m_indices = 0;
   unsigned m_block_framebuffer = 0; // for the large pixels of the C64 style

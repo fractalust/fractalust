@@ -180,6 +180,10 @@ int main()
         menu.items()[2] == "Minimap: Terrain and objects");
   press({RIGHT});
   CHECK(settings.minimap == Minimap::OFF && menu.items()[2] == "Minimap: Off");
+  press({DOWN});
+  CHECK(!settings.night && menu.items()[3] == "Time of day: Day");
+  press({RIGHT});
+  CHECK(settings.night && menu.items()[3] == "Time of day: Night");
   CHECK(parse_minimap("objects") == Minimap::OBJECTS && !parse_minimap("x"));
   CHECK(parse_picture_size("full") == PictureSize::FULL && !parse_picture_size("x"));
   press({BACK});

@@ -79,6 +79,7 @@ bool is_rift_attack(uint8_t const* ram); // by saucers
 
 RiftFrame read_rift_frame(c64_t const& sys);
 uint8_t rift_sky_color(uint8_t const* ram);
+bool is_rift_sky_flash(uint8_t const* ram); // the sky has another color for a moment
 
 /** Wind as it reaches the rover. The game has none, this is for sounds and fog. */
 struct RiftWind

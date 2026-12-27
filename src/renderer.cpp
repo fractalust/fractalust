@@ -36,6 +36,12 @@ constexpr std::array<std::array<int, 4>, 2> COCKPIT_AREAS = {{
   {VIEW_X, VIEW_BOTTOM, VIEW_WIDTH, SCREEN_BOTTOM - VIEW_BOTTOM},
 }};
 
+// Light of the moon, for the landscape and for objects. Those are brighter, and most of
+// all the ones that attack, as they must stay visible.
+constexpr std::array<float, 3> MOONLIGHT = {0.20f, 0.25f, 0.36f};
+constexpr std::array<float, 3> OBJECT_MOONLIGHT = {0.26f, 0.31f, 0.42f};
+constexpr std::array<float, 3> ENEMY_MOONLIGHT = {0.75f, 0.80f, 0.90f};
+
 // Height of the largest bumps of "Jagged lines" for each step, 128 are a cell
 constexpr float GROUND_BUMPS = 1.0f;
 constexpr float MOUNTAIN_BUMPS = 6.0f;
@@ -467,6 +473,8 @@ uniform bool grid_lines;
 uniform bool ground_light;
 uniform bool haze;
 uniform bool headlight;
+uniform bool night;
+uniform vec3 moonlight;
 uniform bool ground_texture;
 uniform float eye_height;   // cells
 uniform vec2 forward;       // where the rover points to
@@ -608,6 +616,7 @@ void main()
     shade *= mix(vec3(0.62, 0.55, 0.48), vec3(1.0), near);
   }
 
+  vec3 light = night ? moonlight : vec3(1.0);
   if (headlight) {
     // A bit above the camera. The light is nearly parallel to the ground, so
     // each slope changes it a lot.
@@ -615,8 +624,12 @@ void main()
     float range = length(to_light);
     float facing = max(dot(surface_normal, to_light / range), 0.0);
     float beam = smoothstep(0.45, 1.0, dot(-to_light.xy, forward) / max(depth, 1e-4));
-    shade *= 1.0 + vec3(2.3, 2.0, 1.5) * facing * beam / (1.0 + 0.6 * range * range);
+    // Eyes that are used to the dark see more of it, and further away
+    float reach = night ? 0.15 : 0.6;
+    float strength = night ? 1.7 : 1.0;
+    light += strength * vec3(2.3, 2.0, 1.5) * facing * beam / (1.0 + reach * range * range);
   }
+  shade *= light;
 
   if (haze) {
     // Air scatters blue more than red
@@ -690,6 +703,7 @@ uniform vec3 sky;
 uniform float fog;
 uniform float opacity;
 uniform float dissolved;
+uniform vec3 light;         // 1 by day
 uniform bool c64_style;
 uniform vec4 fog_place;     // cells from the camera to the bottom, height
 uniform float fog_limit;
@@ -713,7 +727,7 @@ void main()
   } else {
     part = texture(shapes, vec3(uv, shape));
   }
-  vec3 shade = part.r * black + part.g * object + part.b * white;
+  vec3 shade = (part.r * black + part.g * object + part.b * white) * light;
   float low = min(fog_amount(fog_place.xyz + vec3(0.0, 0.0, uv.y * fog_place.w)), fog_limit);
   shade = mix(shade, fog_color * part.a, low);
   color = vec4(mix(shade, sky * part.a, fog), part.a) * opacity;
@@ -766,6 +780,7 @@ uniform vec3 sky;
 uniform float fog;
 uniform float opacity;
 uniform float dissolved;
+uniform vec3 light;         // 1 by day
 uniform float fog_limit;
 in vec3 shape_position;
 in vec3 world_normal;
@@ -795,12 +810,13 @@ void main()
   if (dot(normal, eye) < 0.0) { // the inside, visible through the holes of an explosion
     normal = -normal;
   }
-  vec3 light = normalize(vec3(-0.8, 0.6, 1.1)); // from the side of the landscape's
-  float diffuse = 0.55 + 0.45 * dot(normal, light);
+  vec3 to_light = normalize(vec3(-0.8, 0.6, 1.1)); // from the side of the landscape's
+  float diffuse = 0.55 + 0.45 * dot(normal, to_light);
   // Some of the sky at the outline, otherwise black parts have no shape
   float rim = pow(1.0 - clamp(dot(normal, eye), 0.0, 1.0), 3.0);
-  float shine = pow(max(dot(normal, normalize(light + eye)), 0.0), 40.0);
+  float shine = pow(max(dot(normal, normalize(to_light + eye)), 0.0), 40.0);
   vec3 shade = base * (0.35 + 0.8 * diffuse) + sky * 0.18 * rim + vec3(0.22 * shine);
+  shade *= light;
   vec3 offset = -to_camera * vec3(1.0, 1.0, 2.0); // the same unit in all directions
   shade = mix(shade, fog_color, min(fog_amount(offset), fog_limit));
   color = vec4(mix(shade, sky, fog), 1.0) * opacity;
@@ -1451,6 +1467,11 @@ void Renderer::set_ground_fog_uniforms(Machine const& machine, RiftCamera const&
       color[i] = 0.55f * color[i] + 0.45f * sky[i];
     }
   }
+  if (m_night) {
+    for (size_t i = 0; i < color.size(); ++i) {
+      color[i] *= MOONLIGHT[i];
+    }
+  }
   glUniform3fv(uniform("fog_color"), 1, color.data());
   glUniform3f(uniform("fog_camera"), static_cast<float>(camera.x), static_cast<float>(camera.y),
               static_cast<float>(camera.height / 128));
@@ -1487,7 +1508,45 @@ void Renderer::set_object_colors(Machine const& machine, unsigned program)
   glUniform1i(glGetUniformLocation(program, "c64_style"), m_c64_style);
   set_color("black", 0);
   set_color("white", 1);
-  set_color("sky", rift_sky_color(machine.sys().ram));
+  glUniform3fv(glGetUniformLocation(program, "sky"), 1, sky_color(machine).data());
+}
+
+std::array<float, 3> Renderer::sky_color(Machine const& machine) const
+{
+  uint8_t const* const ram = machine.sys().ram;
+  auto color = to_rgb(machine.palette()[rift_sky_color(ram)]);
+  if (m_night && !is_rift_sky_flash(ram)) {
+    // Dark blue with a bit of the color it has by day
+    constexpr std::array<float, 3> NIGHT = {0.010f, 0.016f, 0.045f};
+    for (size_t i = 0; i < color.size(); ++i) {
+      color[i] = NIGHT[i] + 0.05f * color[i];
+    }
+  }
+  return color;
+}
+
+void Renderer::set_object_light(unsigned program, RiftCamera const& camera,
+                                RiftObject const& object)
+{
+  std::array<float, 3> light = {1, 1, 1};
+  if (m_night) {
+    light = object.kind == RiftObject::Kind::SAUCER ? ENEMY_MOONLIGHT : OBJECT_MOONLIGHT;
+    if (m_headlight) {
+      // The same beam as in the shader of the landscape, but things stand upright in it
+      double const x = object.x - camera.x;
+      double const y = object.y - camera.y;
+      double const range = std::hypot(x, y);
+      double const ahead = (x * std::sin(camera.heading) + y * std::cos(camera.heading)) /
+                           std::max(range, 1e-4);
+      float const beam = smoothstep(0.45f, 1, static_cast<float>(ahead)) /
+                         static_cast<float>(1 + 0.15 * range * range);
+      constexpr std::array<float, 3> LAMP = {1.15f, 1.0f, 0.75f};
+      for (size_t i = 0; i < light.size(); ++i) {
+        light[i] = std::min(light[i] + LAMP[i] * beam, 1.0f);
+      }
+    }
+  }
+  glUniform3fv(glGetUniformLocation(program, "light"), 1, light.data());
 }
 
 void Renderer::draw_models(Machine const& machine, RiftView const& view, double time,
@@ -1527,6 +1586,7 @@ void Renderer::draw_models(Machine const& machine, RiftView const& view, double 
     glUniform2f(uniform("lean"), place.lean_x, place.lean_y);
     glUniform1f(uniform("nearer"), place.nearer);
     set_fog_place(program, camera, object, place);
+    set_object_light(program, camera, object);
     glUniform1f(uniform("shape"), static_cast<float>(object.shape));
     glUniform1f(uniform("fog"), air.fog);
     glUniform1f(uniform("opacity"), air.opacity);
@@ -1579,6 +1639,7 @@ void Renderer::draw_objects(Machine const& machine, RiftView const& view, double
     if (RiftModel place; rift_model(view.camera, *object, time, place)) {
       set_fog_place(program, view.camera, *object, place);
     }
+    set_object_light(program, view.camera, *object);
     glUniform1f(glGetUniformLocation(program, "shape"), static_cast<float>(object->shape));
     Haze const air = haze(view.camera, *object);
     glUniform1f(glGetUniformLocation(program, "fog"), air.fog);
@@ -1632,6 +1693,7 @@ void Renderer::draw_billboards(Machine const& machine, RiftView const& view, dou
                 (static_cast<float>(camera.x) - place.x) * half_width, SHAPE_HEIGHT * place.row);
     glUniform1f(uniform("nearer"), place.nearer);
     set_fog_place(program, camera, *object, place);
+    set_object_light(program, camera, *object);
     glUniform1f(uniform("shape"), static_cast<float>(object->shape));
     Haze const air = haze(camera, *object);
     glUniform1f(uniform("fog"), air.fog);
@@ -1651,7 +1713,7 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
   update_mesh(machine.sys().ram);
 
   RiftFrame const& frame = machine.rift_frame();
-  auto const sky = to_rgb(machine.palette()[rift_sky_color(machine.sys().ram)]);
+  auto const sky = sky_color(machine);
   auto const ground = to_rgb(machine.palette()[frame.ground_color]);
   auto const ridge = to_rgb(machine.palette()[frame.ridge_color]);
 
@@ -1687,6 +1749,8 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
     glUniform1i(glGetUniformLocation(program, "ground_light"), m_ground_light);
     glUniform1i(glGetUniformLocation(program, "haze"), m_haze);
     glUniform1i(glGetUniformLocation(program, "headlight"), m_headlight);
+    glUniform1i(glGetUniformLocation(program, "night"), m_night);
+    glUniform3fv(glGetUniformLocation(program, "moonlight"), 1, MOONLIGHT.data());
     glUniform1i(glGetUniformLocation(program, "ground_texture"), m_ground_texture);
     glUniform1f(glGetUniformLocation(program, "eye_height"),
                 static_cast<float>(camera.height / 128));

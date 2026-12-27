@@ -80,7 +80,7 @@ Ten more settings in the menu change the look:
 - "Haze: On" makes the nearest ground darker and gives everything further away more
   of the sky's color, blue first. This makes near and far easier to tell apart.
 - "Headlight: On" lets the rover light the ground in front of it, which shows its
-  slopes. Hulks and saucers are not lit.
+  slopes. Hulks and saucers are only lit at [night](#night).
 - "Ground fog: On" adds banks of fog in low places. They drift with the wind of
   "Atmosphere", see below, and faster in its gusts. In the C64 style they are a
   pattern of dots.
@@ -93,6 +93,14 @@ Ten more settings in the menu change the look:
 - "Jagged lines: More" or "Most" adds bumps to the landscape, large ones to the
   mountains and small ones to the ground. They are only for show, the rover drives
   as before.
+
+## Night
+
+"Time of day: Night" in the menu under "Display" makes the rifts dark, with only a bit of
+moonlight. Turn on "Headlight" under "Graphics" to see where you drive: at night it is
+stronger, reaches further, and also lights hulks, saucers and the robot. Saucers stay
+visible without it. It is off at first, only for show, and works with all other settings.
+The cockpit, the photo from orbit and the original graphics stay as they are.
 
 ## Photo from orbit
 
@@ -195,7 +203,7 @@ left out if the window is too small.
   These are states of the whole machine, they work at any time, also in the
   middle of a fight. They can become unusable with a new version of this
   program, the game's own saves in the Scoutcraft do not.
-- Controls... has Reverse gear, Display... has Fullscreen, Picture and Minimap, Graphics... the settings for the look of the
+- Controls... has Reverse gear, Display... has Fullscreen, Picture, Minimap and Time of day, Graphics... the settings for the look of the
   rifts, Sound... has Music and Atmosphere, all explained above. With `--vr` there is
   also Headset... They are remembered.
 - Symbols... explains the symbols on the modules and the displays of the rover.
@@ -291,6 +299,7 @@ repository:
 `gl:FILE.ppm` instead of `shot:` gives a screenshot of the new graphics, with
 solid models after `objects:3d`. `style:c64`, `colors-smooth:on`, `grid:off`,
 `light:on`, `haze:on` and `headlight:on` are the other settings.
+`night:on` makes it night.
 `reverse:on` allows to drive backwards.
 `minimap:objects` shows the photo from orbit.
 `size:1920x1080 picture:full` is the full window in that size. `vr:0,0,64:FILE.ppm` shows both eyes of a headset.

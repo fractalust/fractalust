@@ -96,7 +96,8 @@ std::vector<Menu::Item> Menu::make_items(Page page)
   case Page::DISPLAY:
     return {toggle("Fullscreen", s.fullscreen),
             list("Picture", s.picture_size, PICTURE_SIZES.size(), info(s.picture_size).label),
-            list("Minimap", s.minimap, MINIMAPS.size(), info(s.minimap).label)};
+            list("Minimap", s.minimap, MINIMAPS.size(), info(s.minimap).label),
+            choice("Time of day", s.night, "Day", "Night")};
   case Page::GRAPHICS:
     return {list("View distance", s.view_distance, VIEW_DISTANCES.size(),
                  info(s.view_distance).label),

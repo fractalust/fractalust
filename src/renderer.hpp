@@ -49,6 +49,10 @@ public:
       in a rift, also over the original picture. */
   void set_minimap(Minimap minimap) { m_minimap = minimap; }
 
+  /** The rift at night instead of day. There is little light except for the headlight,
+      which then also reaches hulks, saucers and the robot. */
+  void set_night(bool night) { m_night = night; }
+
   /** How far to show landscape and hulks. ORIGINAL also has the two shades of the
       original, unless colors are smooth. */
   void set_view_distance(ViewDistance distance) { m_view_distance = distance; }
@@ -131,6 +135,9 @@ private:
   void set_fog_place(unsigned program, RiftCamera const& camera, RiftObject const& object,
                      RiftModel const& place);
   void set_object_colors(Machine const& machine, unsigned program);
+  /** Light on an object, which is the same for all of it */
+  void set_object_light(unsigned program, RiftCamera const& camera, RiftObject const& object);
+  std::array<float, 3> sky_color(Machine const& machine) const;
 
   struct Haze
   {
@@ -186,6 +193,7 @@ private:
   std::array<int, 2> m_photo_colors = {-1, -1}; // it was made with, -1 is outdated
   Minimap m_minimap = Minimap::OFF;
   PictureSize m_picture_size = PictureSize::ORIGINAL;
+  bool m_night = false;
   ViewDistance m_view_distance = ViewDistance::FAR;
   bool m_c64_style = false;
   bool m_smooth_colors = false;

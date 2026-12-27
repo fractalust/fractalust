@@ -22,6 +22,7 @@ struct Settings
   bool fullscreen = false;
   PictureSize picture_size = PictureSize::ORIGINAL;
   Minimap minimap = Minimap::TERRAIN; // while its button is held
+  bool night = false;             // instead of day
   ViewDistance view_distance = ViewDistance::FAR;
   bool solid_objects = false;     // models instead of pictures
   bool c64_style = false;         // flat colors and large pixels

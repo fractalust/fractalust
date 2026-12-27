@@ -251,6 +251,7 @@ std::optional<Menu::Input> menu_input(SDL_GamepadButton button)
 constexpr std::string_view FULLSCREEN = "fullscreen=1";
 constexpr std::string_view PICTURE_SIZE = "picture="; // and a key
 constexpr std::string_view MINIMAP = "minimap="; // and a key
+constexpr std::string_view NIGHT = "night=1";
 constexpr std::string_view VIEW_DISTANCE = "view_distance="; // and a key
 constexpr std::string_view ORIGINAL_DISTANCE = "original_distance=1"; // of older versions
 constexpr std::string_view SOLID_OBJECTS = "solid_objects=1";
@@ -283,6 +284,8 @@ Settings load_settings(std::filesystem::path const& path)
     } else if (line.starts_with(MINIMAP)) {
       settings.minimap = parse_minimap(std::string_view(line).substr(
         MINIMAP.size())).value_or(settings.minimap);
+    } else if (line == NIGHT) {
+      settings.night = true;
     } else if (line == ORIGINAL_DISTANCE) {
       settings.view_distance = ViewDistance::ORIGINAL;
     } else if (line.starts_with(VIEW_DISTANCE)) {
@@ -333,6 +336,7 @@ void save_settings(std::filesystem::path const& path, Settings const& settings)
   out << (settings.fullscreen ? FULLSCREEN : "fullscreen=0") << '\n'
       << PICTURE_SIZE << info(settings.picture_size).key << '\n'
       << MINIMAP << info(settings.minimap).key << '\n'
+      << (settings.night ? NIGHT : "night=0") << '\n'
       << VIEW_DISTANCE << info(settings.view_distance).key << '\n'
       << (settings.solid_objects ? SOLID_OBJECTS : "solid_objects=0") << '\n'
       << (settings.c64_style ? C64_STYLE : "c64_style=0") << '\n'
@@ -781,6 +785,7 @@ void App::draw(double elapsed, std::optional<vr::Eyes> const& eyes)
   SDL_GetWindowSizeInPixels(m_window.get(), &width, &height);
   m_renderer.set_picture_size(m_settings.picture_size);
   m_renderer.set_minimap(shows_minimap() ? m_settings.minimap : Minimap::OFF);
+  m_renderer.set_night(m_settings.night);
   m_renderer.set_view_distance(m_settings.view_distance);
   m_renderer.set_c64_style(m_settings.c64_style);
   m_renderer.set_smooth_colors(m_settings.smooth_colors);

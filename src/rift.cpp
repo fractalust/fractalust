@@ -213,7 +213,12 @@ RiftFrame read_rift_frame(c64_t const& sys)
 
 uint8_t rift_sky_color(uint8_t const* ram)
 {
-  return ram[ram[FLASH_COUNT] ? FLASH_COLOR : SKY_COLOR] & 15;
+  return ram[is_rift_sky_flash(ram) ? FLASH_COLOR : SKY_COLOR] & 15;
+}
+
+bool is_rift_sky_flash(uint8_t const* ram)
+{
+  return ram[FLASH_COUNT] != 0;
 }
 
 void rift_matrix(RiftCamera const& camera, float matrix[16])

@@ -228,6 +228,8 @@ int main()
   CHECK(settings.ground_texture && menu.items()[10] == "Ground texture: On");
   press({DOWN, RIGHT});
   CHECK(settings.small_rocks && menu.items()[11] == "Small rocks: On");
+  press({DOWN, RIGHT});
+  CHECK(settings.shadows && menu.items()[12] == "Shadows: On");
   press({BACK, DOWN, CONFIRM, RIGHT});
   CHECK(menu.page() == Menu::Page::SOUND && settings.music && menu.items()[0] == "Music: On");
   press({DOWN, CONFIRM});

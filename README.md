@@ -64,7 +64,7 @@ the original does not show yet. "View distance" in the menu changes that, from
 "Original" the landscape ends where it does in the game, has its two shades
 instead of fog, and only the hulk next to the rover is visible.
 
-Ten more settings in the menu change the look:
+Eleven more settings in the menu change the look:
 
 - "Style: C64" draws the rift like the original, but still with smooth motion: the
   same large pixels, flat colors without light, and dotted ridge lines. Together
@@ -91,6 +91,9 @@ Ten more settings in the menu change the look:
   fewer on slopes and none on mountains. They
   make it easier to see how fast the rover moves. They are only for show. In the
   C64 style they are dots in the color of the grid lines.
+- "Shadows: On" lets saucers and hulks cast a shadow on the ground, away from the sun or
+  moon of the [time of day](#planets-and-time-of-day). The shadow shows where a saucer
+  is above the ground. In the C64 style it is a pattern of black dots.
 - "Jagged lines: More" or "Most" adds bumps to the landscape, large ones to the
   mountains and small ones to the ground. They are only for show, the rover drives
   as before.
@@ -315,7 +318,7 @@ repository:
 
 `gl:FILE.ppm` instead of `shot:` gives a screenshot of the new graphics, with
 solid models after `objects:3d`. `style:c64`, `colors-smooth:on`, `grid:off`,
-`light:on`, `haze:on` and `headlight:on` are the other settings.
+`light:on`, `haze:on`, `headlight:on` and `shadows:on` are the other settings.
 `planet:mars time:dusk` chooses planet and time of day.
 `reverse:on` allows to drive backwards.
 `cockpit:off` hides the cockpit.

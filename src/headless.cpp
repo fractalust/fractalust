@@ -56,7 +56,8 @@ constexpr char USAGE[] =
   "  grid:on or grid:off  Grid lines of the landscape\n"
   "  light:on or light:off  Subtle light on the landscape\n"
   "  haze:on or haze:off, headlight:on or headlight:off, fog:on or fog:off,\n"
-  "                  texture:on or texture:off, rocks:on or rocks:off  The same for these settings\n"
+  "                  texture:on or texture:off, rocks:on or rocks:off,\n"
+  "                  shadows:on or shadows:off  The same for these settings\n"
   "  jagged:0, jagged:1 or jagged:2  Additional bumps of the landscape\n"
   "  reverse:on or reverse:off  The rover can drive backwards\n"
   "  music:on or music:off, atmosphere:on or atmosphere:off  Sounds of wav:\n"
@@ -161,6 +162,7 @@ GlOutput& gl_output()
   output.renderer.set_ground_fog(g_settings.ground_fog);
   output.renderer.set_ground_texture(g_settings.ground_texture);
   output.renderer.set_small_rocks(g_settings.small_rocks);
+  output.renderer.set_object_shadows(g_settings.shadows);
   output.renderer.set_solid_objects(g_settings.solid_objects);
   output.renderer.set_black_surroundings(g_settings.black_surroundings);
   return output;
@@ -391,7 +393,7 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
     g_settings.c64_style = arg == "c64";
   } else if (verb == "colors-smooth" || verb == "grid" || verb == "light" ||
              verb == "haze" || verb == "headlight" || verb == "fog" || verb == "rocks" ||
-             verb == "texture" || verb == "reverse" || verb == "cockpit" ||
+             verb == "shadows" || verb == "texture" || verb == "reverse" || verb == "cockpit" ||
              verb == "music" || verb == "atmosphere") {
     if (arg != "on" && arg != "off") {
       throw std::runtime_error("bad value for " + verb + ": " + arg);
@@ -403,6 +405,7 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
                     : verb == "fog"       ? g_settings.ground_fog
                     : verb == "texture"   ? g_settings.ground_texture
                     : verb == "rocks"     ? g_settings.small_rocks
+                    : verb == "shadows"   ? g_settings.shadows
                     : verb == "reverse"   ? g_settings.reverse
                     : verb == "cockpit"   ? g_cockpit
                     : verb == "music"     ? g_settings.music

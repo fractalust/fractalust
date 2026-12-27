@@ -95,6 +95,9 @@ public:
   /** Small rocks on the ground near the camera, they make motion visible */
   void set_small_rocks(bool rocks) { m_small_rocks = rocks; }
 
+  /** Saucers and hulks cast shadows on the landscape */
+  void set_object_shadows(bool shadows) { m_object_shadows = shadows; }
+
   /** Add bumps to the landscape, 0 is none as in the original, up to 2 */
   void set_jagged(int jagged) { m_jagged = jagged; }
 
@@ -146,6 +149,9 @@ private:
   void set_object_colors(Machine const& machine, unsigned program);
   /** Light on an object, which is the same for all of it */
   void set_object_light(unsigned program, RiftCamera const& camera, RiftObject const& object);
+  /** Draw the outlines of saucers and hulks as seen from the sun, before the landscape */
+  void update_shadows(Machine const& machine, RiftView const& view, double time);
+  void set_shadow_uniforms(unsigned program);
   /** Set m_scenery to that of the current rift */
   void update_scenery(Machine const& machine);
   void set_sky_uniforms(unsigned program);
@@ -200,6 +206,10 @@ private:
   int m_block_width = 0;
   int m_block_height = 0;
   unsigned m_sky_program = 0;
+  unsigned m_picture_shadow_program = 0;
+  unsigned m_model_shadow_program = 0;
+  unsigned m_shadow_framebuffer = 0; // these two are created when needed
+  unsigned m_shadow_texture = 0;     // a layer for each of m_shadows
   unsigned m_photo_program = 0;
   unsigned m_marker_program = 0;
   unsigned m_photo_framebuffer = 0; // these two are created when needed
@@ -221,10 +231,19 @@ private:
   bool m_ground_fog = false;
   bool m_ground_texture = false;
   bool m_small_rocks = false;
+  bool m_object_shadows = false;
   int m_jagged = 0;
   bool m_solid_objects = false;
   bool m_black_surroundings = false;
   Landscape m_landscape;
+
+  struct Shadow
+  {
+    std::array<float, 4> place; // center relative to the camera, half size of the layer, cells
+    float strength;
+  };
+  std::vector<Shadow> m_shadows;
+  std::array<float, 3> m_shadow_sun{}; // direction to it
   std::array<Shape, SHAPE_COUNT> m_shapes{};
 
   struct Model

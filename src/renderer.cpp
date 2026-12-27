@@ -18,6 +18,11 @@ namespace {
 
 constexpr float FOG_START = 0.3f; // part of the view distance
 constexpr float MAX_ENEMY_FOG = 0.4f; // they must stay visible
+
+constexpr int MAX_SHADOWS = 12;       // SHADOW_COUNT in the shader
+static_assert(MAX_SHADOWS == std::tuple_size_v<decltype(RiftView::objects)>);
+constexpr int SHADOW_SIZE = 256;      // pixels per side of an outline
+constexpr int SHADOW_LEVELS = 9;
 constexpr int BLOCK_WIDTH = 4; // the game draws the view with pixels this wide
 
 // What the game shows on the screen in a rift: a row above the view and one below
@@ -559,6 +564,12 @@ uniform bool ground_texture;
 uniform float eye_height;   // cells
 uniform vec2 forward;       // where the rover points to
 uniform bool blocks;        // the pixels are those of the C64
+const int SHADOW_COUNT = 12;
+uniform int shadow_count;
+uniform sampler2DArray shadows; // outlines of objects as seen from the sun
+uniform vec4 shadow_places[SHADOW_COUNT]; // center relative to the camera, half size, cells
+uniform float shadow_strengths[SHADOW_COUNT];
+uniform vec3 shadow_sun;    // direction to it
 in vec2 slope;
 in vec3 position;
 in float depth;
@@ -633,6 +644,34 @@ float lava_amount()
   return min(sum, 1.0) * strength * (1.0 - smoothstep(0.25, 0.7, length(slope)));
 }
 #endif
+
+// Part of the light that objects take away, 0 to 1
+float shadow_amount()
+{
+  vec3 across = normalize(vec3(shadow_sun.y, -shadow_sun.x, 0.0));
+  vec3 up = cross(across, shadow_sun);
+  float pixel = sqrt(length(dFdx(position)) * length(dFdy(position)));
+  float lit = 1.0;
+  for (int i = 0; i < shadow_count; ++i) {
+    vec3 offset = position - shadow_places[i].xyz;
+    float size = shadow_places[i].w;
+    vec2 place = vec2(dot(offset, across), dot(offset, up)) / size;
+    float behind = -dot(offset, shadow_sun); // cells from the object
+    if (any(greaterThan(abs(place), vec2(1.0))) || behind < -0.5 * size) {
+      continue;
+    }
+    // Softer the further away it is, and nothing on mountains far behind
+    float blur = max(0.04 * behind, pixel) / (2.0 * size) * float(textureSize(shadows, 0).x);
+    float amount = textureLod(shadows, vec3(0.5 * place + 0.5, float(i)),
+                              log2(max(blur, 1.0))).r;
+    if (c64_style) {
+      amount = step(0.5, amount);
+    }
+    amount *= smoothstep(-0.5 * size, 0.0, behind) * (1.0 - smoothstep(1.5, 3.0, behind));
+    lit *= 1.0 - amount * shadow_strengths[i];
+  }
+  return 1.0 - lit;
+}
 
 void main()
 {
@@ -717,6 +756,16 @@ void main()
   }
 
   vec3 light = sunlight;
+  if (shadow_count > 0) {
+    float shadow = shadow_amount();
+    if (blocks) { // black dots, there are no darker colors
+      ivec2 dot_index = ivec2(gl_FragCoord.xy) & 1;
+      shadow = shadow > 0.5 && dot_index.x == dot_index.y ? 1.0 : 0.0;
+    } else {
+      shadow *= 0.6; // the sky is still there
+    }
+    light *= 1.0 - shadow;
+  }
   if (headlight) {
     // A bit above the camera. The light is nearly parallel to the ground, so
     // each slope changes it a lot.
@@ -925,6 +974,37 @@ void main()
   vec3 offset = -to_camera * vec3(1.0, 1.0, 2.0); // the same unit in all directions
   shade = mix(shade, fog_color, min(fog_amount(offset), fog_limit));
   color = vec4(mix(shade, sky, fog), 1.0) * opacity;
+}
+)";
+
+// Outlines for shadows, with the vertex shaders of the pictures and models
+constexpr char PICTURE_SHADOW_FRAGMENT[] = R"(#version 330 core
+uniform sampler2DArray shapes;
+uniform float shape;
+uniform float dissolved;
+in vec2 uv;
+out vec4 color;
+void main()
+{
+  vec2 pixel = floor(uv * vec2(24.0, 42.0)); // the same ones as in the picture
+  if (fract(sin(dot(pixel, vec2(12.9898, 78.233))) * 43758.5453) < dissolved) {
+    discard;
+  }
+  color = vec4(texture(shapes, vec3(uv, shape)).a);
+}
+)";
+
+constexpr char MODEL_SHADOW_FRAGMENT[] = R"(#version 330 core
+uniform float dissolved;
+in vec3 shape_position;
+out vec4 color;
+void main()
+{
+  vec3 block = floor(shape_position * vec3(1.0, 0.5, 1.0)); // the same ones as in the model
+  if (fract(sin(dot(block, vec3(12.9898, 78.233, 37.719))) * 43758.5453) < dissolved) {
+    discard;
+  }
+  color = vec4(1.0);
 }
 )";
 
@@ -1210,6 +1290,8 @@ Renderer::Renderer()
   m_object_program = link_program(OBJECT_VERTEX, with_ground_fog(OBJECT_FRAGMENT).c_str());
   m_model_program = link_program(MODEL_VERTEX, with_ground_fog(MODEL_FRAGMENT).c_str());
   m_billboard_program = link_program(BILLBOARD_VERTEX, with_ground_fog(OBJECT_FRAGMENT).c_str());
+  m_picture_shadow_program = link_program(BILLBOARD_VERTEX, PICTURE_SHADOW_FRAGMENT);
+  m_model_shadow_program = link_program(MODEL_VERTEX, MODEL_SHADOW_FRAGMENT);
   m_panel_program = link_program(PICTURE_VERTEX, PANEL_FRAGMENT);
   m_surroundings_program = link_program(SURROUNDINGS_VERTEX, SURROUNDINGS_FRAGMENT);
   m_photo_program = link_program(PICTURE_VERTEX, with_ground_fog(PHOTO_FRAGMENT).c_str());
@@ -1305,6 +1387,10 @@ Renderer::Renderer()
 
 Renderer::~Renderer()
 {
+  glDeleteFramebuffers(1, &m_shadow_framebuffer);
+  glDeleteTextures(1, &m_shadow_texture);
+  glDeleteProgram(m_model_shadow_program);
+  glDeleteProgram(m_picture_shadow_program);
   glDeleteFramebuffers(1, &m_photo_framebuffer);
   glDeleteTextures(1, &m_photo);
   glDeleteProgram(m_marker_program);
@@ -1686,6 +1772,149 @@ void Renderer::set_object_light(unsigned program, RiftCamera const& camera,
   glUniform3fv(glGetUniformLocation(program, "light"), 1, light.data());
 }
 
+void Renderer::update_shadows(Machine const& machine, RiftView const& view, double time)
+{
+  m_shadows.clear();
+  if (!m_object_shadows) {
+    return;
+  }
+  RiftCamera const& camera = view.camera;
+  update_shapes(machine.sys().ram);
+  if (m_solid_objects) {
+    update_models();
+  }
+
+  // Not as long as they would be with a very low sun, they would be far away from
+  // the saucers
+  constexpr float LOWEST_SUN = 0.35f;
+  float const flat = std::hypot(m_scenery.sun[0], m_scenery.sun[1]);
+  float const east = m_scenery.sun[0] / flat;
+  float const north = m_scenery.sun[1] / flat;
+  float const steep = std::max(m_scenery.sun[2] / flat, LOWEST_SUN);
+  float const length = std::hypot(1.0f, steep);
+  float const across = 1 / length; // horizontal part of the direction
+  float const up = steep / length;
+  m_shadow_sun = {east * across, north * across, up};
+
+  int previous = 0;
+  glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previous);
+  std::array<int, 4> viewport{};
+  glGetIntegerv(GL_VIEWPORT, viewport.data());
+  bool const scissor = glIsEnabled(GL_SCISSOR_TEST);
+  if (m_shadow_texture == 0) {
+    glGenTextures(1, &m_shadow_texture);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, m_shadow_texture);
+    for (int level = 0; level < SHADOW_LEVELS; ++level) {
+      glTexImage3D(GL_TEXTURE_2D_ARRAY, level, GL_R8, SHADOW_SIZE >> level, SHADOW_SIZE >> level,
+                   MAX_SHADOWS, 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
+    }
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, SHADOW_LEVELS - 1);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenFramebuffers(1, &m_shadow_framebuffer);
+  }
+  glBindFramebuffer(GL_FRAMEBUFFER, m_shadow_framebuffer);
+  glDisable(GL_SCISSOR_TEST);
+  glViewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+  glClearColor(0, 0, 0, 0);
+
+  unsigned const program = m_solid_objects ? m_model_shadow_program : m_picture_shadow_program;
+  auto const uniform = [&](char const* name) { return glGetUniformLocation(program, name); };
+  glUseProgram(program);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D_ARRAY, m_shape_texture);
+  glUniform1i(uniform("shapes"), 0);
+  glUniform1f(uniform("nearer"), 0);
+
+  size_t const count = object_count(view);
+  for (size_t i = 0; i < count; ++i) {
+    RiftObject const& object = view.objects[i];
+    float const opacity = haze(camera, object).opacity;
+    // Also those behind the camera, their shadows can be in front of it
+    RiftModel place;
+    if (!object.visible || object.kind == RiftObject::Kind::ROBOT || opacity <= 0 ||
+        !rift_model(camera, object, time, place, true)) {
+      continue;
+    }
+    // A sphere around the whole model, which is up to 24 columns wide and deep
+    float const size = 21 * place.column;
+    float const height = place.height + SHAPE_HEIGHT / 2.0f * place.row;
+    auto const layer = static_cast<int>(m_shadows.size());
+    m_shadows.push_back({{place.x - static_cast<float>(camera.x),
+                          place.y - static_cast<float>(camera.y), height / 128, size},
+                         opacity});
+
+    // Seen from the sun: x is horizontal, y at a right angle to both
+    std::array<std::array<float, 3>, 2> const axes = {
+      {{north, -east, 0}, {-east * up, -north * up, across}}};
+    Matrix matrix{};
+    for (size_t row = 0; row < axes.size(); ++row) {
+      auto const [x, y, z] = axes[row];
+      matrix[row] = x / size;
+      matrix[4 + row] = y / size;
+      matrix[8 + row] = z / size / 128;
+      matrix[12 + row] = -(x * place.x + y * place.y + z * height / 128) / size;
+    }
+    matrix[15] = 1;
+
+    glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_shadow_texture, 0, layer);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glUniformMatrix4fv(uniform("matrix"), 1, GL_FALSE, matrix.data());
+    glUniform3f(uniform("origin"), place.x, place.y, place.height);
+    glUniform1f(uniform("shape"), static_cast<float>(object.shape));
+    glUniform1f(uniform("dissolved"), static_cast<float>(object.dissolved));
+    if (m_solid_objects) {
+      glUniform2f(uniform("scale"), place.column, place.row);
+      glUniform2f(uniform("right"), place.right_x, place.right_y);
+      glUniform2f(uniform("lean"), place.lean_x, place.lean_y);
+      Model const& model = m_models[static_cast<size_t>(object.shape)];
+      glBindVertexArray(model.vao);
+      glDrawArrays(GL_TRIANGLES, 0, model.count);
+    } else {
+      // The picture turned to the sun
+      float const half_width = SHAPE_WIDTH / 2.0f * place.column;
+      glUniform3f(uniform("size"), north * half_width, -east * half_width,
+                  SHAPE_HEIGHT * place.row);
+      glBindVertexArray(m_empty_vao);
+      glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
+  }
+  if (!m_shadows.empty()) {
+    glBindTexture(GL_TEXTURE_2D_ARRAY, m_shadow_texture);
+    glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+  }
+
+  glBindFramebuffer(GL_FRAMEBUFFER, static_cast<unsigned>(previous));
+  glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+  if (scissor) {
+    glEnable(GL_SCISSOR_TEST);
+  }
+}
+
+void Renderer::set_shadow_uniforms(unsigned program)
+{
+  // Always its own unit, samplers of different types cannot share one
+  glUniform1i(glGetUniformLocation(program, "shadows"), 1);
+  glUniform1i(glGetUniformLocation(program, "shadow_count"), static_cast<int>(m_shadows.size()));
+  if (m_shadows.empty()) {
+    return;
+  }
+  glActiveTexture(GL_TEXTURE1);
+  glBindTexture(GL_TEXTURE_2D_ARRAY, m_shadow_texture);
+  glActiveTexture(GL_TEXTURE0);
+  std::array<std::array<float, 4>, MAX_SHADOWS> places{};
+  std::array<float, MAX_SHADOWS> strengths{};
+  for (size_t i = 0; i < m_shadows.size(); ++i) {
+    places[i] = m_shadows[i].place;
+    strengths[i] = m_shadows[i].strength;
+  }
+  glUniform4fv(glGetUniformLocation(program, "shadow_places"), MAX_SHADOWS, places[0].data());
+  glUniform1fv(glGetUniformLocation(program, "shadow_strengths"), MAX_SHADOWS, strengths.data());
+  glUniform3fv(glGetUniformLocation(program, "shadow_sun"), 1, m_shadow_sun.data());
+}
+
 void Renderer::draw_models(Machine const& machine, RiftView const& view, double time,
                            Matrix const& matrix, bool all_around)
 {
@@ -1897,6 +2126,7 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
                 static_cast<float>(std::cos(camera.heading)));
     set_ground_fog_uniforms(machine, camera, time, program);
     glUniform1i(glGetUniformLocation(program, "blocks"), blocks);
+    set_shadow_uniforms(program);
   };
   unsigned const program = m_landscape_program;
   use_program(program);
@@ -2167,6 +2397,7 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view,
       matrix[i] = window[0] * matrix[i] + window[2] * matrix[i + 3];
       matrix[i + 1] = window[1] * matrix[i + 1] + window[3] * matrix[i + 3];
     }
+    update_shadows(machine, *view, time);
     int target = 0;
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &target);
     if (m_c64_style) {
@@ -2275,6 +2506,7 @@ void Renderer::draw_eye(Machine const& machine, std::optional<RiftView> const& v
     Matrix const matrix = to_float(
       vr::multiply(vr::projection(eye, RIFT_NEAR, RIFT_FAR),
                    vr::multiply(vr::scale_distance(eye.view, 1 / CELL_SIZE), scene)));
+    update_shadows(machine, *view, time);
     draw_landscape(machine, view->camera, time, matrix, true);
     if (m_solid_objects) {
       draw_models(machine, *view, time, matrix, true);

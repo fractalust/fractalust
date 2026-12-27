@@ -37,6 +37,7 @@ struct Settings
   bool ground_fog = false;        // drifts with the wind
   bool ground_texture = false;    // patches on the ground, layers on slopes
   bool small_rocks = false;       // on the ground near the rover
+  bool shadows = false;           // of saucers and hulks on the ground
   bool reverse = false;           // the rover can drive backwards
   bool music = false;             // in a rift, not from the game
   bool atmosphere = false;        // wind and distant noises in a rift

@@ -16,7 +16,8 @@ struct PadLabels
   SDL_GamepadButtonLabel west = SDL_GAMEPAD_BUTTON_LABEL_X;
   SDL_GamepadButtonLabel north = SDL_GAMEPAD_BUTTON_LABEL_Y;
   bool colored = true; // the face buttons
-  std::string shoulder = "RB";
+  std::string left_shoulder = "LB";
+  std::string right_shoulder = "RB";
   std::string trigger = "RT";
   std::string start = "Start";
   std::string back = "Back";

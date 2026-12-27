@@ -254,10 +254,12 @@ same time:
 |--------------------------|-------------------------------------------------|
 | Left stick               | Drive and turn, faster the further it is moved  |
 | Right stick              | Move the crosshair                              |
-| A, right shoulder or trigger | Shoot                                       |
+| A or right trigger       | Shoot                                           |
 | D-pad                    | Select a button, up and down change the row     |
 | X                        | Press the selected button                       |
 | Y                        | Photo from orbit while held                     |
+| Right shoulder (RB)      | Headlight on or off                             |
+| Left shoulder (LB)       | Hide or show the cockpit                        |
 | Start                    | Menu, A selects and B goes back                 |
 | Back                     | New or original graphics                        |
 | Press right stick        | With `--vr`: look straight ahead                |
@@ -265,6 +267,10 @@ same time:
 A, X and Y are the lower, left and upper one of the four buttons, whatever is printed on
 them. Everywhere else sticks and D-pad are the joystick, A and X are fire. The
 buttons of the upper row are not available while saucers attack.
+
+Without the cockpit the rift fills the whole window, with any setting of "Picture", or is
+all around with `--vr`. Crosshair and shots stay. This and the headlight are only for the
+new graphics.
 
 With the keyboard the rover turns if the crosshair is at the left or right
 border, starts to drive if it is at the top and stops if it is at the bottom. To
@@ -312,6 +318,7 @@ solid models after `objects:3d`. `style:c64`, `colors-smooth:on`, `grid:off`,
 `light:on`, `haze:on` and `headlight:on` are the other settings.
 `planet:mars time:dusk` chooses planet and time of day.
 `reverse:on` allows to drive backwards.
+`cockpit:off` hides the cockpit.
 `minimap:objects` shows the photo from orbit.
 `size:1920x1080 picture:full` is the full window in that size. `vr:0,0,64:FILE.ppm` shows both eyes of a headset.
 `menu:KEYS` uses the menu: `menu:daa` makes a new savegame in `SAVE_DIR`, and

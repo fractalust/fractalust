@@ -352,7 +352,7 @@ int Overlay::gamepad(Menu const& menu, int x, int y, int width, int scale, bool 
   int const size = GLYPH * scale;
   int const row = (PAD_GLYPH + 2) * scale;
   int const rows =
-    7 + (menu.settings().minimap != Minimap::OFF ? 1 : 0) + (menu.has_headset() ? 1 : 0);
+    9 + (menu.settings().minimap != Minimap::OFF ? 1 : 0) + (menu.has_headset() ? 1 : 0);
   int const height = size * 3 + size / 2 + rows * row;
   if (measure) {
     return height;
@@ -375,7 +375,6 @@ int Overlay::gamepad(Menu const& menu, int x, int y, int width, int scale, bool 
   stick(left, y, scale, 'R');
   line("Aim");
   int next = left + face_button(left, y, scale, m_pad_labels.south) + gap;
-  next += named_button(next, y, scale, m_pad_labels.shoulder) + gap;
   named_button(next, y, scale, m_pad_labels.trigger);
   line("Shoot");
   dpad(left, y, scale);
@@ -386,6 +385,10 @@ int Overlay::gamepad(Menu const& menu, int x, int y, int width, int scale, bool 
     face_button(left, y, scale, m_pad_labels.north);
     line("Hold: orbit photo");
   }
+  named_button(left, y, scale, m_pad_labels.right_shoulder);
+  line("Headlight");
+  named_button(left, y, scale, m_pad_labels.left_shoulder);
+  line("Hide/show cockpit");
   named_button(left, y, scale, m_pad_labels.back);
   line("New/old graphics");
   named_button(left, y, scale, m_pad_labels.start);

@@ -60,7 +60,8 @@ constexpr char USAGE[] =
   "F9: swap joystick port, F10: menu, F11 or Alt-Enter: fullscreen,\n"
   "F12: with --vr, look straight ahead, hold Y: photo of the rift from orbit\n"
   "Gamepad: left stick drives, right stick aims, A shoots, D-pad and X use the\n"
-  "buttons, hold Y: photo from orbit, Start: menu, Back: like F2,\n"
+  "buttons, hold Y: photo from orbit, RB: headlight, LB: hide or show the\n"
+  "cockpit, Start: menu, Back: like F2,\n"
   "press right stick: like F12\n";
 
 struct Options
@@ -211,7 +212,7 @@ PadState gamepad_state(SDL_Gamepad* pad)
   state.down = button(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
   state.left = button(SDL_GAMEPAD_BUTTON_DPAD_LEFT);
   state.right = button(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
-  state.fire = button(SDL_GAMEPAD_BUTTON_SOUTH) || button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) ||
+  state.fire = button(SDL_GAMEPAD_BUTTON_SOUTH) ||
                SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > TRIGGER;
   state.action = button(SDL_GAMEPAD_BUTTON_WEST);
   return state;
@@ -394,6 +395,7 @@ private:
   bool m_warp = false;
   bool m_port2 = false;
   bool m_original;
+  bool m_cockpit = true; // shown in the new graphics
   uint8_t m_keys = 0;
   double m_pending = 0;
 
@@ -670,6 +672,14 @@ void App::handle_event(SDL_Event const& event)
         if (event.gbutton.down) {
           open_menu();
         }
+      } else if (event.gbutton.down && !m_original && m_machine.in_rift()) {
+        // Only where the effect is visible
+        if (event.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
+          m_settings.headlight = !m_settings.headlight;
+          save_settings(m_settings_path, m_settings);
+        } else if (event.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) {
+          m_cockpit = !m_cockpit;
+        }
       }
       break;
 
@@ -790,6 +800,7 @@ void App::draw(double elapsed, std::optional<vr::Eyes> const& eyes)
   int height = 0;
   SDL_GetWindowSizeInPixels(m_window.get(), &width, &height);
   m_renderer.set_picture_size(m_settings.picture_size);
+  m_renderer.set_cockpit(m_cockpit);
   m_renderer.set_minimap(shows_minimap() ? m_settings.minimap : Minimap::OFF);
   m_renderer.set_scenery(m_settings.planet, m_settings.time_of_day);
   m_renderer.set_view_distance(m_settings.view_distance);

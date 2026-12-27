@@ -43,6 +43,7 @@ constexpr char USAGE[] =
   "  size:WIDTHxHEIGHT  Size of these screenshots, before the first one\n"
   "  picture:integer, picture:original or picture:full  How gl: fits the picture\n"
   "                  into that size, full continues the rift beside it\n"
+  "  cockpit:on or cockpit:off  Show the cockpit in these screenshots\n"
   "  minimap:terrain, minimap:objects or minimap:off  Photo of the rift from orbit\n"
   "                  over these screenshots\n"
   "  planet:PLANET   Colors of the rifts: original, mars, desert, ice, lava or toxic\n"
@@ -97,6 +98,7 @@ struct GlOutput
 
 Settings g_settings;
 SDL_GamepadType g_pad_type = SDL_GAMEPAD_TYPE_UNKNOWN;
+bool g_cockpit = true;
 Minimap g_minimap = Minimap::OFF; // as if its button was held
 
 constexpr int SAMPLE_RATE = 44100;
@@ -145,6 +147,7 @@ GlOutput& gl_output()
   }
   static GlOutput output;
   output.renderer.set_picture_size(g_settings.picture_size);
+  output.renderer.set_cockpit(g_cockpit);
   output.renderer.set_minimap(g_minimap);
   output.renderer.set_scenery(g_settings.planet, g_settings.time_of_day);
   output.renderer.set_view_distance(g_settings.view_distance);
@@ -388,7 +391,7 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
     g_settings.c64_style = arg == "c64";
   } else if (verb == "colors-smooth" || verb == "grid" || verb == "light" ||
              verb == "haze" || verb == "headlight" || verb == "fog" || verb == "rocks" ||
-             verb == "texture" || verb == "reverse" ||
+             verb == "texture" || verb == "reverse" || verb == "cockpit" ||
              verb == "music" || verb == "atmosphere") {
     if (arg != "on" && arg != "off") {
       throw std::runtime_error("bad value for " + verb + ": " + arg);
@@ -401,6 +404,7 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
                     : verb == "texture"   ? g_settings.ground_texture
                     : verb == "rocks"     ? g_settings.small_rocks
                     : verb == "reverse"   ? g_settings.reverse
+                    : verb == "cockpit"   ? g_cockpit
                     : verb == "music"     ? g_settings.music
                     : verb == "atmosphere" ? g_settings.atmosphere
                                           : g_settings.smooth_colors;

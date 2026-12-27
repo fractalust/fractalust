@@ -46,6 +46,10 @@ public:
       borders are black. */
   void set_picture_size(PictureSize size) { m_picture_size = size; }
 
+  /** Without the cockpit there is only the landscape, in the whole window or all around,
+      with crosshair and shots. Needs a view, otherwise it is always shown. */
+  void set_cockpit(bool cockpit) { m_cockpit = cockpit; }
+
   /** Show the photo of the rift from orbit over the picture, with the rover on it. Only
       in a rift, also over the original picture. */
   void set_minimap(Minimap minimap) { m_minimap = minimap; }
@@ -203,6 +207,7 @@ private:
   std::array<int, 3> m_photo_colors = {-1, -1, -1}; // and planet, -1 is outdated
   Minimap m_minimap = Minimap::OFF;
   PictureSize m_picture_size = PictureSize::ORIGINAL;
+  bool m_cockpit = true;
   Planet m_planet = Planet::ORIGINAL;
   TimeOfDay m_time_of_day = TimeOfDay::DAY;
   Scenery m_scenery;

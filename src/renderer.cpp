@@ -2093,7 +2093,7 @@ Renderer::Placement Renderer::place_picture(int picture_width, int picture_heigh
 Renderer::Area Renderer::world_area(Placement const& place, int width, int height) const
 {
   static constexpr int MAX_BORDER = 2048; // for windows with a very unusual shape
-  if (m_picture_size != PictureSize::FULL) {
+  if (m_picture_size != PictureSize::FULL && m_cockpit) {
     return {VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT};
   }
   // Whole blocks, so that those of the C64 style are where they always are
@@ -2197,7 +2197,7 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view,
       glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
       glEnable(GL_SCISSOR_TEST);
     }
-    if (m_picture_size == PictureSize::FULL) { // the landscape has covered it
+    if (m_picture_size == PictureSize::FULL && m_cockpit) { // the landscape has covered it
       for (Area const& area : COCKPIT_AREAS) {
         set_area(area);
         draw_picture(area, IDENTITY, WHOLE_VIEWPORT);
@@ -2298,8 +2298,10 @@ void Renderer::draw_eye(Machine const& machine, std::optional<RiftView> const& v
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 10);
       }
     }
-    for (Area const& area : COCKPIT_AREAS) {
-      draw_picture(area, picture_matrix, corners(area, scale));
+    if (m_cockpit) {
+      for (Area const& area : COCKPIT_AREAS) {
+        draw_picture(area, picture_matrix, corners(area, scale));
+      }
     }
   } else {
     glClearColor(0, 0, 0, 1);

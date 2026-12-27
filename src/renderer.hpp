@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "machine.hpp"
+#include "picture_size.hpp"
 #include "rift.hpp"
 #include "shapes.hpp"
 #include "view_distance.hpp"
@@ -38,6 +39,10 @@ public:
       with premultiplied alpha to show over the picture, or 0. */
   void draw_eye(Machine const& machine, std::optional<RiftView> const& view, double time,
                 vr::Eye const& eye, int width, int height, unsigned menu = 0);
+
+  /** How draw() fits the picture into the window. FULL needs a view, otherwise the
+      borders are black. */
+  void set_picture_size(PictureSize size) { m_picture_size = size; }
 
   /** How far to show landscape and hulks. ORIGINAL also has the two shades of the
       original, unless colors are smooth. */
@@ -81,11 +86,28 @@ private:
   /** Areas are x, y, width, height in the picture */
   using Area = std::array<int, 4>;
 
+  /** Where the picture is in a window */
+  struct Placement
+  {
+    float left, top;        // pixels
+    float scale_x, scale_y; // pixels per pixel of the picture
+  };
+  Placement place_picture(int picture_width, int picture_height, int width, int height) const;
+
+  /** The part of the picture's plane in which draw() shows the landscape. More than
+      the window of the cockpit if the borders are to be filled. */
+  Area world_area(Placement const& place, int width, int height) const;
+
+  /** Set the size of the framebuffer for the C64 style */
+  void resize_blocks(int width, int height);
+
   // The view is all around in a headset: without the large pixels of the C64, and
   // with objects that are not in front of the camera
   void draw_landscape(Machine const& machine, RiftCamera const& camera, double time,
                       Matrix const& matrix, bool all_around);
-  void draw_objects(Machine const& machine, RiftView const& view, double time);
+  /** window is the scale and offset from the cockpit's window to the viewport */
+  void draw_objects(Machine const& machine, RiftView const& view, double time,
+                    std::array<float, 4> const& window);
   void draw_billboards(Machine const& machine, RiftView const& view, double time,
                        Matrix const& matrix);
   void draw_models(Machine const& machine, RiftView const& view, double time,
@@ -133,6 +155,9 @@ private:
   unsigned m_block_framebuffer = 0; // for the large pixels of the C64 style
   unsigned m_block_color = 0;
   unsigned m_block_depth = 0;
+  int m_block_width = 0;
+  int m_block_height = 0;
+  PictureSize m_picture_size = PictureSize::ORIGINAL;
   ViewDistance m_view_distance = ViewDistance::FAR;
   bool m_c64_style = false;
   bool m_smooth_colors = false;

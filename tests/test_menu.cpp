@@ -146,65 +146,90 @@ int main()
   CHECK(!menu.is_open() && menu.take_loaded() && !menu.take_loaded());
   CHECK(counter(machine) == newest);
 
+  // Pages with settings
   menu.open();
-  press({DOWN, DOWN, DOWN, RIGHT});
-  CHECK(settings.view_distance == ViewDistance::VERY_FAR && menu.selected() == 3);
-  CHECK(menu.items()[3] == "View distance: Very far");
+  CHECK((menu.items() == std::vector<std::string>{"Resume", "Save...", "Load...", "Display...",
+                                                  "Graphics...", "Sound...", "Symbols..."}));
+  press({DOWN, DOWN, DOWN, RIGHT}); // does not open a page
+  CHECK(menu.page() == Menu::Page::MAIN);
+  press({CONFIRM});
+  CHECK(menu.page() == Menu::Page::DISPLAY && menu.items()[0] == "Fullscreen: Off");
+  press({CONFIRM});
+  CHECK(settings.fullscreen && menu.items()[0] == "Fullscreen: On");
+  press({DOWN});
+  settings.fullscreen = false; // by a key
+  menu.refresh();
+  CHECK(menu.items()[0] == "Fullscreen: Off" && menu.selected() == 1);
+  CHECK(menu.items()[1] == "Picture: Original 4:3");
+  press({RIGHT});
+  CHECK(settings.picture_size == PictureSize::FULL && menu.items()[1] == "Picture: Full window");
+  press({RIGHT});
+  CHECK(settings.picture_size == PictureSize::INTEGER && menu.items()[1] == "Picture: Integer");
+  press({LEFT, LEFT});
+  CHECK(settings.picture_size == PictureSize::ORIGINAL);
+  CHECK(parse_picture_size("full") == PictureSize::FULL && !parse_picture_size("x"));
+  press({BACK});
+  CHECK(menu.page() == Menu::Page::MAIN && menu.selected() == 3);
+
+  press({DOWN, CONFIRM, RIGHT});
+  CHECK(menu.page() == Menu::Page::GRAPHICS && menu.selected() == 0);
+  CHECK(settings.view_distance == ViewDistance::VERY_FAR);
+  CHECK(menu.items()[0] == "View distance: Very far");
   press({CONFIRM});
   CHECK(settings.view_distance == ViewDistance::ORIGINAL);
   press({LEFT, LEFT});
   CHECK(settings.view_distance == ViewDistance::FAR && !settings.solid_objects);
   CHECK(parse_view_distance("very-far") == ViewDistance::VERY_FAR && !parse_view_distance("x"));
+  press({DOWN, RIGHT});
+  CHECK(settings.c64_style && menu.items()[1] == "Style: C64");
   press({DOWN, LEFT});
-  CHECK(settings.solid_objects && settings.view_distance == ViewDistance::FAR && menu.selected() == 4);
+  CHECK(settings.solid_objects && menu.items()[2] == "Objects: 3D");
   press({CONFIRM});
-  CHECK(!settings.solid_objects);
+  CHECK(!settings.solid_objects && menu.selected() == 2);
   press({DOWN, RIGHT});
-  CHECK(settings.c64_style && menu.items()[5] == "Style: C64");
-  press({DOWN, CONFIRM});
-  CHECK(settings.smooth_colors && menu.items()[6] == "Smooth colors: On");
-  CHECK(settings.grid_lines);
-  press({DOWN, LEFT});
-  CHECK(!settings.grid_lines && menu.items()[7] == "Grid lines: Off");
-  press({DOWN, RIGHT});
-  CHECK(settings.ground_light && menu.items()[8] == "Ground light: On");
-  press({DOWN, RIGHT});
-  CHECK(settings.haze && menu.items()[9] == "Haze: On");
-  press({DOWN, RIGHT});
-  CHECK(settings.headlight && menu.items()[10] == "Headlight: On");
-  press({DOWN, RIGHT});
-  CHECK(settings.jagged == 1 && menu.items()[11] == "Jagged lines: More");
+  CHECK(settings.jagged == 1 && menu.items()[3] == "Jagged lines: More");
   press({LEFT, LEFT});
-  CHECK(settings.jagged == 2 && menu.items()[11] == "Jagged lines: Most");
-  press({DOWN, RIGHT});
-  CHECK(settings.ground_fog && menu.items()[12] == "Ground fog: On");
-  press({DOWN, RIGHT});
-  CHECK(settings.music && menu.items()[13] == "Music: On");
+  CHECK(settings.jagged == 2 && menu.items()[3] == "Jagged lines: Most");
+  press({DOWN, LEFT});
+  CHECK(!settings.grid_lines && menu.items()[4] == "Grid lines: Off");
   press({DOWN, CONFIRM});
-  CHECK(settings.atmosphere && menu.items()[14] == "Atmosphere: On");
-  press({DOWN, RIGHT, CONFIRM});
-  CHECK(menu.page() == Menu::Page::SYMBOLS && !settings.solid_objects);
+  CHECK(settings.smooth_colors && menu.items()[5] == "Smooth colors: On");
+  press({DOWN, RIGHT});
+  CHECK(settings.ground_light && menu.items()[6] == "Ground light: On");
+  press({DOWN, RIGHT});
+  CHECK(settings.headlight && menu.items()[7] == "Headlight: On");
+  press({DOWN, RIGHT});
+  CHECK(settings.haze && menu.items()[8] == "Haze: On");
+  press({DOWN, RIGHT});
+  CHECK(settings.ground_fog && menu.items()[9] == "Ground fog: On");
+  press({BACK, DOWN, CONFIRM, RIGHT});
+  CHECK(menu.page() == Menu::Page::SOUND && settings.music && menu.items()[0] == "Music: On");
+  press({DOWN, CONFIRM});
+  CHECK(settings.atmosphere && menu.items()[1] == "Atmosphere: On");
+  press({BACK, DOWN, CONFIRM});
+  CHECK(menu.page() == Menu::Page::SYMBOLS && menu.items().empty());
   press({BACK});
+  CHECK(menu.page() == Menu::Page::MAIN && menu.selected() == 6);
   press({BACK});
   CHECK(!menu.is_open());
 
-  // The headset has two more settings
+  // The headset has a page with two more settings
   CHECK(!settings.black_surroundings && !settings.head_aim);
   Menu vr_menu(states, machine, settings, true);
-  menu.open();
   vr_menu.open();
-  CHECK(vr_menu.items().size() == menu.items().size() + 2);
-  vr_menu.input(UP);
-  CHECK(vr_menu.items().back() == "Aim: Joystick");
-  vr_menu.input(CONFIRM);
-  CHECK(settings.head_aim && vr_menu.items().back() == "Aim: Head");
-  vr_menu.input(RIGHT);
-  CHECK(!settings.head_aim && vr_menu.items().back() == "Aim: Joystick");
-  vr_menu.input(UP);
-  vr_menu.input(CONFIRM);
-  CHECK(settings.black_surroundings && vr_menu.items()[16] == "Around cockpit: Black");
+  for (auto const input : {UP, UP, CONFIRM, CONFIRM}) {
+    vr_menu.input(input);
+  }
+  CHECK(vr_menu.page() == Menu::Page::HEADSET);
+  CHECK(settings.black_surroundings && vr_menu.items()[0] == "Around cockpit: Black");
   vr_menu.input(LEFT);
-  CHECK(!settings.black_surroundings && vr_menu.items()[16] == "Around cockpit: Rift");
+  CHECK(!settings.black_surroundings && vr_menu.items()[0] == "Around cockpit: Rift");
+  vr_menu.input(DOWN);
+  CHECK(vr_menu.items()[1] == "Aim: Joystick");
+  vr_menu.input(CONFIRM);
+  CHECK(settings.head_aim && vr_menu.items()[1] == "Aim: Head");
+  vr_menu.input(BACK);
+  CHECK(vr_menu.page() == Menu::Page::MAIN && vr_menu.selected() == 6);
 
   CHECK((wrap_text("one two three", 7) == std::vector<std::string>{"one two", "three"}));
   CHECK((wrap_text("abcdef", 4) == std::vector<std::string>{"abcd", "ef"}));

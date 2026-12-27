@@ -40,6 +40,8 @@ constexpr char USAGE[] =
   "  vr:YAW,PITCH,DISTANCE:FILE.ppm  The same for both eyes of a headset, side by\n"
   "                  side. Degrees to the right and up, millimeters between the eyes\n"
   "  size:WIDTHxHEIGHT  Size of these screenshots, before the first one\n"
+  "  picture:integer, picture:original or picture:full  How gl: fits the picture\n"
+  "                  into that size, full continues the rift in the borders\n"
   "  distance:DISTANCE  View distance of these screenshots: original, near, medium,\n"
   "                  far or very-far\n"
   "  objects:3d or objects:pictures  Saucers, hulks and robot of these screenshots\n"
@@ -133,6 +135,7 @@ GlOutput& gl_output()
     throw std::runtime_error(SDL_GetError());
   }
   static GlOutput output;
+  output.renderer.set_picture_size(g_settings.picture_size);
   output.renderer.set_view_distance(g_settings.view_distance);
   output.renderer.set_c64_style(g_settings.c64_style);
   output.renderer.set_smooth_colors(g_settings.smooth_colors);
@@ -327,6 +330,12 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
     if (sscanf(arg.c_str(), "%dx%d", &GlOutput::width, &GlOutput::height) != 2) {
       throw std::runtime_error("bad size: " + arg);
     }
+  } else if (verb == "picture") {
+    auto const size = parse_picture_size(arg);
+    if (!size) {
+      throw std::runtime_error("bad picture size: " + arg);
+    }
+    g_settings.picture_size = *size;
   } else if (verb == "distance") {
     auto const distance = parse_view_distance(arg);
     if (!distance) {

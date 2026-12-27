@@ -2,14 +2,19 @@
 
 #include "menu.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <utility>
 
 namespace {
 
-enum MainItem { RESUME, SAVE, LOAD, DISTANCE, OBJECTS, STYLE, COLORS, GRID, LIGHT,
-                HAZE, HEADLIGHT, JAGGED, FOG, MUSIC, ATMOSPHERE,
-                SYMBOLS, SURROUNDINGS, AIM };
+/** Next or previous value of an enum or index with the given number of values */
+template<typename T>
+void step_value(T& value, size_t count, int step)
+{
+  int const size = static_cast<int>(count);
+  value = static_cast<T>((static_cast<int>(value) + step + size) % size);
+}
 
 } // namespace
 
@@ -29,6 +34,13 @@ bool Menu::take_loaded()
   return std::exchange(m_loaded, false);
 }
 
+void Menu::refresh()
+{
+  if (m_open && !m_actions.empty()) {
+    show(m_page, m_selected);
+  }
+}
+
 std::string Menu::title() const
 {
   switch (m_page) {
@@ -36,7 +48,71 @@ std::string Menu::title() const
   case Page::SAVE: return "SAVE";
   case Page::OVERWRITE: return m_overwrite.label;
   case Page::LOAD: return "LOAD";
+  case Page::DISPLAY: return "DISPLAY";
+  case Page::GRAPHICS: return "GRAPHICS";
+  case Page::SOUND: return "SOUND";
+  case Page::HEADSET: return "HEADSET";
   case Page::SYMBOLS: return "SYMBOLS";
+  }
+  return {};
+}
+
+std::vector<Menu::Item> Menu::make_items(Page page)
+{
+  auto const link = [](char const* label, Page target) { return Item{label, {}, target}; };
+  auto const choice = [](char const* name, bool& value, char const* off, char const* on) {
+    return Item{std::string(name) + ": " + (value ? on : off),
+                [&value](int) { value = !value; }, {}};
+  };
+  auto const toggle = [&](char const* name, bool& value) {
+    return choice(name, value, "Off", "On");
+  };
+  auto const list = [](char const* name, auto& value, size_t count, std::string_view label) {
+    return Item{std::string(name) + ": " + std::string(label),
+                [&value, count](int step) { step_value(value, count, step); }, {}};
+  };
+
+  Settings& s = m_settings;
+  switch (page) {
+  case Page::MAIN: {
+    std::vector<Item> items = {{"Resume", {}, {}},
+                               link("Save...", Page::SAVE),
+                               link("Load...", Page::LOAD),
+                               link("Display...", Page::DISPLAY),
+                               link("Graphics...", Page::GRAPHICS),
+                               link("Sound...", Page::SOUND)};
+    if (m_vr) {
+      items.push_back(link("Headset...", Page::HEADSET));
+    }
+    items.push_back(link("Symbols...", Page::SYMBOLS));
+    return items;
+  }
+  case Page::DISPLAY:
+    return {toggle("Fullscreen", s.fullscreen),
+            list("Picture", s.picture_size, PICTURE_SIZES.size(), info(s.picture_size).label)};
+  case Page::GRAPHICS:
+    return {list("View distance", s.view_distance, VIEW_DISTANCES.size(),
+                 info(s.view_distance).label),
+            choice("Style", s.c64_style, "Detailed", "C64"),
+            choice("Objects", s.solid_objects, "Pictures", "3D"),
+            list("Jagged lines", s.jagged, JAGGED_LABELS.size(),
+                 JAGGED_LABELS[static_cast<size_t>(s.jagged)]),
+            toggle("Grid lines", s.grid_lines),
+            toggle("Smooth colors", s.smooth_colors),
+            toggle("Ground light", s.ground_light),
+            toggle("Headlight", s.headlight),
+            toggle("Haze", s.haze),
+            toggle("Ground fog", s.ground_fog)};
+  case Page::SOUND:
+    return {toggle("Music", s.music), toggle("Atmosphere", s.atmosphere)};
+  case Page::HEADSET:
+    return {choice("Around cockpit", s.black_surroundings, "Rift", "Black"),
+            choice("Aim", s.head_aim, "Joystick", "Head")};
+  case Page::SAVE:
+  case Page::OVERWRITE:
+  case Page::LOAD:
+  case Page::SYMBOLS:
+    break;
   }
   return {};
 }
@@ -46,30 +122,11 @@ void Menu::show(Page page, int selected)
   m_page = page;
   m_selected = selected;
   m_items.clear();
+  m_actions = make_items(page);
+  for (Item const& item : m_actions) {
+    m_items.push_back(item.label);
+  }
   switch (page) {
-  case Page::MAIN:
-    m_items = {"Resume", "Save...", "Load...",
-               std::string("View distance: ") +
-                 std::string(info(m_settings.view_distance).label),
-               std::string("Objects: ") + (m_settings.solid_objects ? "3D" : "Pictures"),
-               std::string("Style: ") + (m_settings.c64_style ? "C64" : "Detailed"),
-               std::string("Smooth colors: ") + (m_settings.smooth_colors ? "On" : "Off"),
-               std::string("Grid lines: ") + (m_settings.grid_lines ? "On" : "Off"),
-               std::string("Ground light: ") + (m_settings.ground_light ? "On" : "Off"),
-               std::string("Haze: ") + (m_settings.haze ? "On" : "Off"),
-               std::string("Headlight: ") + (m_settings.headlight ? "On" : "Off"),
-               std::string("Jagged lines: ") +
-                 JAGGED_LABELS[static_cast<size_t>(m_settings.jagged)],
-               std::string("Ground fog: ") + (m_settings.ground_fog ? "On" : "Off"),
-               std::string("Music: ") + (m_settings.music ? "On" : "Off"),
-               std::string("Atmosphere: ") + (m_settings.atmosphere ? "On" : "Off"),
-               "Symbols..."};
-    if (m_vr) {
-      m_items.push_back(std::string("Around cockpit: ") +
-                        (m_settings.black_surroundings ? "Black" : "Rift"));
-      m_items.push_back(std::string("Aim: ") + (m_settings.head_aim ? "Head" : "Joystick"));
-    }
-    break;
   case Page::SAVE:
   case Page::LOAD:
     m_entries = m_states.list();
@@ -86,7 +143,7 @@ void Menu::show(Page page, int selected)
   case Page::OVERWRITE:
     m_items = {"Keep", "Overwrite"};
     break;
-  case Page::SYMBOLS:
+  default:
     break;
   }
 }
@@ -107,9 +164,7 @@ void Menu::input(Input input)
     break;
   case Input::LEFT:
   case Input::RIGHT:
-    if (m_page == Page::MAIN) {
-      change(input == Input::RIGHT ? 1 : -1);
-    }
+    change(input == Input::RIGHT ? 1 : -1);
     break;
   case Input::CONFIRM:
     confirm();
@@ -120,51 +175,26 @@ void Menu::input(Input input)
   }
 }
 
-/** Change the selected item of the main page, if it is a setting. The step is 1 or
-    -1 and only matters for those with more than two values. */
 void Menu::change(int step)
 {
-  bool* setting = nullptr;
-  switch (m_selected) {
-  case DISTANCE: {
-    int const count = static_cast<int>(VIEW_DISTANCES.size());
-    int const value = static_cast<int>(m_settings.view_distance);
-    m_settings.view_distance = static_cast<ViewDistance>((value + step + count) % count);
-    show(Page::MAIN, m_selected);
-    return;
+  auto const index = static_cast<size_t>(m_selected);
+  if (index < m_actions.size() && m_actions[index].change) {
+    m_actions[index].change(step);
+    show(m_page, m_selected);
   }
-  case JAGGED: {
-    int const count = static_cast<int>(JAGGED_LABELS.size());
-    m_settings.jagged = (m_settings.jagged + step + count) % count;
-    show(Page::MAIN, m_selected);
-    return;
-  }
-  case OBJECTS: setting = &m_settings.solid_objects; break;
-  case STYLE: setting = &m_settings.c64_style; break;
-  case COLORS: setting = &m_settings.smooth_colors; break;
-  case GRID: setting = &m_settings.grid_lines; break;
-  case LIGHT: setting = &m_settings.ground_light; break;
-  case HAZE: setting = &m_settings.haze; break;
-  case HEADLIGHT: setting = &m_settings.headlight; break;
-  case FOG: setting = &m_settings.ground_fog; break;
-  case MUSIC: setting = &m_settings.music; break;
-  case ATMOSPHERE: setting = &m_settings.atmosphere; break;
-  case SURROUNDINGS: setting = &m_settings.black_surroundings; break;
-  case AIM: setting = &m_settings.head_aim; break;
-  default: return;
-  }
-  *setting = !*setting;
-  show(Page::MAIN, m_selected);
 }
 
 void Menu::back()
 {
-  switch (m_page) {
-  case Page::MAIN: close(); break;
-  case Page::SAVE: show(Page::MAIN, SAVE); break;
-  case Page::OVERWRITE: show(Page::SAVE); break;
-  case Page::LOAD: show(Page::MAIN, LOAD); break;
-  case Page::SYMBOLS: show(Page::MAIN, SYMBOLS); break;
+  if (m_page == Page::MAIN) {
+    close();
+  } else if (m_page == Page::OVERWRITE) {
+    show(Page::SAVE);
+  } else {
+    // Select the item that leads here
+    auto const items = make_items(Page::MAIN);
+    auto const it = std::ranges::find(items, std::optional(m_page), &Item::page);
+    show(Page::MAIN, static_cast<int>(it - items.begin()));
   }
 }
 
@@ -174,27 +204,18 @@ void Menu::confirm()
   try {
     switch (m_page) {
     case Page::MAIN:
-      switch (m_selected) {
-      case RESUME: close(); break;
-      case SAVE: show(Page::SAVE); break;
-      case LOAD: show(Page::LOAD); break;
-      case DISTANCE:
-      case OBJECTS:
-      case STYLE:
-      case COLORS:
-      case GRID:
-      case LIGHT:
-      case HAZE:
-      case HEADLIGHT:
-      case JAGGED:
-      case FOG:
-      case MUSIC:
-      case ATMOSPHERE:
-      case SURROUNDINGS:
-      case AIM: change(1); break;
-      case SYMBOLS: show(Page::SYMBOLS); break;
-      default: break;
+      if (auto const page = m_actions.at(index).page) {
+        show(*page);
+      } else {
+        close();
       }
+      break;
+
+    case Page::DISPLAY:
+    case Page::GRAPHICS:
+    case Page::SOUND:
+    case Page::HEADSET:
+      change(1);
       break;
 
     case Page::SAVE:

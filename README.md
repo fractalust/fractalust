@@ -87,6 +87,20 @@ Eight more settings in the menu change the look:
   mountains and small ones to the ground. They are only for show, the rover drives
   as before.
 
+## Window
+
+F11, Alt-Enter or "Fullscreen" in the menu switch to fullscreen and back. The game
+starts the way it was last time. "Picture" chooses how the picture of the C64, which
+is about 4:3, fits into the window:
+
+- "Integer": each pixel of the C64 is the same number of whole pixels, with black
+  borders. The picture gets a bit wider or narrower than it should be, and is
+  only as large as whole pixels allow.
+- "Original 4:3", the default: as large as possible, with black borders.
+- "Full window": the same size, but the rift continues in the borders. The game does
+  not change, crosshair and shots stay in the window of the cockpit. Everything
+  outside of the rifts, and the original graphics, still have black borders.
+
 ## Sound
 
 The game has no music while exploring a rift, only sound effects. Two settings in
@@ -117,7 +131,8 @@ it, so aiming is the same. Everything outside of the rifts, and the original
 graphics, are a flat screen. F12 or pressing the right stick makes the current
 place and direction of the head the new center.
 
-With `--vr` the pause menu (F10 or Start) remembers two more settings.
+With `--vr` the pause menu (F10 or Start) has a page "Headset..." with two more
+settings.
 
 - Change "Aim" from "Joystick" to "Head" to aim where you look. The crosshair
   follows the direction of the headset up to the edges of the cockpit window.
@@ -140,10 +155,12 @@ Start on the gamepad or F10 stops the game and opens a menu:
   These are states of the whole machine, they work at any time, also in the
   middle of a fight. They can become unusable with a new version of this
   program, the game's own saves in the Scoutcraft do not.
-- View distance, Objects, Style, Smooth colors, Grid lines, Ground light, Haze,
-  Headlight, Jagged lines, Ground fog, Music and Atmosphere, see above. They are remembered.
+- Display... has Fullscreen and Picture, Graphics... the settings for the look of the
+  rifts, Sound... has Music and Atmosphere, all explained above. With `--vr` there is
+  also Headset... They are remembered.
 - Symbols... explains the symbols on the modules and the displays of the rover.
-  In a wide window that is also left and right of the menu.
+  In a wide window that is also left and right of the menu, except for the pages
+  Display and Graphics.
 
 ## Running
 
@@ -166,7 +183,7 @@ all options.
 | Tab              | Fast forward while held              |
 | F9               | Swap joystick port                   |
 | F10              | Menu                                 |
-| F11              | Fullscreen                           |
+| F11, Alt-Enter   | Fullscreen                           |
 | F12              | With `--vr`: look straight ahead     |
 
 With a gamepad the rover does not follow the crosshair, both can be used at the
@@ -230,7 +247,8 @@ repository:
 
 `gl:FILE.ppm` instead of `shot:` gives a screenshot of the new graphics, with
 solid models after `objects:3d`. `style:c64`, `colors-smooth:on`, `grid:off`,
-`light:on`, `haze:on` and `headlight:on` are the other settings. `vr:0,0,64:FILE.ppm` shows both eyes of a headset.
+`light:on`, `haze:on` and `headlight:on` are the other settings.
+`size:1920x1080 picture:full` is the full window in that size. `vr:0,0,64:FILE.ppm` shows both eyes of a headset.
 `menu:KEYS` uses the menu: `menu:daa` makes a new savegame in `SAVE_DIR`, and
 `menu:ddaa` loads the newest one, which is faster than playing to that point.
 

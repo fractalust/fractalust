@@ -47,14 +47,14 @@ constexpr char USAGE[] =
   "  --save-dir DIR    Directory for saved games\n"
   "  --skip-intro      Go directly to the game, without crack intro and trainer\n"
   "  --original        Start with the original graphics\n"
-  "  --fullscreen      Start in fullscreen\n"
+  "  --fullscreen      Start in fullscreen, even if it was not the last time\n"
   "  --vr              Use a head-mounted display with OpenXR\n"
   "  --verbose         Log disk access\n"
   "  -h, --help        Show this help\n"
   "\n"
   "Keys: Cursor keys and Ctrl are the joystick, Escape is RUN/STOP, other keys\n"
   "are typed. F2: switch between new and original graphics, Tab: fast forward,\n"
-  "F9: swap joystick port, F10: menu, F11: fullscreen,\n"
+  "F9: swap joystick port, F10: menu, F11 or Alt-Enter: fullscreen,\n"
   "F12: with --vr, look straight ahead\n"
   "Gamepad: left stick drives, right stick aims, A shoots, D-pad and X use the\n"
   "buttons, Start: menu, Back: like F2, press right stick: like F12\n";
@@ -244,6 +244,8 @@ std::optional<Menu::Input> menu_input(SDL_GamepadButton button)
   }
 }
 
+constexpr std::string_view FULLSCREEN = "fullscreen=1";
+constexpr std::string_view PICTURE_SIZE = "picture="; // and a key
 constexpr std::string_view VIEW_DISTANCE = "view_distance="; // and a key
 constexpr std::string_view ORIGINAL_DISTANCE = "original_distance=1"; // of older versions
 constexpr std::string_view SOLID_OBJECTS = "solid_objects=1";
@@ -265,7 +267,12 @@ Settings load_settings(std::filesystem::path const& path)
   Settings settings;
   std::ifstream in(path);
   for (std::string line; std::getline(in, line);) {
-    if (line == ORIGINAL_DISTANCE) {
+    if (line == FULLSCREEN) {
+      settings.fullscreen = true;
+    } else if (line.starts_with(PICTURE_SIZE)) {
+      settings.picture_size = parse_picture_size(std::string_view(line).substr(
+        PICTURE_SIZE.size())).value_or(settings.picture_size);
+    } else if (line == ORIGINAL_DISTANCE) {
       settings.view_distance = ViewDistance::ORIGINAL;
     } else if (line.starts_with(VIEW_DISTANCE)) {
       settings.view_distance = parse_view_distance(std::string_view(line).substr(
@@ -306,7 +313,9 @@ void save_settings(std::filesystem::path const& path, Settings const& settings)
   std::error_code ec;
   std::filesystem::create_directories(path.parent_path(), ec);
   std::ofstream out(path);
-  out << VIEW_DISTANCE << info(settings.view_distance).key << '\n'
+  out << (settings.fullscreen ? FULLSCREEN : "fullscreen=0") << '\n'
+      << PICTURE_SIZE << info(settings.picture_size).key << '\n'
+      << VIEW_DISTANCE << info(settings.view_distance).key << '\n'
       << (settings.solid_objects ? SOLID_OBJECTS : "solid_objects=0") << '\n'
       << (settings.c64_style ? C64_STYLE : "c64_style=0") << '\n'
       << (settings.smooth_colors ? SMOOTH_COLORS : "smooth_colors=0") << '\n'
@@ -336,6 +345,7 @@ private:
   void handle_event(SDL_Event const& event);
   void handle_menu_event(SDL_Event const& event);
   void open_menu();
+  void set_fullscreen(bool fullscreen);
   void after_menu();
   void update(double elapsed);
   void draw(double elapsed, std::optional<vr::Eyes> const& eyes);
@@ -390,10 +400,11 @@ App::App(Options const& opts, std::filesystem::path const& save_dir)
     m_menu(SaveStates(save_dir / "states"), m_machine, m_settings, opts.vr),
     m_window("Koronis Rift", WINDOW_WIDTH, WINDOW_HEIGHT,
              SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
-               (opts.fullscreen ? SDL_WINDOW_FULLSCREEN : 0),
+               (opts.fullscreen || m_settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0),
              !opts.vr) // the headset has its own, for mirror()
 {
   m_machine.set_verbose(opts.verbose);
+  m_settings.fullscreen |= opts.fullscreen;
 
   if (opts.vr) {
     m_vr = std::make_unique<VrSession>();
@@ -447,6 +458,16 @@ void App::open_menu()
   m_menu.open();
 }
 
+void App::set_fullscreen(bool fullscreen)
+{
+  if (!SDL_SetWindowFullscreen(m_window.get(), fullscreen)) {
+    SDL_Log("Cannot change fullscreen: %s", SDL_GetError());
+    fullscreen = SDL_GetWindowFlags(m_window.get()) & SDL_WINDOW_FULLSCREEN;
+  }
+  m_settings.fullscreen = fullscreen;
+  m_menu.refresh();
+}
+
 void App::after_menu()
 {
   if (m_menu.take_loaded()) {
@@ -492,7 +513,11 @@ void App::handle_menu_event(SDL_Event const& event)
     }
   }
   if (input) {
+    bool const fullscreen = m_settings.fullscreen;
     m_menu.input(*input);
+    if (m_settings.fullscreen != fullscreen) {
+      set_fullscreen(m_settings.fullscreen);
+    }
   }
   after_menu();
 }
@@ -500,7 +525,17 @@ void App::handle_menu_event(SDL_Event const& event)
 void App::handle_event(SDL_Event const& event)
 {
   bool const toggles_fullscreen =
-    event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F11;
+    event.type == SDL_EVENT_KEY_DOWN &&
+    (event.key.key == SDLK_F11 ||
+     ((event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) &&
+      (event.key.mod & SDL_KMOD_ALT)));
+  if (toggles_fullscreen) {
+    if (!event.key.repeat) {
+      set_fullscreen(!m_settings.fullscreen);
+      save_settings(m_settings_path, m_settings);
+    }
+    return;
+  }
   bool const recenters =
     (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F12 && !event.key.repeat) ||
     (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
@@ -509,7 +544,7 @@ void App::handle_event(SDL_Event const& event)
     m_vr->recenter();
     return;
   }
-  if (m_menu.is_open() && !toggles_fullscreen &&
+  if (m_menu.is_open() &&
       (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
        event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || event.type == SDL_EVENT_GAMEPAD_BUTTON_UP ||
        event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION)) {
@@ -520,6 +555,13 @@ void App::handle_event(SDL_Event const& event)
   switch (event.type) {
     case SDL_EVENT_QUIT:
       m_quit = true;
+      break;
+
+    case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+    case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+      // The window manager can do that too
+      m_settings.fullscreen = event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN;
+      m_menu.refresh();
       break;
 
     case SDL_EVENT_KEY_DOWN:
@@ -538,11 +580,6 @@ void App::handle_event(SDL_Event const& event)
       } else if (key == SDLK_F10) {
         if (down) {
           open_menu();
-        }
-      } else if (key == SDLK_F11) {
-        if (down) {
-          bool const full = SDL_GetWindowFlags(m_window.get()) & SDL_WINDOW_FULLSCREEN;
-          SDL_SetWindowFullscreen(m_window.get(), !full);
         }
       } else if (uint8_t const bit = joystick_bit(key)) {
         m_keys = static_cast<uint8_t>(down ? m_keys | bit : m_keys & ~bit);
@@ -667,6 +704,7 @@ void App::draw(double elapsed, std::optional<vr::Eyes> const& eyes)
   int width = 0;
   int height = 0;
   SDL_GetWindowSizeInPixels(m_window.get(), &width, &height);
+  m_renderer.set_picture_size(m_settings.picture_size);
   m_renderer.set_view_distance(m_settings.view_distance);
   m_renderer.set_c64_style(m_settings.c64_style);
   m_renderer.set_smooth_colors(m_settings.smooth_colors);

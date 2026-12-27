@@ -5,9 +5,12 @@
 #pragma once
 
 #include <array>
+#include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "picture_size.hpp"
 #include "savestates.hpp"
 #include "view_distance.hpp"
 
@@ -15,6 +18,8 @@ inline constexpr std::array<char const*, 3> JAGGED_LABELS = {"Original", "More",
 
 struct Settings
 {
+  bool fullscreen = false;
+  PictureSize picture_size = PictureSize::ORIGINAL;
   ViewDistance view_distance = ViewDistance::FAR;
   bool solid_objects = false;     // models instead of pictures
   bool c64_style = false;         // flat colors and large pixels
@@ -35,7 +40,7 @@ class Menu
 {
 public:
   enum class Input { UP, DOWN, LEFT, RIGHT, CONFIRM, BACK };
-  enum class Page { MAIN, SAVE, OVERWRITE, LOAD, SYMBOLS };
+  enum class Page { MAIN, SAVE, OVERWRITE, LOAD, DISPLAY, GRAPHICS, SOUND, HEADSET, SYMBOLS };
 
   /** Settings for a headset are only shown with vr */
   Menu(SaveStates states, Machine& machine, Settings& settings, bool vr = false);
@@ -44,6 +49,9 @@ public:
   void close() { m_open = false; }
   bool is_open() const { return m_open; }
   void input(Input input);
+
+  /** Show settings that were changed by something else */
+  void refresh();
 
   /** The machine is a different one since the last call */
   bool take_loaded();
@@ -58,7 +66,18 @@ private:
   void show(Page page, int selected = 0);
   void confirm();
   void back();
+  /** Change the selected setting. The step is 1 or -1 and only matters for those
+      with more than two values. */
   void change(int step);
+
+  /** An item of a page: opens another page or is a setting */
+  struct Item
+  {
+    std::string label;
+    std::function<void(int step)> change; // empty if it is not a setting
+    std::optional<Page> page;
+  };
+  std::vector<Item> make_items(Page page);
 
   SaveStates m_states;
   Machine& m_machine;
@@ -69,6 +88,7 @@ private:
   Page m_page = Page::MAIN;
   int m_selected = 0;
   std::vector<std::string> m_items;
+  std::vector<Item> m_actions; // of the items, empty for pages with savegames
   std::vector<SaveStates::Entry> m_entries; // of the pages SAVE and LOAD
   SaveStates::Entry m_overwrite;
   std::string m_message;

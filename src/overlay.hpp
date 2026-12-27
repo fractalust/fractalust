@@ -49,8 +49,8 @@ private:
   /** Returns the height, only measures if color is not needed */
   int legend(std::vector<LegendEntry> const& entries, Panel const& panel, int scale,
              bool measure);
-  /** Both parts of the legend, false if there is not enough space */
-  bool legends(Panel const& left, Panel const& right, int height);
+  /** Both parts of the legend on a background, false if there is not enough space */
+  bool legends(Panel const& left, Panel const& right, int height, Color const& background);
   void menu(Menu const& menu, int width, int height);
   void flush(int width, int height);
 

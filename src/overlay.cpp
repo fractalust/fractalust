@@ -26,6 +26,8 @@ constexpr std::array<float, 4> SELECTED = {0.18f, 0.17f, 0.61f, 1};
 constexpr std::array<float, 4> FRAME = {0.44f, 0.43f, 0.92f, 1};
 constexpr std::array<float, 4> BACKGROUND = {0, 0, 0, 0.92f};
 constexpr std::array<float, 4> SHADE = {0, 0, 0, 0.45f};
+constexpr std::array<float, 4> LEGEND_SHADE = {0, 0, 0, 0.6f}; // in addition
+constexpr std::array<float, 4> TRANSPARENT = {0, 0, 0, 0};
 
 constexpr char VERTEX[] = R"(#version 330 core
 layout(location = 0) in vec2 position; // pixels from the top left
@@ -221,7 +223,8 @@ int Overlay::legend(std::vector<LegendEntry> const& entries, Panel const& panel,
   return y - panel.y;
 }
 
-bool Overlay::legends(Panel const& left, Panel const& right, int height)
+bool Overlay::legends(Panel const& left, Panel const& right, int height,
+                      Color const& background)
 {
   constexpr int MIN_COLUMNS = 17;
   // As large as possible, but not larger than the menu
@@ -230,6 +233,9 @@ bool Overlay::legends(Panel const& left, Panel const& right, int height)
     if (left.width >= MIN_COLUMNS * GLYPH * scale &&
         legend(systems_legend(), left, scale, true) <= left.height &&
         legend(races_legend(), right, scale, true) <= right.height) {
+      for (Panel const& panel : {left, right}) {
+        rectangle(panel.x, panel.y, panel.width, panel.height, background);
+      }
       legend(systems_legend(), left, scale, false);
       legend(races_legend(), right, scale, false);
       return true;
@@ -317,7 +323,10 @@ void Overlay::draw(Menu const& menu, Machine const& machine, int width, int heig
     rectangle(0, 0, width, height, BACKGROUND);
     int const column = std::min(width / 2 - margin * 2, height * 3 / 4);
     legends({width / 2 - column - margin, margin, column, height - margin * 2},
-            {width / 2 + margin, margin, column, height - margin * 2}, height);
+            {width / 2 + margin, margin, column, height - margin * 2}, height, TRANSPARENT);
+  } else if (menu.page() == Menu::Page::DISPLAY || menu.page() == Menu::Page::GRAPHICS) {
+    // Leave the picture visible, it shows what the settings do
+    this->menu(menu, width, height);
   } else {
     rectangle(0, 0, width, height, SHADE);
     // What is left beside the picture in a wide window
@@ -327,7 +336,7 @@ void Overlay::draw(Menu const& menu, Machine const& machine, int width, int heig
     int const side = static_cast<int>((width - inner) / 2);
     int const column = side - margin * 2;
     legends({margin, margin, column, height - margin * 2},
-            {width - side + margin, margin, column, height - margin * 2}, height);
+            {width - side + margin, margin, column, height - margin * 2}, height, LEGEND_SHADE);
     this->menu(menu, width, height);
   }
   flush(width, height);

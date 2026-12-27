@@ -18,8 +18,16 @@ namespace {
 
 constexpr float FOG_START = 0.3f; // part of the view distance
 constexpr float MAX_ENEMY_FOG = 0.4f; // they must stay visible
-constexpr int BLOCKS_X = VIEW_WIDTH / 4; // the game draws the view with pixels this wide
-constexpr int BLOCKS_Y = VIEW_HEIGHT;
+constexpr int BLOCK_WIDTH = 4; // the game draws the view with pixels this wide
+
+// What the game shows on the screen in a rift: a row above the view and one below
+constexpr int SCREEN_TOP = 36;
+constexpr int SCREEN_BOTTOM = 236;
+constexpr int VIEW_BOTTOM = VIEW_Y + VIEW_HEIGHT;
+constexpr std::array<std::array<int, 4>, 2> COCKPIT_AREAS = {{
+  {VIEW_X, SCREEN_TOP, VIEW_WIDTH, VIEW_Y - SCREEN_TOP},
+  {VIEW_X, VIEW_BOTTOM, VIEW_WIDTH, SCREEN_BOTTOM - VIEW_BOTTOM},
+}};
 
 // Height of the largest bumps of "Jagged lines" for each step, 128 are a cell
 constexpr float GROUND_BUMPS = 1.0f;
@@ -439,11 +447,12 @@ void main()
 constexpr char OBJECT_VERTEX[] = R"(#version 330 core
 uniform vec4 area;          // left, bottom, right, top
 uniform float z;
+uniform vec4 window;        // scale and offset
 out vec2 uv;
 void main()
 {
   uv = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-  gl_Position = vec4(mix(area.xy, area.zw, uv), z, 1.0);
+  gl_Position = vec4(mix(area.xy, area.zw, uv) * window.xy + window.zw, z, 1.0);
 }
 )";
 
@@ -682,13 +691,10 @@ Renderer::Renderer()
 
   glGenTextures(1, &m_block_color);
   glBindTexture(GL_TEXTURE_2D, m_block_color);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, BLOCKS_X, BLOCKS_Y, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-               nullptr);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
   glGenRenderbuffers(1, &m_block_depth);
-  glBindRenderbuffer(GL_RENDERBUFFER, m_block_depth);
-  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, BLOCKS_X, BLOCKS_Y);
+  resize_blocks(VIEW_WIDTH / BLOCK_WIDTH, VIEW_HEIGHT);
   int previous = 0;
   glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previous);
   glGenFramebuffers(1, &m_block_framebuffer);
@@ -753,6 +759,19 @@ Renderer::~Renderer()
   glDeleteProgram(m_object_program);
   glDeleteProgram(m_landscape_program);
   glDeleteProgram(m_picture_program);
+}
+
+void Renderer::resize_blocks(int width, int height)
+{
+  if (width == m_block_width && height == m_block_height) {
+    return;
+  }
+  glBindTexture(GL_TEXTURE_2D, m_block_color);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+  glBindRenderbuffer(GL_RENDERBUFFER, m_block_depth);
+  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
+  m_block_width = width;
+  m_block_height = height;
 }
 
 size_t Renderer::object_count(RiftView const& view) const
@@ -953,7 +972,8 @@ void Renderer::draw_models(Machine const& machine, RiftView const& view, double 
   glDisable(GL_DEPTH_TEST);
 }
 
-void Renderer::draw_objects(Machine const& machine, RiftView const& view, double time)
+void Renderer::draw_objects(Machine const& machine, RiftView const& view, double time,
+                            std::array<float, 4> const& window)
 {
   std::vector<std::pair<RiftSprite, RiftObject const*>> sprites;
   size_t const count = object_count(view);
@@ -974,6 +994,7 @@ void Renderer::draw_objects(Machine const& machine, RiftView const& view, double
                  to_rgb(machine.palette()[color]).data());
   };
   glUseProgram(program);
+  glUniform4fv(glGetUniformLocation(program, "window"), 1, window.data());
   update_shapes(machine.sys().ram);
   set_object_colors(machine, program);
   set_ground_fog_uniforms(machine, view.camera, time, program);
@@ -1210,6 +1231,49 @@ void Renderer::draw_overlay(Machine const& machine, RiftCamera const& camera, Ma
   glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
+Renderer::Placement Renderer::place_picture(int picture_width, int picture_height, int width,
+                                            int height) const
+{
+  auto const w = static_cast<float>(picture_width);
+  auto const h = static_cast<float>(picture_height);
+  float scale_y = std::min(static_cast<float>(width) / (w * PIXEL_ASPECT),
+                           static_cast<float>(height) / h);
+  float scale_x = scale_y * PIXEL_ASPECT;
+  if (m_picture_size == PictureSize::INTEGER && width >= picture_width &&
+      height >= picture_height) {
+    // The width that is closest to the right shape, as far as there is space
+    scale_y = std::floor(scale_y);
+    scale_x = std::min(std::round(scale_y * PIXEL_ASPECT),
+                       std::floor(static_cast<float>(width) / w));
+    return {std::floor((static_cast<float>(width) - w * scale_x) / 2),
+            std::floor((static_cast<float>(height) - h * scale_y) / 2), scale_x, scale_y};
+  }
+  return {(static_cast<float>(width) - w * scale_x) / 2,
+          (static_cast<float>(height) - h * scale_y) / 2, scale_x, scale_y};
+}
+
+Renderer::Area Renderer::world_area(Placement const& place, int width, int height) const
+{
+  static constexpr int MAX_BORDER = 2048; // for windows with a very unusual shape
+  if (m_picture_size != PictureSize::FULL) {
+    return {VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT};
+  }
+  // Whole blocks, so that those of the C64 style are where they always are
+  auto const blocks = [](float pixels, int size) {
+    int const count = static_cast<int>(std::ceil(pixels / static_cast<float>(size)));
+    return std::clamp(count * size, 0, MAX_BORDER);
+  };
+  float const columns = static_cast<float>(width) / place.scale_x;
+  float const lines = static_cast<float>(height) / place.scale_y;
+  float const first_column = -place.left / place.scale_x;
+  float const first_line = -place.top / place.scale_y;
+  int const left = blocks(VIEW_X - first_column, BLOCK_WIDTH);
+  int const right = blocks(first_column + columns - (VIEW_X + VIEW_WIDTH), BLOCK_WIDTH);
+  int const above = blocks(VIEW_Y - first_line, 1);
+  int const below = blocks(first_line + lines - VIEW_BOTTOM, 1);
+  return {VIEW_X - left, VIEW_Y - above, left + VIEW_WIDTH + right, above + VIEW_HEIGHT + below};
+}
+
 void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view, double time,
                     int width, int height)
 {
@@ -1219,22 +1283,21 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view,
   int const picture_width = machine.width();
   int const picture_height = machine.height();
 
-  // Letterbox
-  float const aspect_width = static_cast<float>(picture_width) * PIXEL_ASPECT;
-  float const scale = std::min(static_cast<float>(width) / aspect_width,
-                               static_cast<float>(height) / static_cast<float>(picture_height));
-  float const scale_x = scale * PIXEL_ASPECT;
-  float const left = (static_cast<float>(width) - aspect_width * scale) / 2;
-  float const top =
-    (static_cast<float>(height) - static_cast<float>(picture_height) * scale) / 2;
+  Placement const place = place_picture(picture_width, picture_height, width, height);
 
   /** Set the viewport to an area of the picture on whole pixels */
   auto const set_area = [&](Area const& area) {
     auto const [x, y, w, h] = area;
-    int const x0 = static_cast<int>(std::lround(left + static_cast<float>(x) * scale_x));
-    int const x1 = static_cast<int>(std::lround(left + static_cast<float>(x + w) * scale_x));
-    int const y0 = static_cast<int>(std::lround(top + static_cast<float>(y) * scale));
-    int const y1 = static_cast<int>(std::lround(top + static_cast<float>(y + h) * scale));
+    auto const column = [&](int i) {
+      return static_cast<int>(std::lround(place.left + static_cast<float>(i) * place.scale_x));
+    };
+    auto const line = [&](int i) {
+      return static_cast<int>(std::lround(place.top + static_cast<float>(i) * place.scale_y));
+    };
+    int const x0 = column(x);
+    int const x1 = column(x + w);
+    int const y0 = line(y);
+    int const y1 = line(y + h);
     glViewport(x0, height - y1, x1 - x0, y1 - y0);
     glScissor(x0, height - y1, x1 - x0, y1 - y0);
   };
@@ -1251,27 +1314,41 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view,
   draw_picture(whole, IDENTITY, WHOLE_VIEWPORT);
 
   if (view) {
+    // The projection is that of the cockpit's window, move it to where that is in
+    // the whole area
+    Area const world = world_area(place, width, height);
+    auto const world_width = static_cast<float>(world[2]);
+    auto const world_height = static_cast<float>(world[3]);
+    std::array<float, 4> const window = {
+      VIEW_WIDTH / world_width, VIEW_HEIGHT / world_height,
+      static_cast<float>(2 * VIEW_X + VIEW_WIDTH - 2 * world[0]) / world_width - 1,
+      1 - static_cast<float>(2 * VIEW_Y + VIEW_HEIGHT - 2 * world[1]) / world_height};
     Matrix matrix{};
     rift_matrix(view->camera, matrix.data());
+    for (size_t i = 0; i < matrix.size(); i += 4) {
+      matrix[i] = window[0] * matrix[i] + window[2] * matrix[i + 3];
+      matrix[i + 1] = window[1] * matrix[i + 1] + window[3] * matrix[i + 3];
+    }
     int target = 0;
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &target);
     if (m_c64_style) {
+      resize_blocks(world[2] / BLOCK_WIDTH, world[3]);
       glBindFramebuffer(GL_FRAMEBUFFER, m_block_framebuffer);
-      glViewport(0, 0, BLOCKS_X, BLOCKS_Y);
+      glViewport(0, 0, m_block_width, m_block_height);
     } else {
-      set_area({VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT});
+      set_area(world);
       glEnable(GL_SCISSOR_TEST);
     }
     draw_landscape(machine, view->camera, time, matrix, false);
     if (m_solid_objects) {
       draw_models(machine, *view, time, matrix, false);
     } else {
-      draw_objects(machine, *view, time);
+      draw_objects(machine, *view, time, window);
     }
     if (m_c64_style) {
       glBindFramebuffer(GL_FRAMEBUFFER, static_cast<unsigned>(target));
       // Not glBlitFramebuffer(), that cannot scale into a multisampled window
-      set_area({VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT});
+      set_area(world);
       glUseProgram(m_panel_program);
       glBindTexture(GL_TEXTURE_2D, m_block_color);
       glUniform1i(glGetUniformLocation(m_panel_program, "panel"), 0);
@@ -1282,6 +1359,13 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view,
       glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
       glEnable(GL_SCISSOR_TEST);
     }
+    if (m_picture_size == PictureSize::FULL) { // the landscape has covered it
+      for (Area const& area : COCKPIT_AREAS) {
+        set_area(area);
+        draw_picture(area, IDENTITY, WHOLE_VIEWPORT);
+      }
+    }
+    set_area({VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT});
     draw_overlay(machine, view->camera, IDENTITY, WHOLE_VIEWPORT);
     glDisable(GL_SCISSOR_TEST);
   }
@@ -1297,11 +1381,6 @@ void Renderer::draw_eye(Machine const& machine, std::optional<RiftView> const& v
   constexpr double SCREEN_SCALE = 0.7;
   constexpr double NEAR = 0.05;
   constexpr double FAR = 100;
-
-  // What the game shows on the screen, a row above the view and one below
-  constexpr int SCREEN_TOP = 36;
-  constexpr int SCREEN_BOTTOM = 236;
-  constexpr int VIEW_BOTTOM = VIEW_Y + VIEW_HEIGHT;
 
   auto const to_float = [](vr::Matrix const& matrix) {
     Matrix result{};
@@ -1368,8 +1447,7 @@ void Renderer::draw_eye(Machine const& machine, std::optional<RiftView> const& v
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 10);
       }
     }
-    for (Area const& area : {Area{VIEW_X, SCREEN_TOP, VIEW_WIDTH, VIEW_Y - SCREEN_TOP},
-                             Area{VIEW_X, VIEW_BOTTOM, VIEW_WIDTH, SCREEN_BOTTOM - VIEW_BOTTOM}}) {
+    for (Area const& area : COCKPIT_AREAS) {
       draw_picture(area, picture_matrix, corners(area, scale));
     }
   } else {

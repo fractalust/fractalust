@@ -481,7 +481,6 @@ float texture_amount()
 {
   vec2 place = position.xy + origin;
   float pixel = max(length(dFdx(position.xy)), length(dFdy(position.xy)));
-  float pixel_height = fwidth(position.z);
 
   // Patches of dust, from half of a cell to a few centimetres
   float patches = 0.0;
@@ -496,19 +495,27 @@ float texture_amount()
     size *= 2.7;
   }
 
-  // Layers of rock at the same height, a bit bent
-  float height = position.z + 0.05 * noise((position.xy + origin) * 1.3, -1);
+  // Layers of rock by height: tilted, bent, and not all of the same thickness
+  place = position.xy + origin;
+  float height = position.z + dot(place, vec2(0.035, -0.025)) + 0.3 * noise(place * 0.6, -1) +
+                 0.1 * noise(place * 2.3, -1) + 0.025 * noise(place * 9.0, -1);
+  height += 0.15 * noise(vec2(height * 4.0, 0.5), -1);
+  float pixel_height = fwidth(height);
+  float along = dot(place, vec2(0.8, 0.6));
   float layers = 0.0;
-  amount = 0.7;
-  size = 11.0;
-  for (int i = 0; i < 3; ++i) {
-    layers += amount * (1.0 - smoothstep(0.2, 0.6, pixel_height * size)) *
-              (2.0 * noise(vec2(height * size, float(i) * 7.0 + 0.5), -1) - 1.0);
-    amount *= 0.75;
-    size *= 2.3;
+  amount = 0.9;
+  size = 7.0;
+  for (int i = 0; i < 4; ++i) {
+    // Each one ends somewhere, and there are parts without any
+    float start = float(i) * 17.0;
+    float strength = smoothstep(0.25, 0.75, noise(place * (0.9 + 0.5 * float(i)) + start, -1));
+    layers += amount * strength * (1.0 - smoothstep(0.2, 0.6, pixel_height * size)) *
+              (2.0 * noise(vec2(height * size, along * (1.0 + float(i)) + start), -1) - 1.0);
+    amount *= 0.8;
+    size *= 2.1;
   }
   float steep = smoothstep(0.25, 0.9, length(slope));
-  return mix(patches, layers + 0.2 * patches, steep);
+  return mix(patches, layers + 0.4 * patches, steep);
 }
 #endif
 

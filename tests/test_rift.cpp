@@ -186,6 +186,19 @@ int main()
   CHECK(near(height(71, 10), rift_cell_height(ram.data(), 71, 10)));
   CHECK(near(height(80, 20), 32));
 
+  // Slopes: up to a mountain that is alone in the ground, from all sides
+  std::fill(ram.begin() + 0x0400, ram.begin() + 0x0500, 0);
+  CHECK(landscape.update(ram.data()));
+  auto const slope = [&](double x, double y) {
+    return landscape.slopes()[static_cast<size_t>((y - Landscape::MIN_Y) * Landscape::DETAIL) *
+                                Landscape::WIDTH +
+                              static_cast<size_t>((x - Landscape::MIN_X) * Landscape::DETAIL)];
+  };
+  CHECK(landscape.slopes().size() == landscape.heights().size());
+  CHECK(slope(69.5, 10)[0] > 0.5f && slope(70.5, 10)[0] < -0.5f);
+  CHECK(slope(70, 9.5)[1] > 0.5f && slope(70, 10.5)[1] < -0.5f);
+  CHECK(near(slope(75, 10)[0], 0) && near(slope(75, 10)[1], 0));
+
   // Edges are split like in the game: between mountains of 224 the sums are
   // 0x1c1, up by 16, then 0x1a2, up by 8. Ground of 63 stays, then goes down.
   std::fill(ram.begin() + 0x0400, ram.begin() + 0x0500, 0);

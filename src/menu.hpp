@@ -17,6 +17,7 @@ struct Settings
   bool c64_style = false;         // flat colors and large pixels
   bool smooth_colors = false;     // landscape without light and steps
   bool grid_lines = true;         // outlines of the cells
+  bool ground_light = false;      // subtle light on the landscape
   bool black_surroundings = false; // headset: see the rift only through the window
   bool head_aim = false;          // headset: aim where the head points
 };

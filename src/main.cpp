@@ -248,6 +248,7 @@ constexpr std::string_view SOLID_OBJECTS = "solid_objects=1";
 constexpr std::string_view C64_STYLE = "c64_style=1";
 constexpr std::string_view SMOOTH_COLORS = "smooth_colors=1";
 constexpr std::string_view NO_GRID_LINES = "grid_lines=0"; // the default is 1
+constexpr std::string_view GROUND_LIGHT = "ground_light=1";
 constexpr std::string_view BLACK_SURROUNDINGS = "black_surroundings=1";
 constexpr std::string_view HEAD_AIM = "head_aim=1";
 
@@ -269,6 +270,8 @@ Settings load_settings(std::filesystem::path const& path)
       settings.smooth_colors = true;
     } else if (line == NO_GRID_LINES) {
       settings.grid_lines = false;
+    } else if (line == GROUND_LIGHT) {
+      settings.ground_light = true;
     } else if (line == BLACK_SURROUNDINGS) {
       settings.black_surroundings = true;
     } else if (line == HEAD_AIM) {
@@ -288,6 +291,7 @@ void save_settings(std::filesystem::path const& path, Settings const& settings)
       << (settings.c64_style ? C64_STYLE : "c64_style=0") << '\n'
       << (settings.smooth_colors ? SMOOTH_COLORS : "smooth_colors=0") << '\n'
       << (settings.grid_lines ? "grid_lines=1" : NO_GRID_LINES) << '\n'
+      << (settings.ground_light ? GROUND_LIGHT : "ground_light=0") << '\n'
       << (settings.black_surroundings ? BLACK_SURROUNDINGS : "black_surroundings=0") << '\n'
       << (settings.head_aim ? HEAD_AIM : "head_aim=0") << '\n';
   if (!out.flush()) {
@@ -631,6 +635,7 @@ void App::draw(double elapsed, std::optional<vr::Eyes> const& eyes)
   m_renderer.set_c64_style(m_settings.c64_style);
   m_renderer.set_smooth_colors(m_settings.smooth_colors);
   m_renderer.set_grid_lines(m_settings.grid_lines);
+  m_renderer.set_ground_light(m_settings.ground_light);
   m_renderer.set_solid_objects(m_settings.solid_objects);
   m_renderer.set_black_surroundings(m_settings.black_surroundings);
   if (eyes) {

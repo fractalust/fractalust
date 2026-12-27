@@ -153,11 +153,17 @@ public:
   /** WIDTH * HEIGHT heights, row by row */
   std::vector<float> const& heights() const { return m_heights; }
 
+  /** For each height how steep it is towards +x and +y, 1 is 45 degrees. Averaged
+      over a part of a cell, without the small dents. */
+  std::vector<std::array<float, 2>> const& slopes() const { return m_slopes; }
+
 private:
   void build(uint8_t const* ram);
+  void build_slopes();
 
   std::vector<uint8_t> m_source;
   std::vector<float> m_heights;
+  std::vector<std::array<float, 2>> m_slopes;
 };
 
 /** Height of a map cell as used by the game */

@@ -240,7 +240,7 @@ bool Overlay::legends(Panel const& left, Panel const& right, int height)
 
 void Overlay::menu(Menu const& menu, int width, int height)
 {
-  constexpr int MAX_ROWS = 10;
+  constexpr int MAX_ROWS = 12;
   constexpr int COLUMNS = 29;
   constexpr int LAST_COLUMN = COLUMNS - 2;
 

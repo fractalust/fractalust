@@ -419,7 +419,32 @@ bool Landscape::update(uint8_t const* ram)
   }
   m_source = std::move(source);
   build(ram);
+  build_slopes();
   return true;
+}
+
+void Landscape::build_slopes()
+{
+  constexpr int REACH = DETAIL / 2;
+  auto const height = [&](int x, int y) {
+    return m_heights[static_cast<size_t>(std::clamp(y, 0, HEIGHT - 1)) * WIDTH +
+                     static_cast<size_t>(std::clamp(x, 0, WIDTH - 1))];
+  };
+  constexpr float SCALE = static_cast<float>(DETAIL / (2.0 * REACH * CELL_HEIGHT) / 4);
+  m_slopes.resize(m_heights.size());
+  for (int y = 0; y < HEIGHT; ++y) {
+    for (int x = 0; x < WIDTH; ++x) {
+      // Sobel filter
+      float const sw = height(x - REACH, y - REACH);
+      float const se = height(x + REACH, y - REACH);
+      float const nw = height(x - REACH, y + REACH);
+      float const ne = height(x + REACH, y + REACH);
+      float const across = 2 * (height(x + REACH, y) - height(x - REACH, y));
+      float const along = 2 * (height(x, y + REACH) - height(x, y - REACH));
+      m_slopes[static_cast<size_t>(y) * WIDTH + static_cast<size_t>(x)] = {
+        (se - sw + ne - nw + across) * SCALE, (nw - sw + ne - se + along) * SCALE};
+    }
+  }
 }
 
 void Landscape::build(uint8_t const* ram)

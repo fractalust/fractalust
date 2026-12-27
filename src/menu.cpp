@@ -7,8 +7,8 @@
 
 namespace {
 
-enum MainItem { RESUME, SAVE, LOAD, DISTANCE, OBJECTS, STYLE, COLORS, GRID, SYMBOLS,
-                SURROUNDINGS, AIM };
+enum MainItem { RESUME, SAVE, LOAD, DISTANCE, OBJECTS, STYLE, COLORS, GRID, LIGHT,
+                SYMBOLS, SURROUNDINGS, AIM };
 
 } // namespace
 
@@ -54,6 +54,7 @@ void Menu::show(Page page, int selected)
                std::string("Style: ") + (m_settings.c64_style ? "C64" : "Detailed"),
                std::string("Smooth colors: ") + (m_settings.smooth_colors ? "On" : "Off"),
                std::string("Grid lines: ") + (m_settings.grid_lines ? "On" : "Off"),
+               std::string("Ground light: ") + (m_settings.ground_light ? "On" : "Off"),
                "Symbols..."};
     if (m_vr) {
       m_items.push_back(std::string("Around cockpit: ") +
@@ -128,6 +129,7 @@ void Menu::change(int step)
   case STYLE: setting = &m_settings.c64_style; break;
   case COLORS: setting = &m_settings.smooth_colors; break;
   case GRID: setting = &m_settings.grid_lines; break;
+  case LIGHT: setting = &m_settings.ground_light; break;
   case SURROUNDINGS: setting = &m_settings.black_surroundings; break;
   case AIM: setting = &m_settings.head_aim; break;
   default: return;
@@ -162,6 +164,7 @@ void Menu::confirm()
       case STYLE:
       case COLORS:
       case GRID:
+      case LIGHT:
       case SURROUNDINGS:
       case AIM: change(1); break;
       case SYMBOLS: show(Page::SYMBOLS); break;

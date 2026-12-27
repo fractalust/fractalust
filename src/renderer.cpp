@@ -168,9 +168,11 @@ void main()
 
 constexpr char LANDSCAPE_VERTEX[] = R"(#version 330 core
 layout(location = 0) in float height;
+layout(location = 1) in vec2 height_slope;
 uniform mat4 matrix;
 uniform ivec4 grid;         // width in vertices, detail, first cell x and y
 uniform vec2 origin;         // camera
+out vec2 slope;
 out vec3 position;          // cells, relative to the camera to keep precision
 out float depth;
 void main()
@@ -178,6 +180,7 @@ void main()
   vec2 cell = vec2(grid.zw) + vec2(gl_VertexID % grid.x, gl_VertexID / grid.x) / float(grid.y);
   position = vec3(cell - origin, height / 128.0);
   gl_Position = matrix * vec4(cell, height, 1.0);
+  slope = height_slope;
   depth = length(position.xy); // turning the camera does not change it
 }
 )";
@@ -193,7 +196,9 @@ uniform bool original_distance;
 uniform bool c64_style;     // no light
 uniform bool smooth_colors; // no light and no steps
 uniform bool grid_lines;
+uniform bool ground_light;
 uniform bool blocks;        // the pixels are those of the C64
+in vec2 slope;
 in vec3 position;
 in float depth;
 out vec4 color;
@@ -219,6 +224,16 @@ void main()
     vec3 normal = normalize(cross(dFdx(position), dFdy(position)));
     normal *= sign(normal.z);
     shade *= 1.0 + 0.30 * dot(normal.xy, normalize(vec2(-0.8, 0.6)));
+  }
+
+  // Subtle light from the same side, by the slope of larger parts. It is for the
+  // ground, which is nearly flat. The steep mountains get less, or nothing more if
+  // they have the light above.
+  if (ground_light) {
+    float facing = dot(-slope, normalize(vec2(-0.8, 0.6)));
+    float steep = smoothstep(0.3, 1.0, length(slope));
+    float amount = mix(0.25, smooth_colors || c64_style ? 0.12 : 0.0, steep);
+    shade *= 1.0 + amount * facing / sqrt(facing * facing + 0.03);
   }
 
   // Outlines of the cells
@@ -527,6 +542,10 @@ Renderer::Renderer()
   glBindBuffer(GL_ARRAY_BUFFER, m_heights);
   glVertexAttribPointer(0, 1, GL_FLOAT, GL_FALSE, 0, nullptr);
   glEnableVertexAttribArray(0);
+  glGenBuffers(1, &m_slopes);
+  glBindBuffer(GL_ARRAY_BUFFER, m_slopes);
+  glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+  glEnableVertexAttribArray(1);
   glGenBuffers(1, &m_indices);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_indices);
   glBufferData(GL_ELEMENT_ARRAY_BUFFER,
@@ -549,6 +568,7 @@ Renderer::~Renderer()
   glDeleteProgram(m_billboard_program);
   glDeleteProgram(m_model_program);
   glDeleteBuffers(1, &m_indices);
+  glDeleteBuffers(1, &m_slopes);
   glDeleteBuffers(1, &m_heights);
   glDeleteVertexArrays(1, &m_vao);
   glDeleteVertexArrays(1, &m_empty_vao);
@@ -595,6 +615,10 @@ void Renderer::update_mesh(uint8_t const* ram)
     glBindBuffer(GL_ARRAY_BUFFER, m_heights);
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(heights.size() * sizeof(float)),
                  heights.data(), GL_STATIC_DRAW);
+    auto const& slopes = m_landscape.slopes();
+    glBindBuffer(GL_ARRAY_BUFFER, m_slopes);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(slopes.size() * sizeof(slopes[0])),
+                 slopes.data(), GL_STATIC_DRAW);
   }
 }
 
@@ -838,6 +862,7 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
   glUniform1i(glGetUniformLocation(program, "c64_style"), m_c64_style);
   glUniform1i(glGetUniformLocation(program, "smooth_colors"), m_smooth_colors);
   glUniform1i(glGetUniformLocation(program, "grid_lines"), m_grid_lines);
+  glUniform1i(glGetUniformLocation(program, "ground_light"), m_ground_light);
   glUniform1i(glGetUniformLocation(program, "blocks"), m_c64_style && !all_around);
 
   glBindVertexArray(m_vao);

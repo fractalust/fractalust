@@ -75,6 +75,7 @@ struct RiftFrame
 /** The main loop of a rift is in memory */
 bool is_rift_code(uint8_t const* ram);
 bool is_rift_paused(uint8_t const* ram);
+bool is_rift_attack(uint8_t const* ram); // by saucers
 
 RiftFrame read_rift_frame(c64_t const& sys);
 uint8_t rift_sky_color(uint8_t const* ram);

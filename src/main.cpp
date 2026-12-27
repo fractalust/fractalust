@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -18,6 +19,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include "ambience.hpp"
 #include "gl_window.hpp"
 #include "machine.hpp"
 #include "menu.hpp"
@@ -252,6 +254,8 @@ constexpr std::string_view GROUND_LIGHT = "ground_light=1";
 constexpr std::string_view HAZE = "haze=1";
 constexpr std::string_view JAGGED = "jagged="; // and 0 to 2
 constexpr std::string_view HEADLIGHT = "headlight=1";
+constexpr std::string_view MUSIC = "music=1";
+constexpr std::string_view ATMOSPHERE = "atmosphere=1";
 constexpr std::string_view BLACK_SURROUNDINGS = "black_surroundings=1";
 constexpr std::string_view HEAD_AIM = "head_aim=1";
 
@@ -281,6 +285,10 @@ Settings load_settings(std::filesystem::path const& path)
       settings.jagged = line.back() - '0';
     } else if (line == HEADLIGHT) {
       settings.headlight = true;
+    } else if (line == MUSIC) {
+      settings.music = true;
+    } else if (line == ATMOSPHERE) {
+      settings.atmosphere = true;
     } else if (line == BLACK_SURROUNDINGS) {
       settings.black_surroundings = true;
     } else if (line == HEAD_AIM) {
@@ -304,6 +312,8 @@ void save_settings(std::filesystem::path const& path, Settings const& settings)
       << (settings.haze ? HAZE : "haze=0") << '\n'
       << JAGGED << settings.jagged << '\n'
       << (settings.headlight ? HEADLIGHT : "headlight=0") << '\n'
+      << (settings.music ? MUSIC : "music=0") << '\n'
+      << (settings.atmosphere ? ATMOSPHERE : "atmosphere=0") << '\n'
       << (settings.black_surroundings ? BLACK_SURROUNDINGS : "black_surroundings=0") << '\n'
       << (settings.head_aim ? HEAD_AIM : "head_aim=0") << '\n';
   if (!out.flush()) {
@@ -339,6 +349,8 @@ private:
   Handle<SDL_AudioStream> m_audio;
   std::filesystem::path m_settings_path;
   Settings m_settings;
+  Ambience m_ambience{SAMPLE_RATE};
+  std::vector<float> m_mixed; // left and right
   Machine m_machine;
   Menu m_menu;
   std::vector<int> m_c64_keys; // held down
@@ -393,7 +405,7 @@ App::App(Options const& opts, std::filesystem::path const& save_dir)
     m_machine.skip_intro();
   }
 
-  SDL_AudioSpec const spec{SDL_AUDIO_F32, 1, SAMPLE_RATE};
+  SDL_AudioSpec const spec{SDL_AUDIO_F32, 2, SAMPLE_RATE};
   m_audio.reset(
     SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr));
   if (m_audio) {
@@ -406,13 +418,18 @@ App::App(Options const& opts, std::filesystem::path const& save_dir)
 void App::queue_audio(float const* samples, int count)
 {
   if (m_audio && !m_warp) {
-    SDL_PutAudioStreamData(m_audio.get(), samples, count * static_cast<int>(sizeof(float)));
+    bool const in_rift = m_machine.in_rift();
+    m_ambience.set(in_rift && m_settings.music, in_rift && m_settings.atmosphere,
+                   in_rift && is_rift_attack(m_machine.sys().ram));
+    m_ambience.mix(samples, count, m_mixed);
+    SDL_PutAudioStreamData(m_audio.get(), m_mixed.data(),
+                           static_cast<int>(m_mixed.size() * sizeof(float)));
   }
 }
 
 double App::queued_audio() const
 {
-  return static_cast<double>(SDL_GetAudioStreamQueued(m_audio.get())) / sizeof(float) /
+  return static_cast<double>(SDL_GetAudioStreamQueued(m_audio.get())) / (2 * sizeof(float)) /
          SAMPLE_RATE;
 }
 
@@ -574,6 +591,11 @@ void App::update(double elapsed)
 {
   if (m_menu.is_open()) {
     m_pending = 0;
+    // The game is silent, but music and atmosphere continue
+    static constexpr std::array<float, 480> SILENCE{};
+    for (int i = 0; m_audio && i < 10 && queued_audio() < AUDIO_LATENCY; ++i) {
+      queue_audio(SILENCE.data(), static_cast<int>(SILENCE.size()));
+    }
     return;
   }
 

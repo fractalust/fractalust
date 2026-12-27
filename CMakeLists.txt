@@ -13,7 +13,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(koronis_core STATIC
-  src/chips.c src/d64.cpp src/drive.cpp src/legend.cpp src/machine.cpp src/menu.cpp src/models.cpp
+  src/ambience.cpp src/chips.c src/d64.cpp src/drive.cpp src/legend.cpp src/machine.cpp src/menu.cpp src/models.cpp
   src/rift.cpp src/rift_controls.cpp src/savestates.cpp src/shapes.cpp src/trace.cpp)
 target_include_directories(koronis_core PUBLIC src)
 target_include_directories(koronis_core SYSTEM PUBLIC third_party/chips)
@@ -63,6 +63,11 @@ add_test(NAME controls COMMAND test_controls)
 add_executable(test_models tests/test_models.cpp)
 target_link_libraries(test_models PRIVATE koronis_core)
 add_test(NAME models COMMAND test_models)
+add_executable(test_ambience tests/test_ambience.cpp)
+target_link_libraries(test_ambience PRIVATE koronis_core)
+foreach(part game music atmosphere both) # independent, for ctest -j
+  add_test(NAME ambience_${part} COMMAND test_ambience ${part})
+endforeach()
 add_executable(test_menu tests/test_menu.cpp)
 target_link_libraries(test_menu PRIVATE koronis_core)
 add_test(NAME menu COMMAND test_menu)

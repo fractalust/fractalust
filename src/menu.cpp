@@ -8,7 +8,8 @@
 namespace {
 
 enum MainItem { RESUME, SAVE, LOAD, DISTANCE, OBJECTS, STYLE, COLORS, GRID, LIGHT,
-                HAZE, HEADLIGHT, JAGGED, SYMBOLS, SURROUNDINGS, AIM };
+                HAZE, HEADLIGHT, JAGGED, MUSIC, ATMOSPHERE, SYMBOLS,
+                SURROUNDINGS, AIM };
 
 } // namespace
 
@@ -59,6 +60,8 @@ void Menu::show(Page page, int selected)
                std::string("Headlight: ") + (m_settings.headlight ? "On" : "Off"),
                std::string("Jagged lines: ") +
                  JAGGED_LABELS[static_cast<size_t>(m_settings.jagged)],
+               std::string("Music: ") + (m_settings.music ? "On" : "Off"),
+               std::string("Atmosphere: ") + (m_settings.atmosphere ? "On" : "Off"),
                "Symbols..."};
     if (m_vr) {
       m_items.push_back(std::string("Around cockpit: ") +
@@ -142,6 +145,8 @@ void Menu::change(int step)
   case LIGHT: setting = &m_settings.ground_light; break;
   case HAZE: setting = &m_settings.haze; break;
   case HEADLIGHT: setting = &m_settings.headlight; break;
+  case MUSIC: setting = &m_settings.music; break;
+  case ATMOSPHERE: setting = &m_settings.atmosphere; break;
   case SURROUNDINGS: setting = &m_settings.black_surroundings; break;
   case AIM: setting = &m_settings.head_aim; break;
   default: return;
@@ -180,6 +185,8 @@ void Menu::confirm()
       case HAZE:
       case HEADLIGHT:
       case JAGGED:
+      case MUSIC:
+      case ATMOSPHERE:
       case SURROUNDINGS:
       case AIM: change(1); break;
       case SYMBOLS: show(Page::SYMBOLS); break;

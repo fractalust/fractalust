@@ -84,6 +84,19 @@ Seven more settings in the menu change the look:
   mountains and small ones to the ground. They are only for show, the rover drives
   as before.
 
+## Sound
+
+The game has no music while exploring a rift, only sound effects. Two settings in
+the menu add something, both are off at first and not from the original:
+
+- "Music: On" plays slow and dark music, about five minutes until it repeats, with
+  bells that are different each time. While saucers attack only a drone and a
+  heartbeat are left of it.
+- "Atmosphere: On" adds wind with gusts, and sometimes distant thunder or the
+  groaning metal of an old machine.
+
+They are only heard in a rift, and also while the menu is open there.
+
 ## Virtual reality
 
 `--vr` shows the game on a headset with OpenXR. Start SteamVR, Monado or WiVRn
@@ -121,8 +134,8 @@ Start on the gamepad or F10 stops the game and opens a menu:
   These are states of the whole machine, they work at any time, also in the
   middle of a fight. They can become unusable with a new version of this
   program, the game's own saves in the Scoutcraft do not.
-- View distance, Objects, Style, Smooth colors, Grid lines, Ground light, Haze
-  and Headlight, see above. They are remembered.
+- View distance, Objects, Style, Smooth colors, Grid lines, Ground light, Haze,
+  Headlight, Jagged lines, Music and Atmosphere, see above. They are remembered.
 - Symbols... explains the symbols on the modules and the displays of the rover.
   In a wide window that is also left and right of the menu.
 
@@ -191,6 +204,9 @@ always with the same result. This reaches the surface of the first rift:
     build/koronis-headless ROM_DIR ../KORONISR.D64 SAVE_DIR skip-intro \
       run:25 joy:10 run:.3 joy:0 run:40 joy:10 run:.4 joy:0 run:80 \
       joy:10 run:.3 joy:0 run:50 shot:rift.ppm ram:rift.bin
+
+`music:on atmosphere:on wav:60:rift.wav` records a minute of sound with the
+additional music and wind.
 
 What is known about the game is in [docs/engine.md](docs/engine.md). The tools
 work on what `koronis-headless` writes, the game's code is not part of this

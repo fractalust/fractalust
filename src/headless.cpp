@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -13,6 +15,7 @@
 #include <SDL3/SDL.h>
 #include <epoxy/gl.h>
 
+#include "ambience.hpp"
 #include "gl_window.hpp"
 #include "machine.hpp"
 #include "menu.hpp"
@@ -46,6 +49,8 @@ constexpr char USAGE[] =
   "  light:on or light:off  Subtle light on the landscape\n"
   "  haze:on or haze:off, headlight:on or headlight:off  The same for these settings\n"
   "  jagged:0, jagged:1 or jagged:2  Additional bumps of the landscape\n"
+  "  music:on or music:off, atmosphere:on or atmosphere:off  Sounds of wav:\n"
+  "  wav:SECONDS:FILE.wav  Run and record the sound\n"
   "  around:black or around:rift  What vr: shows around the cockpit\n"
   "  menu:KEYS[:FILE.ppm]  Open the menu, use it with the keys u d l r (move)\n"
   "                  a (confirm) b (back) and write a screenshot. With vr: before\n"
@@ -81,6 +86,45 @@ struct GlOutput
 };
 
 Settings g_settings;
+
+constexpr int SAMPLE_RATE = 44100;
+
+/** Left and right, while recording */
+std::vector<float>* g_recording = nullptr;
+
+void record(Machine& machine, double seconds, std::string const& path)
+{
+  std::vector<float> samples;
+  g_recording = &samples;
+  machine.run(seconds);
+  g_recording = nullptr;
+
+  std::ofstream out(path, std::ios::binary);
+  auto const number = [&](uint32_t value, int bytes) {
+    for (int i = 0; i < bytes; ++i) {
+      out.put(static_cast<char>(value >> (8 * i)));
+    }
+  };
+  auto const size = static_cast<uint32_t>(samples.size() * 2);
+  out << "RIFF";
+  number(36 + size, 4);
+  out << "WAVEfmt ";
+  number(16, 4);
+  number(1, 2); // PCM
+  number(2, 2);
+  number(SAMPLE_RATE, 4);
+  number(SAMPLE_RATE * 4, 4);
+  number(4, 2);
+  number(16, 2);
+  out << "data";
+  number(size, 4);
+  for (float const sample : samples) {
+    number(static_cast<uint32_t>(std::lround(std::clamp(sample, -1.0f, 1.0f) * 32767)), 2);
+  }
+  if (!out.flush()) {
+    throw std::runtime_error("cannot write " + path);
+  }
+}
 
 GlOutput& gl_output()
 {
@@ -298,7 +342,8 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
     }
     g_settings.c64_style = arg == "c64";
   } else if (verb == "colors-smooth" || verb == "grid" || verb == "light" ||
-             verb == "haze" || verb == "headlight") {
+             verb == "haze" || verb == "headlight" || verb == "music" ||
+             verb == "atmosphere") {
     if (arg != "on" && arg != "off") {
       throw std::runtime_error("bad value for " + verb + ": " + arg);
     }
@@ -306,6 +351,8 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
                     : verb == "light"     ? g_settings.ground_light
                     : verb == "haze"      ? g_settings.haze
                     : verb == "headlight" ? g_settings.headlight
+                    : verb == "music"     ? g_settings.music
+                    : verb == "atmosphere" ? g_settings.atmosphere
                                           : g_settings.smooth_colors;
     setting = arg == "on";
   } else if (verb == "jagged") {
@@ -313,6 +360,13 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
       throw std::runtime_error("bad value for jagged: " + arg);
     }
     g_settings.jagged = std::stoi(arg);
+  } else if (verb == "wav") {
+    size_t used = 0;
+    double const seconds = std::stod(arg, &used);
+    if (used + 1 >= arg.size()) {
+      throw std::runtime_error("wav needs a file name");
+    }
+    record(machine, seconds, arg.substr(used + 1));
   } else if (verb == "around") {
     if (arg != "black" && arg != "rift") {
       throw std::runtime_error("bad surroundings: " + arg);
@@ -341,7 +395,20 @@ try {
     fputs(USAGE, stderr);
     return EXIT_FAILURE;
   }
-  Machine machine(Roms::load(argv[1]), Drive(D64(read_file(argv[2])), argv[3]), 44100);
+  Ambience ambience(SAMPLE_RATE);
+  std::vector<float> mixed;
+  Machine* playing = nullptr;
+  Machine machine(Roms::load(argv[1]), Drive(D64(read_file(argv[2])), argv[3]), SAMPLE_RATE,
+                  [&](float const* samples, int count) {
+                    if (g_recording && playing) {
+                      bool const in_rift = playing->in_rift();
+                      ambience.set(in_rift && g_settings.music, in_rift && g_settings.atmosphere,
+                                   in_rift && is_rift_attack(playing->sys().ram));
+                      ambience.mix(samples, count, mixed);
+                      g_recording->insert(g_recording->end(), mixed.begin(), mixed.end());
+                    }
+                  });
+  playing = &machine;
   machine.set_verbose(true);
   machine.autostart("KORONIS RIFT+");
   for (int i = 4; i < argc; ++i) {

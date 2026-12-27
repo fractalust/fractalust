@@ -33,6 +33,7 @@ constexpr uint16_t CAMERA_HEADING = 0xfe8f;
 constexpr uint16_t CAMERA_X = 0xfea3;
 constexpr uint16_t CAMERA_Y = 0xfea5;
 constexpr uint16_t CAMERA_HEIGHT = 0xfea8;
+constexpr uint16_t ENEMIES = 0xff21; // negative during an attack
 constexpr uint16_t FLASH_COUNT = 0xff6a;
 constexpr uint16_t FLASH_COLOR = 0xff6c;
 constexpr uint16_t SKY_COLOR = 0xff8b;
@@ -167,6 +168,11 @@ bool is_rift_code(uint8_t const* ram)
 bool is_rift_paused(uint8_t const* ram)
 {
   return ram[PAUSED] != 0;
+}
+
+bool is_rift_attack(uint8_t const* ram)
+{
+  return ram[ENEMIES] & 0x80;
 }
 
 RiftFrame read_rift_frame(c64_t const& sys)

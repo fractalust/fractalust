@@ -182,6 +182,80 @@ int main()
   tick();
   CHECK(ram[0xfee1] == 0x64 && ram[0xfee2] == 0x20);
 
+  // Backwards only if it is allowed, and not when the stick is almost level
+  auto const drive = [&](bool reverse) {
+    ram[0xfe94] = 40;
+    controls.on_instruction(0x1be2, *sys, head, reverse);
+    return ram[0xfe8d];
+  };
+  pad = {};
+  pad.move_y = -1;
+  controls.set_pad(pad, ram);
+  CHECK(drive(false) == 0 && ram[0xfe94] == 0);
+  CHECK(drive(true) == 0xff && ram[0xfe94] == 40);
+
+  // The slope and hulks count in the direction of the movement
+  sys->cpu.X = 0x7c;
+  controls.on_instruction(0x1b6a, *sys, head, false);
+  CHECK(sys->cpu.X == 0x7c);
+  controls.on_instruction(0x1b6a, *sys, head, true);
+  CHECK(sys->cpu.X == 0x84);
+  ram[0xf90a] = 1;    // hulk
+  ram[0xf933] = 0x20; // distance
+  ram[0xfef3] = 0x10; // heading
+  auto const blocked = [&](uint8_t bearing, uint8_t carry) {
+    ram[0xf93b] = bearing;
+    sys->cpu.P = carry;
+    controls.on_instruction(0x1b92, *sys, head, true);
+    return (sys->cpu.P & 1) != 0;
+  };
+  CHECK(!blocked(0x10, 1) && blocked(0x90, 0));
+  ram[0xf937] = 1;
+  CHECK(!blocked(0x90, 0));
+
+  // On a mountain that goes up behind the rover it is moved ahead
+  ram[0xfea8] = 0x60; // height
+  ram[0xfecf] = 0x10;
+  ram[0xfb77] = 0x1f;
+  ram[0xfea3] = 0x02; // camera at 0x4802, 0x4900, behind it 0x47fe, 0x48fc
+  ram[0xfea4] = 0x48;
+  ram[0xfea5] = 0x00;
+  ram[0xfea6] = 0x49;
+  ram[0xfec7] = 0xfe;
+  ram[0xfec8] = 0x47;
+  ram[0xfec9] = 0xfc;
+  ram[0xfeca] = 0x48;
+  controls.on_instruction(0x1b6a, *sys, head, true);
+  CHECK(ram[0xfe9a] == 0x06 && ram[0xfe9b] == 0x48);
+  CHECK(ram[0xfe9c] == 0x04 && ram[0xfe9d] == 0x49);
+
+  pad.move_x = 1;
+  pad.move_y = -0.2f;
+  controls.set_pad(pad, ram);
+  CHECK(drive(true) == 0);
+
+  // Joystick: only while down is held and the crosshair is at the bottom
+  controls.set_pad({}, ram);
+  controls.release();
+  tick();
+  controls.set_pad({}, ram);
+  sys->joy_joy1_mask = C64_JOYSTICK_DOWN;
+  ram[0xfe8d] = 0;
+  ram[0xfee2] = 0x10;
+  CHECK(drive(true) == 0);
+  ram[0xfee2] = 0x05;
+  CHECK(drive(false) == 0 && drive(true) == 0xff);
+  sys->joy_joy1_mask = 0;
+  CHECK(drive(true) == 0);
+  ram[0xfe8d] = 1; // forwards continues
+  CHECK(drive(true) == 1);
+  head = RiftAim{0x80, 0x30};
+  ram[0xfee2] = 0x30;
+  sys->joy_joy1_mask = C64_JOYSTICK_DOWN;
+  CHECK(drive(false) == 0 && drive(true) == 0xff);
+
+  ram[0xfee1] = 0x64;
+  ram[0xfee2] = 0x20;
   ram[0xffca] = 1;
   head = RiftAim{0x80, 0x30};
   tick();

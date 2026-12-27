@@ -89,7 +89,7 @@ f92d object_size
 f977 object_explosion
 f97f object_lines
 fb55 tilt_table
-fb77 steering
+fb77 slope ; negative if it goes up ahead
 fb78 vertex_grid
 fba8 vertex_side_lo
 fbd8 vertex_side_hi
@@ -105,7 +105,7 @@ fd88 vertex_y_hi
 fdb8 vertex_flags
 fe84 camera_sin
 fe86 camera_cos
-fe8d driving
+fe8d driving ; negative: backwards
 fe8f camera_heading
 fe92 turn
 fe90 heading

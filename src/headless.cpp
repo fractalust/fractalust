@@ -55,6 +55,7 @@ constexpr char USAGE[] =
   "  haze:on or haze:off, headlight:on or headlight:off, fog:on or fog:off,\n"
   "                  texture:on or texture:off, rocks:on or rocks:off  The same for these settings\n"
   "  jagged:0, jagged:1 or jagged:2  Additional bumps of the landscape\n"
+  "  reverse:on or reverse:off  The rover can drive backwards\n"
   "  music:on or music:off, atmosphere:on or atmosphere:off  Sounds of wav:\n"
   "  wav:SECONDS:FILE.wav  Run and record the sound\n"
   "  around:black or around:rift  What vr: shows around the cockpit\n"
@@ -278,6 +279,7 @@ void use_menu(Machine& machine, std::string const& save_dir, std::string const& 
       write_gl_ppm(machine, path, shown);
     }
   }
+  machine.set_reverse(g_settings.reverse);
 }
 
 void execute(Machine& machine, std::string const& save_dir, std::string const& command)
@@ -371,7 +373,7 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
     g_settings.c64_style = arg == "c64";
   } else if (verb == "colors-smooth" || verb == "grid" || verb == "light" ||
              verb == "haze" || verb == "headlight" || verb == "fog" || verb == "rocks" ||
-             verb == "texture" ||
+             verb == "texture" || verb == "reverse" ||
              verb == "music" || verb == "atmosphere") {
     if (arg != "on" && arg != "off") {
       throw std::runtime_error("bad value for " + verb + ": " + arg);
@@ -383,10 +385,12 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
                     : verb == "fog"       ? g_settings.ground_fog
                     : verb == "texture"   ? g_settings.ground_texture
                     : verb == "rocks"     ? g_settings.small_rocks
+                    : verb == "reverse"   ? g_settings.reverse
                     : verb == "music"     ? g_settings.music
                     : verb == "atmosphere" ? g_settings.atmosphere
                                           : g_settings.smooth_colors;
     setting = arg == "on";
+    machine.set_reverse(g_settings.reverse);
   } else if (verb == "jagged") {
     if (arg != "0" && arg != "1" && arg != "2") {
       throw std::runtime_error("bad value for jagged: " + arg);

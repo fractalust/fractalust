@@ -148,12 +148,18 @@ int main()
 
   // Pages with settings
   menu.open();
-  CHECK((menu.items() == std::vector<std::string>{"Resume", "Save...", "Load...", "Display...",
-                                                  "Graphics...", "Sound...", "Symbols...",
-                                                  "Quit..."}));
+  CHECK((menu.items() == std::vector<std::string>{"Resume", "Save...", "Load...", "Controls...",
+                                                  "Display...", "Graphics...", "Sound...",
+                                                  "Symbols...", "Quit..."}));
   press({DOWN, DOWN, DOWN, RIGHT}); // does not open a page
   CHECK(menu.page() == Menu::Page::MAIN);
   press({CONFIRM});
+  CHECK(menu.page() == Menu::Page::CONTROLS && menu.items()[0] == "Reverse gear: Off");
+  press({CONFIRM});
+  CHECK(settings.reverse && menu.items()[0] == "Reverse gear: On");
+  press({BACK});
+  CHECK(menu.page() == Menu::Page::MAIN && menu.selected() == 3);
+  press({DOWN, CONFIRM});
   CHECK(menu.page() == Menu::Page::DISPLAY && menu.items()[0] == "Fullscreen: Off");
   press({CONFIRM});
   CHECK(settings.fullscreen && menu.items()[0] == "Fullscreen: On");
@@ -177,7 +183,7 @@ int main()
   CHECK(parse_minimap("objects") == Minimap::OBJECTS && !parse_minimap("x"));
   CHECK(parse_picture_size("full") == PictureSize::FULL && !parse_picture_size("x"));
   press({BACK});
-  CHECK(menu.page() == Menu::Page::MAIN && menu.selected() == 3);
+  CHECK(menu.page() == Menu::Page::MAIN && menu.selected() == 4);
 
   press({DOWN, CONFIRM, RIGHT});
   CHECK(menu.page() == Menu::Page::GRAPHICS && menu.selected() == 0);
@@ -221,7 +227,7 @@ int main()
   press({BACK, DOWN, CONFIRM});
   CHECK(menu.page() == Menu::Page::SYMBOLS && menu.items().empty());
   press({BACK});
-  CHECK(menu.page() == Menu::Page::MAIN && menu.selected() == 6);
+  CHECK(menu.page() == Menu::Page::MAIN && menu.selected() == 7);
   press({BACK});
   CHECK(!menu.is_open());
 
@@ -230,7 +236,7 @@ int main()
   press({UP, CONFIRM});
   CHECK(menu.page() == Menu::Page::QUIT && menu.items().size() == 2);
   press({CONFIRM});
-  CHECK(menu.page() == Menu::Page::MAIN && menu.selected() == 7 && !menu.quit_requested());
+  CHECK(menu.page() == Menu::Page::MAIN && menu.selected() == 8 && !menu.quit_requested());
   press({CONFIRM, DOWN, CONFIRM});
   CHECK(!menu.is_open() && menu.quit_requested());
 
@@ -250,7 +256,7 @@ int main()
   vr_menu.input(CONFIRM);
   CHECK(settings.head_aim && vr_menu.items()[1] == "Aim: Head");
   vr_menu.input(BACK);
-  CHECK(vr_menu.page() == Menu::Page::MAIN && vr_menu.selected() == 6);
+  CHECK(vr_menu.page() == Menu::Page::MAIN && vr_menu.selected() == 7);
 
   CHECK((wrap_text("one two three", 7) == std::vector<std::string>{"one two", "three"}));
   CHECK((wrap_text("abcdef", 4) == std::vector<std::string>{"abcd", "ef"}));

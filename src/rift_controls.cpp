@@ -14,8 +14,20 @@ constexpr uint16_t TICK_CURSOR = 0x22ec; // before the joystick moves the crossh
 constexpr uint16_t TICK_FIRE = 0x22ef;   // before the fire button
 constexpr uint16_t TICK_DONE = 0x22f2;
 
+constexpr uint16_t HULK_ACTIVE = 0xf90a;
+constexpr uint16_t HULK_DISTANCE = 0xf933; // 1/256 cells
+constexpr uint16_t HULK_DISTANCE_CELLS = 0xf937;
+constexpr uint16_t HULK_BEARING = 0xf93b;
+constexpr uint16_t HULK_EXPLOSION = 0xf979;
+constexpr uint16_t SLOPE = 0xfb77; // signed, negative if it goes up ahead
+constexpr uint16_t ROVER = 0xfe9a;  // X and Y, two bytes each
+constexpr uint16_t CAMERA = 0xfea3; // same format
+constexpr uint16_t CAMERA_HEIGHT = 0xfea8;
+constexpr uint16_t BEHIND = 0xfec7; // a point close behind the camera, same format
+constexpr uint16_t CAMERA_ABOVE_GROUND = 0xfecf;
+constexpr uint16_t VIEW_HEADING = 0xfef3;
 constexpr uint16_t BUTTON_COLORS = 0x255a; // addresses in the color RAM
-constexpr uint16_t DRIVING = 0xfe8d;
+constexpr uint16_t DRIVING = 0xfe8d; // negative: backwards, the game never uses that
 constexpr uint16_t FIRE_LATCH = 0xfe8e; // 0xff if fire was not pressed
 constexpr uint16_t TURN = 0xfe92;
 constexpr uint16_t SPEED = 0xfe94;
@@ -40,6 +52,8 @@ constexpr uint8_t MODE_CROSSHAIR = 0;
 constexpr uint8_t MODE_LOWER = 1;
 constexpr uint8_t MODE_UPPER = 0x80;
 
+constexpr uint8_t BACKWARDS = 0xff;
+constexpr float REVERSE_THRESHOLD = 0.25f; // of the stick, to not reverse when turning
 constexpr int ACTION_TICKS = 25; // 0.5 seconds
 constexpr int MIN_X = 0x30;
 constexpr int MAX_X = 0xd0;
@@ -73,6 +87,43 @@ uint8_t move(uint8_t position, float amount, float& rest, int min, int max)
   float const whole = std::floor(target);
   rest = target - whole;
   return static_cast<uint8_t>(std::clamp(static_cast<int>(whole), min, max));
+}
+
+int word(uint8_t const* ram, int addr)
+{
+  return ram[addr] | ram[addr + 1] << 8;
+}
+
+/** The game has a speed for the slope ahead, and has moved the rover back if it
+    is on a mountain. Change both to the direction it drives to. */
+void reverse_slope(c64_t& sys)
+{
+  constexpr int MOUNTAIN = 0x48;
+  constexpr int STEEP = 0x1d; // the limit of the game in the other direction
+
+  uint8_t* ram = sys.ram;
+  m6502_set_x(&sys.cpu, static_cast<uint8_t>(-m6502_x(&sys.cpu)));
+  int const height = static_cast<uint8_t>(ram[CAMERA_HEIGHT] - ram[CAMERA_ABOVE_GROUND]);
+  if (height >= MOUNTAIN && static_cast<int8_t>(ram[SLOPE]) >= STEEP) {
+    for (int i = 0; i < 4; i += 2) {
+      int const ahead = 2 * word(ram, CAMERA + i) - word(ram, BEHIND + i);
+      ram[ROVER + i] = static_cast<uint8_t>(ahead);
+      ram[ROVER + i + 1] = static_cast<uint8_t>(ahead >> 8);
+    }
+  }
+}
+
+/** The check of the game at $35D3, but for a hulk behind the rover */
+void reverse_obstacle(c64_t& sys)
+{
+  uint8_t const* ram = sys.ram;
+  bool const near = ram[HULK_ACTIVE] && !ram[HULK_EXPLOSION] && !ram[HULK_DISTANCE_CELLS] &&
+                    ram[HULK_DISTANCE] < 0xa0;
+  bool const ahead =
+    static_cast<uint8_t>(ram[VIEW_HEADING] - ram[HULK_BEARING] + 0x40) < 0x80;
+  uint8_t const flags = m6502_p(&sys.cpu);
+  m6502_set_p(&sys.cpu, static_cast<uint8_t>(near && !ahead ? flags | M6502_CF
+                                                            : flags & ~M6502_CF));
 }
 
 } // namespace
@@ -132,13 +183,30 @@ uint8_t RiftControls::set_pad(PadState const& pad, uint8_t const* ram)
   return bits;
 }
 
-void RiftControls::handle(uint16_t addr, c64_t& sys, std::optional<RiftAim> const& head)
+bool RiftControls::wants_reverse(c64_t const& sys, bool head) const
+{
+  if (m_active) {
+    return m_pad.move_y < -REVERSE_THRESHOLD;
+  }
+  // Moving the crosshair down stops the rover, so first it has to arrive there
+  return (sys.joy_joy1_mask & C64_JOYSTICK_DOWN) && (head || sys.ram[CROSSHAIR_Y] <= MIN_Y);
+}
+
+void RiftControls::handle(uint16_t addr, c64_t& sys, std::optional<RiftAim> const& head,
+                          bool reverse)
 {
   uint8_t* ram = sys.ram;
   if (!is_driving(ram)) {
     m_previous = m_pad;
     m_action_ticks = 0;
     m_in_action = false;
+    return;
+  }
+  reverse = reverse && wants_reverse(sys, head.has_value());
+  if (addr == SLOPE_DONE || addr == OBSTACLE_DONE) {
+    if (reverse) {
+      addr == SLOPE_DONE ? reverse_slope(sys) : reverse_obstacle(sys);
+    }
     return;
   }
   if (head && addr == DRAW_CROSSHAIR) {
@@ -155,7 +223,12 @@ void RiftControls::handle(uint16_t addr, c64_t& sys, std::optional<RiftAim> cons
       // The cursor keys drive instead of looking at an edge to steer.
       uint8_t const keys = sys.joy_joy1_mask;
       float const x = ((keys & C64_JOYSTICK_RIGHT) != 0) - ((keys & C64_JOYSTICK_LEFT) != 0);
-      steer(ram, x, keys & C64_JOYSTICK_UP ? 1 : 0);
+      float const y = ((keys & C64_JOYSTICK_UP) != 0) - ((keys & C64_JOYSTICK_DOWN) != 0);
+      steer(ram, x, y, reverse);
+    } else if (addr == STEERING_DONE && reverse) {
+      ram[DRIVING] = BACKWARDS;
+    } else if (addr == STEERING_DONE && ram[DRIVING] == BACKWARDS) {
+      ram[DRIVING] = 0; // forwards the game continues without a key
     }
     if (m_released && addr == TICK_AIM) {
       navigate(sys);
@@ -166,7 +239,7 @@ void RiftControls::handle(uint16_t addr, c64_t& sys, std::optional<RiftAim> cons
 
   switch (addr) {
   case STEERING_DONE:
-    steer(ram, m_pad.move_x, m_pad.move_y);
+    steer(ram, m_pad.move_x, m_pad.move_y, reverse);
     break;
   case TICK_AIM:
     navigate(sys);
@@ -195,7 +268,7 @@ void RiftControls::handle(uint16_t addr, c64_t& sys, std::optional<RiftAim> cons
   }
 }
 
-void RiftControls::steer(uint8_t* ram, float x, float y) const
+void RiftControls::steer(uint8_t* ram, float x, float y, bool reverse) const
 {
   // The game has set all this from the position of the crosshair
   float const amount = std::abs(x);
@@ -206,8 +279,8 @@ void RiftControls::steer(uint8_t* ram, float x, float y) const
   ram[TURN] = static_cast<uint8_t>(x < 0 ? -turn : turn);
 
   // Full speed also when steering a bit
-  float const speed = std::clamp(y * 1.4f, 0.0f, 1.0f);
-  ram[DRIVING] = speed > 0 ? 1 : 0;
+  float const speed = std::clamp((reverse ? -y : y) * 1.4f, 0.0f, 1.0f);
+  ram[DRIVING] = reverse ? BACKWARDS : speed > 0 ? 1 : 0;
   ram[SPEED] = static_cast<uint8_t>(static_cast<float>(ram[SPEED]) * speed);
 }
 

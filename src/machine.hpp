@@ -69,6 +69,9 @@ public:
   /** Current headset input, independent of saved gamepad state */
   void set_head_aim(std::optional<RiftAim> aim) { m_head_aim = aim; }
 
+  /** Allow to drive backwards, not part of saved states */
+  void set_reverse(bool allowed) { m_reverse = allowed; }
+
   /** Answer the crack intro, documentation and trainer pages */
   void skip_intro();
 
@@ -115,6 +118,7 @@ private:
   Trace* m_trace = nullptr;
   RiftControls m_controls;
   std::optional<RiftAim> m_head_aim;
+  bool m_reverse = false;
   RiftFrame m_rift;
   RiftFrame m_rift_pending;
   int m_rift_number = 0; // last one loaded, 1 to 20

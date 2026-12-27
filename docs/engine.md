@@ -187,6 +187,16 @@ left of `$40` or right of `$C0`, starts it (`$FE8D`) above `$59` and stops it
 below `$14`. `$6314` aims on its own with the right module, by changing `$FEBA`
 while the joystick is not used.
 
+The game can drive backwards, but never does: if `$FE8D` is negative, `$1C43`
+subtracts the movement. "Reverse gear" sets that at `$1BE2`. The code before it
+expects to drive forwards, two things are changed for the other direction:
+
+- `$1AF4` slows down by the slope at `$FB77`, which is -31 to 31 and negative if it
+  goes up ahead. It is negated at `$1B6A`. On a steep mountain the game moves the
+  rover to a point behind it, in reverse it has to be one ahead.
+- `$35D3` sets the carry if a hulk closer than 160/256 cells is ahead, the rover stops
+  then. At `$1B92` the carry is set for one behind it instead.
+
 `src/rift_controls.cpp` replaces this for gamepads: it sets turn and speed at
 `$1BE2`, and moves the crosshair at `$22EF`. For a button it presses fire in the
 mode of that button, but only for the one call of `$410A` that handles fire.

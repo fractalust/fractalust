@@ -48,6 +48,7 @@ std::string Menu::title() const
   case Page::SAVE: return "SAVE";
   case Page::OVERWRITE: return m_overwrite.label;
   case Page::LOAD: return "LOAD";
+  case Page::CONTROLS: return "CONTROLS";
   case Page::DISPLAY: return "DISPLAY";
   case Page::GRAPHICS: return "GRAPHICS";
   case Page::SOUND: return "SOUND";
@@ -79,6 +80,7 @@ std::vector<Menu::Item> Menu::make_items(Page page)
     std::vector<Item> items = {{"Resume", {}, {}},
                                link("Save...", Page::SAVE),
                                link("Load...", Page::LOAD),
+                               link("Controls...", Page::CONTROLS),
                                link("Display...", Page::DISPLAY),
                                link("Graphics...", Page::GRAPHICS),
                                link("Sound...", Page::SOUND)};
@@ -89,6 +91,8 @@ std::vector<Menu::Item> Menu::make_items(Page page)
     items.push_back(link("Quit...", Page::QUIT));
     return items;
   }
+  case Page::CONTROLS:
+    return {toggle("Reverse gear", s.reverse)};
   case Page::DISPLAY:
     return {toggle("Fullscreen", s.fullscreen),
             list("Picture", s.picture_size, PICTURE_SIZES.size(), info(s.picture_size).label),
@@ -220,6 +224,7 @@ void Menu::confirm()
       }
       break;
 
+    case Page::CONTROLS:
     case Page::DISPLAY:
     case Page::GRAPHICS:
     case Page::SOUND:

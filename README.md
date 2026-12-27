@@ -25,7 +25,8 @@ hulks, the abandoned war machines of the Ancients:
 
 Things to know:
 
-- The rover drives forward, turns and stops, it has no reverse.
+- The rover drives forward, turns and stops. It has no reverse, unless it is turned on
+  in the menu, see [Reverse gear](#reverse-gear).
 - Hulks have fixed places, up to 8 in a rift. Saucers come in waves, at most two
   at once, until their base is destroyed.
 - Lasers and shields have one of six colors. A shield is best against its own
@@ -109,6 +110,18 @@ The game goes on meanwhile. An arrow shows where the rover is and where it point
 It also works with the original graphics. The gullies in the mountains, the dust and the
 clouds are only for show, but the mountains are where the game has them.
 
+## Reverse gear
+
+"Reverse gear: On" in the menu under "Controls" lets the rover drive backwards, as fast
+as forwards. It is off at first and not from the original.
+
+- Gamepad: pull the left stick back.
+- Keyboard: hold Down. The crosshair moves to the bottom, which stops the rover, and
+  then it drives backwards until the key is released. With "Aim: Head" on a
+  headset it does so immediately.
+
+Mountains and hulks behind the rover stop it like those ahead.
+
 ## Window
 
 F11, Alt-Enter or "Fullscreen" in the menu switch to fullscreen and back. The game
@@ -182,7 +195,7 @@ left out if the window is too small.
   These are states of the whole machine, they work at any time, also in the
   middle of a fight. They can become unusable with a new version of this
   program, the game's own saves in the Scoutcraft do not.
-- Display... has Fullscreen, Picture and Minimap, Graphics... the settings for the look of the
+- Controls... has Reverse gear, Display... has Fullscreen, Picture and Minimap, Graphics... the settings for the look of the
   rifts, Sound... has Music and Atmosphere, all explained above. With `--vr` there is
   also Headset... They are remembered.
 - Symbols... explains the symbols on the modules and the displays of the rover.
@@ -278,6 +291,7 @@ repository:
 `gl:FILE.ppm` instead of `shot:` gives a screenshot of the new graphics, with
 solid models after `objects:3d`. `style:c64`, `colors-smooth:on`, `grid:off`,
 `light:on`, `haze:on` and `headlight:on` are the other settings.
+`reverse:on` allows to drive backwards.
 `minimap:objects` shows the photo from orbit.
 `size:1920x1080 picture:full` is the full window in that size. `vr:0,0,64:FILE.ppm` shows both eyes of a headset.
 `menu:KEYS` uses the menu: `menu:daa` makes a new savegame in `SAVE_DIR`, and

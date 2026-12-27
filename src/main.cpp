@@ -264,6 +264,7 @@ constexpr std::string_view HEADLIGHT = "headlight=1";
 constexpr std::string_view GROUND_FOG = "ground_fog=1";
 constexpr std::string_view GROUND_TEXTURE = "ground_texture=1";
 constexpr std::string_view SMALL_ROCKS = "small_rocks=1";
+constexpr std::string_view REVERSE = "reverse=1";
 constexpr std::string_view MUSIC = "music=1";
 constexpr std::string_view ATMOSPHERE = "atmosphere=1";
 constexpr std::string_view BLACK_SURROUNDINGS = "black_surroundings=1";
@@ -309,6 +310,8 @@ Settings load_settings(std::filesystem::path const& path)
       settings.ground_texture = true;
     } else if (line == SMALL_ROCKS) {
       settings.small_rocks = true;
+    } else if (line == REVERSE) {
+      settings.reverse = true;
     } else if (line == MUSIC) {
       settings.music = true;
     } else if (line == ATMOSPHERE) {
@@ -342,6 +345,7 @@ void save_settings(std::filesystem::path const& path, Settings const& settings)
       << (settings.ground_fog ? GROUND_FOG : "ground_fog=0") << '\n'
       << (settings.ground_texture ? GROUND_TEXTURE : "ground_texture=0") << '\n'
       << (settings.small_rocks ? SMALL_ROCKS : "small_rocks=0") << '\n'
+      << (settings.reverse ? REVERSE : "reverse=0") << '\n'
       << (settings.music ? MUSIC : "music=0") << '\n'
       << (settings.atmosphere ? ATMOSPHERE : "atmosphere=0") << '\n'
       << (settings.black_surroundings ? BLACK_SURROUNDINGS : "black_surroundings=0") << '\n'
@@ -720,6 +724,7 @@ void App::update(double elapsed)
     m_pad_blocked = !pad.idle();
     pad = PadState{};
   }
+  m_machine.set_reverse(m_settings.reverse);
   uint8_t const joy = m_keys | m_machine.set_pad(pad);
   m_machine.joystick(m_port2 ? 0 : joy, m_port2 ? joy : 0);
 

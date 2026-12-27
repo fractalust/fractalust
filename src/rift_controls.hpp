@@ -47,15 +47,16 @@ public:
 
   /** To be called for each instruction, before it runs */
   void on_instruction(uint16_t addr, c64_t& sys,
-                      std::optional<RiftAim> const& head = std::nullopt)
+                      std::optional<RiftAim> const& head = std::nullopt, bool reverse = false)
   {
     if (addr == FRAME_BEGIN) {
       m_in_rift = true;
     } else if (addr == GAME_INIT || addr == SHIP_INIT) {
       m_in_rift = false;
     } else if (addr == STEERING_DONE || (addr >= CONTROLS_BEGIN && addr <= CONTROLS_END) ||
-               (addr == DRAW_CROSSHAIR && head)) {
-      handle(addr, sys, head);
+               (addr == DRAW_CROSSHAIR && head) ||
+               ((addr == SLOPE_DONE || addr == OBSTACLE_DONE) && reverse)) {
+      handle(addr, sys, head, reverse);
     }
   }
 
@@ -63,14 +64,18 @@ private:
   static constexpr uint16_t FRAME_BEGIN = 0x0890;
   static constexpr uint16_t GAME_INIT = 0x0b4b; // these two set the cursor mode
   static constexpr uint16_t SHIP_INIT = 0x6f8c;
+  static constexpr uint16_t SLOPE_DONE = 0x1b6a;    // slope * 4 is in X
+  static constexpr uint16_t OBSTACLE_DONE = 0x1b92; // carry is set if a hulk is in the way
   static constexpr uint16_t STEERING_DONE = 0x1be2;
   static constexpr uint16_t CONTROLS_BEGIN = 0x22e9;
   static constexpr uint16_t CONTROLS_END = 0x22f2;
   static constexpr uint16_t DRAW_CROSSHAIR = 0x3f7b;
 
   bool is_driving(uint8_t const* ram) const;
-  void handle(uint16_t addr, c64_t& sys, std::optional<RiftAim> const& head);
-  void steer(uint8_t* ram, float x, float y) const;
+  void handle(uint16_t addr, c64_t& sys, std::optional<RiftAim> const& head, bool reverse);
+  /** The player wants to drive backwards */
+  bool wants_reverse(c64_t const& sys, bool head) const;
+  void steer(uint8_t* ram, float x, float y, bool reverse) const;
   void navigate(c64_t& sys);
   void aim(uint8_t* ram);
   void begin_action(uint8_t* ram);

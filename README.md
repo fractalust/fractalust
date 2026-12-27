@@ -112,7 +112,8 @@ clouds are only for show, but the mountains are where the game has them.
 ## Window
 
 F11, Alt-Enter or "Fullscreen" in the menu switch to fullscreen and back. The game
-starts the way it was last time. "Picture" chooses how the picture of the C64, which
+starts the way it was last time. The mouse cursor disappears after three seconds
+without using the mouse. "Picture" chooses how the picture of the C64, which
 is about 4:3, fits into the window:
 
 - "Integer": each pixel of the C64 is the same number of whole pixels, with black

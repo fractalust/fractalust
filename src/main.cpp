@@ -36,6 +36,7 @@ constexpr double AUDIO_LATENCY = 0.06;
 constexpr double WARP_SLICE = 0.2;
 constexpr int WINDOW_WIDTH = 1199; // four times the screen of the C64 without its border
 constexpr int WINDOW_HEIGHT = 800;
+constexpr uint64_t CURSOR_TIMEOUT = 3 * SDL_NS_PER_SECOND;
 constexpr SDL_Keycode MINIMAP_KEY = SDLK_Y; // only in a rift
 constexpr char PROGRAM[] = "KORONIS RIFT+";
 
@@ -364,6 +365,8 @@ private:
   /** The last one used, null if there is none */
   SDL_Gamepad* current_gamepad() const;
   void set_fullscreen(bool fullscreen);
+  /** Hide the mouse cursor if it was not used for a while */
+  void update_cursor();
   void after_menu();
   /** Its button is held in a rift, on the keyboard or any gamepad */
   bool shows_minimap() const;
@@ -398,6 +401,7 @@ private:
   double m_clock = 0; // emulated time as shown
   std::vector<Handle<SDL_Gamepad>> m_gamepads;
   SDL_JoystickID m_last_gamepad = 0;
+  uint64_t m_mouse_used = SDL_GetTicksNS();
 };
 
 std::string default_save_dir()
@@ -497,6 +501,14 @@ void App::set_fullscreen(bool fullscreen)
   }
   m_settings.fullscreen = fullscreen;
   m_menu.refresh();
+}
+
+void App::update_cursor()
+{
+  bool const visible = SDL_GetTicksNS() - m_mouse_used < CURSOR_TIMEOUT;
+  if (visible != SDL_CursorVisible()) {
+    visible ? SDL_ShowCursor() : SDL_HideCursor();
+  }
 }
 
 void App::after_menu()
@@ -645,6 +657,12 @@ void App::handle_event(SDL_Event const& event)
           open_menu();
         }
       }
+      break;
+
+    case SDL_EVENT_MOUSE_MOTION:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_WHEEL:
+      m_mouse_used = SDL_GetTicksNS();
       break;
 
     case SDL_EVENT_GAMEPAD_ADDED:
@@ -796,6 +814,7 @@ void App::run()
     while (SDL_PollEvent(&event)) {
       handle_event(event);
     }
+    update_cursor();
     // Use the same predicted head orientation for input and for both eyes.
     std::optional<vr::Eyes> eyes;
     if (m_vr) {

@@ -18,6 +18,8 @@ struct Settings
   bool smooth_colors = false;     // landscape without light and steps
   bool grid_lines = true;         // outlines of the cells
   bool ground_light = false;      // subtle light on the landscape
+  bool haze = false;              // larger range of colors from near to far
+  bool headlight = false;         // the rover lights the ground
   bool black_surroundings = false; // headset: see the rift only through the window
   bool head_aim = false;          // headset: aim where the head points
 };

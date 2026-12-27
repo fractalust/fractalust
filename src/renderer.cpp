@@ -197,6 +197,10 @@ uniform bool c64_style;     // no light
 uniform bool smooth_colors; // no light and no steps
 uniform bool grid_lines;
 uniform bool ground_light;
+uniform bool haze;
+uniform bool headlight;
+uniform float eye_height;   // cells
+uniform vec2 forward;       // where the rover points to
 uniform bool blocks;        // the pixels are those of the C64
 in vec2 slope;
 in vec3 position;
@@ -252,6 +256,28 @@ void main()
     float outline = clamp(1.3 - min(line.x, line.y), 0.0, 1.0);
     outline *= 1.0 - smoothstep(0.1, 0.4, max(width.x, width.y));
     shade = mix(shade, ridge, outline);
+  }
+
+  if (haze) {
+    // Most of the ground on the screen is closer than a cell, so the nearest part
+    // gets darker by the logarithm of the distance
+    float near = clamp(log(depth / 0.12) / log(2.5 / 0.12), 0.0, 1.0);
+    shade *= mix(vec3(0.62, 0.55, 0.48), vec3(1.0), near);
+  }
+
+  if (headlight) {
+    // A bit above the camera. The light is nearly parallel to the ground, so
+    // each slope changes it a lot.
+    vec3 to_light = vec3(-position.xy, eye_height + 0.1 - position.z);
+    float range = length(to_light);
+    float facing = max(dot(normalize(vec3(-slope, 1.0)), to_light / range), 0.0);
+    float beam = smoothstep(0.45, 1.0, dot(-to_light.xy, forward) / max(depth, 1e-4));
+    shade *= 1.0 + vec3(2.3, 2.0, 1.5) * facing * beam / (1.0 + 0.6 * range * range);
+  }
+
+  if (haze) {
+    // Air scatters blue more than red
+    shade = mix(sky, shade, exp(-depth * vec3(0.05, 0.08, 0.13)));
   }
 
   // The square moves in steps of a cell, so with smooth colors there is fog instead
@@ -863,6 +889,13 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
   glUniform1i(glGetUniformLocation(program, "smooth_colors"), m_smooth_colors);
   glUniform1i(glGetUniformLocation(program, "grid_lines"), m_grid_lines);
   glUniform1i(glGetUniformLocation(program, "ground_light"), m_ground_light);
+  glUniform1i(glGetUniformLocation(program, "haze"), m_haze);
+  glUniform1i(glGetUniformLocation(program, "headlight"), m_headlight);
+  glUniform1f(glGetUniformLocation(program, "eye_height"),
+              static_cast<float>(camera.height / 128));
+  glUniform2f(glGetUniformLocation(program, "forward"),
+              static_cast<float>(std::sin(camera.heading)),
+              static_cast<float>(std::cos(camera.heading)));
   glUniform1i(glGetUniformLocation(program, "blocks"), m_c64_style && !all_around);
 
   glBindVertexArray(m_vao);

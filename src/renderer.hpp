@@ -57,6 +57,12 @@ public:
   /** Subtle light from the side for the landscape, in any style */
   void set_ground_light(bool light) { m_ground_light = light; }
 
+  /** Darker ground nearby and more of the sky's color, mostly blue, further away */
+  void set_haze(bool haze) { m_haze = haze; }
+
+  /** The rover lights the ground in front of it */
+  void set_headlight(bool headlight) { m_headlight = headlight; }
+
   /** Draw saucers, hulks and robot as solid models instead of pictures */
   void set_solid_objects(bool solid) { m_solid_objects = solid; }
 
@@ -121,6 +127,8 @@ private:
   bool m_smooth_colors = false;
   bool m_grid_lines = true;
   bool m_ground_light = false;
+  bool m_haze = false;
+  bool m_headlight = false;
   bool m_solid_objects = false;
   bool m_black_surroundings = false;
   Landscape m_landscape;

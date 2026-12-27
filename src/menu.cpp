@@ -8,7 +8,7 @@
 namespace {
 
 enum MainItem { RESUME, SAVE, LOAD, DISTANCE, OBJECTS, STYLE, COLORS, GRID, LIGHT,
-                SYMBOLS, SURROUNDINGS, AIM };
+                HAZE, HEADLIGHT, SYMBOLS, SURROUNDINGS, AIM };
 
 } // namespace
 
@@ -55,6 +55,8 @@ void Menu::show(Page page, int selected)
                std::string("Smooth colors: ") + (m_settings.smooth_colors ? "On" : "Off"),
                std::string("Grid lines: ") + (m_settings.grid_lines ? "On" : "Off"),
                std::string("Ground light: ") + (m_settings.ground_light ? "On" : "Off"),
+               std::string("Haze: ") + (m_settings.haze ? "On" : "Off"),
+               std::string("Headlight: ") + (m_settings.headlight ? "On" : "Off"),
                "Symbols..."};
     if (m_vr) {
       m_items.push_back(std::string("Around cockpit: ") +
@@ -130,6 +132,8 @@ void Menu::change(int step)
   case COLORS: setting = &m_settings.smooth_colors; break;
   case GRID: setting = &m_settings.grid_lines; break;
   case LIGHT: setting = &m_settings.ground_light; break;
+  case HAZE: setting = &m_settings.haze; break;
+  case HEADLIGHT: setting = &m_settings.headlight; break;
   case SURROUNDINGS: setting = &m_settings.black_surroundings; break;
   case AIM: setting = &m_settings.head_aim; break;
   default: return;
@@ -165,6 +169,8 @@ void Menu::confirm()
       case COLORS:
       case GRID:
       case LIGHT:
+      case HAZE:
+      case HEADLIGHT:
       case SURROUNDINGS:
       case AIM: change(1); break;
       case SYMBOLS: show(Page::SYMBOLS); break;

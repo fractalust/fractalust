@@ -44,6 +44,7 @@ constexpr char USAGE[] =
   "  colors-smooth:on or colors-smooth:off  Smooth colors of the landscape\n"
   "  grid:on or grid:off  Grid lines of the landscape\n"
   "  light:on or light:off  Subtle light on the landscape\n"
+  "  haze:on or haze:off, headlight:on or headlight:off  The same for these settings\n"
   "  around:black or around:rift  What vr: shows around the cockpit\n"
   "  menu:KEYS[:FILE.ppm]  Open the menu, use it with the keys u d l r (move)\n"
   "                  a (confirm) b (back) and write a screenshot. With vr: before\n"
@@ -91,6 +92,8 @@ GlOutput& gl_output()
   output.renderer.set_smooth_colors(g_settings.smooth_colors);
   output.renderer.set_grid_lines(g_settings.grid_lines);
   output.renderer.set_ground_light(g_settings.ground_light);
+  output.renderer.set_haze(g_settings.haze);
+  output.renderer.set_headlight(g_settings.headlight);
   output.renderer.set_solid_objects(g_settings.solid_objects);
   output.renderer.set_black_surroundings(g_settings.black_surroundings);
   return output;
@@ -292,13 +295,16 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
       throw std::runtime_error("bad style: " + arg);
     }
     g_settings.c64_style = arg == "c64";
-  } else if (verb == "colors-smooth" || verb == "grid" || verb == "light") {
+  } else if (verb == "colors-smooth" || verb == "grid" || verb == "light" ||
+             verb == "haze" || verb == "headlight") {
     if (arg != "on" && arg != "off") {
       throw std::runtime_error("bad value for " + verb + ": " + arg);
     }
-    bool& setting = verb == "grid"    ? g_settings.grid_lines
-                    : verb == "light" ? g_settings.ground_light
-                                      : g_settings.smooth_colors;
+    bool& setting = verb == "grid"        ? g_settings.grid_lines
+                    : verb == "light"     ? g_settings.ground_light
+                    : verb == "haze"      ? g_settings.haze
+                    : verb == "headlight" ? g_settings.headlight
+                                          : g_settings.smooth_colors;
     setting = arg == "on";
   } else if (verb == "around") {
     if (arg != "black" && arg != "rift") {

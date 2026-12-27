@@ -168,6 +168,10 @@ int main()
   CHECK(!settings.grid_lines && menu.items()[7] == "Grid lines: Off");
   press({DOWN, RIGHT});
   CHECK(settings.ground_light && menu.items()[8] == "Ground light: On");
+  press({DOWN, RIGHT});
+  CHECK(settings.haze && menu.items()[9] == "Haze: On");
+  press({DOWN, RIGHT});
+  CHECK(settings.headlight && menu.items()[10] == "Headlight: On");
   press({DOWN, RIGHT, CONFIRM});
   CHECK(menu.page() == Menu::Page::SYMBOLS && !settings.solid_objects);
   press({BACK});
@@ -188,9 +192,9 @@ int main()
   CHECK(!settings.head_aim && vr_menu.items().back() == "Aim: Joystick");
   vr_menu.input(UP);
   vr_menu.input(CONFIRM);
-  CHECK(settings.black_surroundings && vr_menu.items()[10] == "Around cockpit: Black");
+  CHECK(settings.black_surroundings && vr_menu.items()[12] == "Around cockpit: Black");
   vr_menu.input(LEFT);
-  CHECK(!settings.black_surroundings && vr_menu.items()[10] == "Around cockpit: Rift");
+  CHECK(!settings.black_surroundings && vr_menu.items()[12] == "Around cockpit: Rift");
 
   CHECK((wrap_text("one two three", 7) == std::vector<std::string>{"one two", "three"}));
   CHECK((wrap_text("abcdef", 4) == std::vector<std::string>{"abcd", "ef"}));

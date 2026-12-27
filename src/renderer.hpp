@@ -71,6 +71,9 @@ public:
   /** Banks of fog in low places, they drift with the wind of rift_wind() */
   void set_ground_fog(bool fog) { m_ground_fog = fog; }
 
+  /** Small rocks on the ground near the camera, they make motion visible */
+  void set_small_rocks(bool rocks) { m_small_rocks = rocks; }
+
   /** Add bumps to the landscape, 0 is none as in the original, up to 2 */
   void set_jagged(int jagged) { m_jagged = jagged; }
 
@@ -166,6 +169,7 @@ private:
   bool m_haze = false;
   bool m_headlight = false;
   bool m_ground_fog = false;
+  bool m_small_rocks = false;
   int m_jagged = 0;
   bool m_solid_objects = false;
   bool m_black_surroundings = false;

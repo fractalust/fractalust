@@ -102,7 +102,8 @@ std::vector<Menu::Item> Menu::make_items(Page page)
             toggle("Ground light", s.ground_light),
             toggle("Headlight", s.headlight),
             toggle("Haze", s.haze),
-            toggle("Ground fog", s.ground_fog)};
+            toggle("Ground fog", s.ground_fog),
+            toggle("Small rocks", s.small_rocks)};
   case Page::SOUND:
     return {toggle("Music", s.music), toggle("Atmosphere", s.atmosphere)};
   case Page::HEADSET:

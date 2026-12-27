@@ -202,6 +202,8 @@ int main()
   CHECK(settings.haze && menu.items()[8] == "Haze: On");
   press({DOWN, RIGHT});
   CHECK(settings.ground_fog && menu.items()[9] == "Ground fog: On");
+  press({DOWN, RIGHT});
+  CHECK(settings.small_rocks && menu.items()[10] == "Small rocks: On");
   press({BACK, DOWN, CONFIRM, RIGHT});
   CHECK(menu.page() == Menu::Page::SOUND && settings.music && menu.items()[0] == "Music: On");
   press({DOWN, CONFIRM});

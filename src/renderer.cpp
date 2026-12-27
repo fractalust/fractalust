@@ -337,10 +337,116 @@ uniform bool headlight;
 uniform float eye_height;   // cells
 uniform vec2 forward;       // where the rover points to
 uniform bool blocks;        // the pixels are those of the C64
+uniform bool small_rocks;
+uniform vec3 eye;           // like position, not the same for both eyes of a headset
 in vec2 slope;
 in vec3 position;
 in float depth;
 out vec4 color;
+
+const vec2 LIGHT = vec2(-0.8, 0.6); // the side it comes from
+
+// Four numbers from 0 to 1
+vec4 rock_random(ivec2 pos)
+{
+  uint n = uint(pos.x) * 0x9e3779b1u ^ uint(pos.y) * 0x85ebca77u;
+  n = (n ^ n >> 15) * 0x2c1b3c6du;
+  n = (n ^ n >> 12) * 0x297a2d39u;
+  n ^= n >> 15;
+  uint m = (n ^ 0x5bd1e995u) * 0x2c1b3c6du;
+  m ^= m >> 14;
+  return vec4(n & 0xffffu, n >> 16, m & 0xffffu, m >> 16) / 65535.0;
+}
+
+// Draws the rocks of one size on the ground: half ellipsoids, at most one in each
+// square of a grid and never across its border. So only the squares below the line
+// from the ground to the eye can have one in front of it. pixel is the size of a
+// pixel in cells, seen from the eye.
+vec3 add_rocks(vec3 shade, vec3 base, int squares, float end, float pixel)
+{
+  const int STEPS = 8;
+  const float MAX_HEIGHT = 0.17;  // of a square
+  float scale = float(squares);
+  pixel *= scale;
+  float visible = (1.0 - smoothstep(0.4 * end, end, depth)) *
+                  (1.0 - smoothstep(0.5, 1.0, length(slope))) *
+                  (1.0 - smoothstep(0.1, 0.3, pixel));
+  if (visible <= 0.0) {
+    return shade;
+  }
+
+  // The ground is flat here, with the slope of the landscape
+  vec3 to_eye = eye - position;
+  float range = max(length(to_eye.xy), 1e-4);
+  vec2 dir = to_eye.xy / range;
+  float rise = max((to_eye.z - dot(slope, to_eye.xy)) / range, 0.03);
+
+  vec2 start = (position.xy + fract(origin)) * scale;
+  ivec2 first = ivec2(floor(origin)) * squares;
+  ivec2 square = ivec2(floor(start));
+  ivec2 direction = ivec2(dir.x < 0.0 ? -1 : 1, dir.y < 0.0 ? -1 : 1);
+  vec2 per_square = 1.0 / max(abs(dir), 1e-5);
+  vec2 next = (vec2(square) + vec2(greaterThan(direction, ivec2(0))) - start) *
+              vec2(direction) * per_square;
+  bool flat_colors = c64_style || blocks;
+
+  // Away from the ground, so what comes later is in front
+  for (int i = 0; i < STEPS; ++i) {
+    vec4 place = rock_random(first + square);
+    vec4 form = rock_random(first + square + ivec2(7919, 104729));
+    if (form.x < 0.6) {
+      vec2 size = mix(0.09, 0.22, place.z * place.z) * vec2(1.0, mix(0.6, 1.0, form.y));
+      float height = size.x * mix(0.5, 0.77, form.z);
+      vec2 offset = start - vec2(square) - mix(vec2(0.25), vec2(0.75), place.xy);
+      float angle = place.w * 6.2832;
+      mat2 turn = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
+
+      if (i == 0 && !flat_colors) {
+        float shadow = length(turn * (offset + LIGHT * 0.4 * height) / size);
+        shade *= 1.0 - 0.45 * visible * (1.0 - smoothstep(0.8, 1.3, shadow));
+      }
+
+      // With the rock as a sphere of size 1
+      vec3 from = vec3(turn * offset / size, 0.0);
+      vec3 ray = vec3(turn * dir / size, rise / height);
+      float a = dot(ray, ray);
+      float middle = max(-dot(from, ray) / a, 0.0);
+      float distance_to_ray = length(from + middle * ray);
+      float cover = clamp((1.0 - distance_to_ray) * size.y / pixel + 0.5, 0.0, 1.0);
+      if (cover > 0.0) {
+        cover *= visible;
+        if (flat_colors) {
+          shade = mix(shade, ridge, blocks ? step(0.5, cover) : cover);
+        } else {
+          float b = dot(from, ray);
+          float t = (-b + sqrt(max(b * b - a * (dot(from, from) - 1.0), 0.0))) / a;
+          vec3 hit = from + max(t, 0.0) * ray;
+          vec3 normal = normalize(vec3((hit.xy / size) * turn, hit.z / height));
+          // Some flat faces instead of a smooth ball
+          normal = normalize(mix(normal, floor(normal * 1.5 + form.yzw) + 0.5 - form.yzw / 1.5,
+                                 0.35));
+          float light = 0.55 + 0.75 * max(dot(normal, normalize(vec3(LIGHT, 0.9))), 0.0);
+          vec3 rock = mix(base, ridge, 0.5 * form.w) * mix(0.8, 1.25, form.y);
+          shade = mix(shade, rock * light, cover);
+        }
+      }
+    }
+
+    float t = min(next.x, next.y);
+    if (t * rise > MAX_HEIGHT) {
+      break;
+    }
+    if (next.x < next.y) {
+      square.x += direction.x;
+      next.x += per_square.x;
+    } else {
+      square.y += direction.y;
+      next.y += per_square.y;
+    }
+  }
+  return shade;
+}
+
 void main()
 {
   // The game draws squares of cells around the one of the camera, 3 and 4 cells
@@ -375,6 +481,8 @@ void main()
     shade *= 1.0 + amount * facing / sqrt(facing * facing + 0.03);
   }
 
+  vec3 base = shade;
+
   // Outlines of the cells
   vec2 line = abs(fract(position.xy + fract(origin) + 0.5) - 0.5);
   if (grid_lines && blocks) {
@@ -391,6 +499,12 @@ void main()
     float outline = clamp(1.3 - min(line.x, line.y), 0.0, 1.0);
     outline *= 1.0 - smoothstep(0.1, 0.4, max(width.x, width.y));
     shade = mix(shade, ridge, outline);
+  }
+
+  if (small_rocks) {
+    float pixel = sqrt(abs(dot(cross(dFdx(position), dFdy(position)), normalize(eye - position))));
+    shade = add_rocks(shade, base, 48, 0.8, pixel);
+    shade = add_rocks(shade, base, 15, 1.8, pixel);
   }
 
   if (haze) {
@@ -620,6 +734,26 @@ float smoothstep(float from, float to, float x)
 {
   float const t = std::clamp((x - from) / (to - from), 0.0f, 1.0f);
   return t * t * (3 - 2 * t);
+}
+
+/** The point a perspective matrix looks from: where x, y and w of the result are 0 */
+std::array<double, 3> eye_position(std::array<float, 16> const& matrix)
+{
+  using Vector = std::array<double, 3>;
+  auto const column = [&](size_t i) {
+    return Vector{matrix[i * 4], matrix[i * 4 + 1], matrix[i * 4 + 3]};
+  };
+  auto const determinant = [](Vector const& a, Vector const& b, Vector const& c) {
+    return a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) +
+           a[2] * (b[0] * c[1] - b[1] * c[0]);
+  };
+  Vector const x = column(0);
+  Vector const y = column(1);
+  Vector const z = column(2);
+  Vector const offset = column(3);
+  double const all = -determinant(x, y, z);
+  return {determinant(offset, y, z) / all, determinant(x, offset, z) / all,
+          determinant(x, y, offset) / all};
 }
 
 /** A fragment shader with GROUND_FOG after its first line, the version */
@@ -1124,6 +1258,10 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
               static_cast<float>(std::cos(camera.heading)));
   set_ground_fog_uniforms(machine, camera, time, program);
   glUniform1i(glGetUniformLocation(program, "blocks"), m_c64_style && !all_around);
+  glUniform1i(glGetUniformLocation(program, "small_rocks"), m_small_rocks);
+  auto const eye = eye_position(matrix);
+  glUniform3f(glGetUniformLocation(program, "eye"), static_cast<float>(eye[0] - camera.x),
+              static_cast<float>(eye[1] - camera.y), static_cast<float>(eye[2] / 128));
 
   // Sort the visible cells by level. Without bumps there is nothing to see in the
   // finest ones.

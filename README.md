@@ -83,7 +83,8 @@ Nine more settings in the menu change the look:
 - "Ground fog: On" adds banks of fog in low places. They drift with the wind of
   "Atmosphere", see below, and faster in its gusts. In the C64 style they are a
   pattern of dots.
-- "Small rocks: On" scatters little rocks on the ground, visible only up close. They
+- "Small rocks: On" scatters little rocks on the ground, visible only up close,
+  fewer on slopes and none on mountains. They
   make it easier to see how fast the rover moves. They are only for show. In the
   C64 style they are dots in the color of the grid lines.
 - "Jagged lines: More" or "Most" adds bumps to the landscape, large ones to the

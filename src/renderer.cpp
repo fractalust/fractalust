@@ -378,11 +378,14 @@ vec3 add_rocks(vec3 shade, vec3 base, int squares, float end, float pixel)
   // They fade out before they are too small for the pixels, which would flicker, and
   // where the ground is seen from the side: many would be behind each other
   float visible = (1.0 - smoothstep(0.3 * end, end, depth)) *
-                  (1.0 - smoothstep(0.5, 1.0, length(slope))) *
                   (blocks ? 1.0 - smoothstep(0.1, 0.4, pixel)
                           : 1.0 - smoothstep(0.015, 0.05, pixel)) *
                   smoothstep(0.035, 0.08, rise);
-  if (visible <= 0.0) {
+  // Part of the squares with a rock: most on level ground, none on mountains. Those
+  // can be flat at the top, but are higher than any ground, which ends at 63 / 128.
+  float density = 0.6 * (1.0 - smoothstep(0.1, 0.55, length(slope))) *
+                  (1.0 - smoothstep(0.5, 0.6, position.z));
+  if (visible <= 0.0 || density <= 0.0) {
     return shade;
   }
 
@@ -399,7 +402,9 @@ vec3 add_rocks(vec3 shade, vec3 base, int squares, float end, float pixel)
   for (int i = 0; i < STEPS; ++i) {
     vec4 place = rock_random(first + square);
     vec4 form = rock_random(first + square + ivec2(7919, 104729));
-    if (form.x < 0.5) {
+    // Not all or nothing, the slope can change within a rock
+    float present = smoothstep(0.0, 0.04, density - form.x) * visible;
+    if (present > 0.0) {
       vec2 size = mix(0.09, 0.22, place.z * place.z) * vec2(1.0, mix(0.6, 1.0, form.y));
       float height = size.x * mix(0.5, 0.77, form.z);
       vec2 offset = start - vec2(square) - mix(vec2(0.25), vec2(0.75), place.xy);
@@ -408,7 +413,7 @@ vec3 add_rocks(vec3 shade, vec3 base, int squares, float end, float pixel)
 
       if (i == 0 && !flat_colors) {
         float shadow = length(turn * (offset + LIGHT * 0.4 * height) / size);
-        shade *= 1.0 - 0.25 * visible * (1.0 - smoothstep(0.8, 1.3, shadow));
+        shade *= 1.0 - 0.25 * present * (1.0 - smoothstep(0.8, 1.3, shadow));
       }
 
       // With the rock as a sphere of size 1
@@ -420,9 +425,9 @@ vec3 add_rocks(vec3 shade, vec3 base, int squares, float end, float pixel)
       float cover = clamp((1.0 - distance_to_ray) * size.y / pixel + 0.5, 0.0, 1.0);
       if (cover > 0.0) {
         if (blocks) { // no colors in between, so one after the other disappears
-          shade = cover > 0.5 && visible > form.y ? ridge : shade;
+          shade = cover > 0.5 && present > form.y ? ridge : shade;
         } else if (flat_colors) {
-          shade = mix(shade, ridge, 0.6 * cover * visible);
+          shade = mix(shade, ridge, 0.6 * cover * present);
         } else {
           float b = dot(from, ray);
           float t = (-b + sqrt(max(b * b - a * (dot(from, from) - 1.0), 0.0))) / a;
@@ -433,7 +438,7 @@ vec3 add_rocks(vec3 shade, vec3 base, int squares, float end, float pixel)
                                  0.35));
           float light = 0.72 + 0.42 * max(dot(normal, normalize(vec3(LIGHT, 0.9))), 0.0);
           vec3 rock = mix(base, ridge, 0.25 * form.w) * mix(0.88, 1.12, form.y);
-          shade = mix(shade, rock * light, cover * visible);
+          shade = mix(shade, rock * light, cover * present);
         }
       }
     }

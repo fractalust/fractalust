@@ -80,7 +80,8 @@ Ten more settings in the menu change the look:
 - "Haze: On" makes the nearest ground darker and gives everything further away more
   of the sky's color, blue first. This makes near and far easier to tell apart.
 - "Headlight: On" lets the rover light the ground in front of it, which shows its
-  slopes. Hulks and saucers are only lit at [night](#night).
+  slopes. Hulks and saucers are not lit by
+  [day](#planets-and-time-of-day).
 - "Ground fog: On" adds banks of fog in low places. They drift with the wind of
   "Atmosphere", see below, and faster in its gusts. In the C64 style they are a
   pattern of dots.
@@ -94,13 +95,23 @@ Ten more settings in the menu change the look:
   mountains and small ones to the ground. They are only for show, the rover drives
   as before.
 
-## Night
+## Planets and time of day
 
-"Time of day: Night" in the menu under "Display" makes the rifts dark, with only a bit of
-moonlight. Turn on "Headlight" under "Graphics" to see where you drive: at night it is
-stronger, reaches further, and also lights hulks, saucers and the robot. Saucers stay
-visible without it. It is off at first, only for show, and works with all other settings.
-The cockpit, the photo from orbit and the original graphics stay as they are.
+Two settings in the menu under "Display" change the colors and the light of all rifts.
+They can be combined in any way, are only for show, and work with all other settings:
+
+- "Planet": "Original" has the colors that the game gives each rift. "Red Mars",
+  "Desert", "Ice", "Lava" and "Toxic" have their own ones for ground and sky. On the lava
+  planet cracks in the ground glow, except with "Style: C64".
+- "Time of day": "Day", "Dusk", "Night" or "Dawn". The sun is low at dusk and on the
+  other side at dawn. At night there are stars and only a bit of moonlight.
+
+Turn on "Headlight" under "Graphics" to see where you drive at night. It is stronger
+then, reaches further, and except by day also lights hulks, saucers and the robot. Saucers
+stay visible without it.
+
+With "Style: C64" the sky has only one color. The photo from orbit shows the planet, but
+always by day. The cockpit and the original graphics stay as they are.
 
 ## Photo from orbit
 
@@ -203,7 +214,7 @@ left out if the window is too small.
   These are states of the whole machine, they work at any time, also in the
   middle of a fight. They can become unusable with a new version of this
   program, the game's own saves in the Scoutcraft do not.
-- Controls... has Reverse gear, Display... has Fullscreen, Picture, Minimap and Time of day, Graphics... the settings for the look of the
+- Controls... has Reverse gear, Display... has Fullscreen, Picture, Minimap, Planet and Time of day, Graphics... the settings for the look of the
   rifts, Sound... has Music and Atmosphere, all explained above. With `--vr` there is
   also Headset... They are remembered.
 - Symbols... explains the symbols on the modules and the displays of the rover.
@@ -299,7 +310,7 @@ repository:
 `gl:FILE.ppm` instead of `shot:` gives a screenshot of the new graphics, with
 solid models after `objects:3d`. `style:c64`, `colors-smooth:on`, `grid:off`,
 `light:on`, `haze:on` and `headlight:on` are the other settings.
-`night:on` makes it night.
+`planet:mars time:dusk` chooses planet and time of day.
 `reverse:on` allows to drive backwards.
 `minimap:objects` shows the photo from orbit.
 `size:1920x1080 picture:full` is the full window in that size. `vr:0,0,64:FILE.ppm` shows both eyes of a headset.

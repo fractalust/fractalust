@@ -13,6 +13,7 @@
 #include "minimap.hpp"
 #include "picture_size.hpp"
 #include "savestates.hpp"
+#include "scenery.hpp"
 #include "view_distance.hpp"
 
 inline constexpr std::array<char const*, 3> JAGGED_LABELS = {"Original", "More", "Most"};
@@ -22,7 +23,8 @@ struct Settings
   bool fullscreen = false;
   PictureSize picture_size = PictureSize::ORIGINAL;
   Minimap minimap = Minimap::TERRAIN; // while its button is held
-  bool night = false;             // instead of day
+  Planet planet = Planet::ORIGINAL; // colors of the rifts
+  TimeOfDay time_of_day = TimeOfDay::DAY;
   ViewDistance view_distance = ViewDistance::FAR;
   bool solid_objects = false;     // models instead of pictures
   bool c64_style = false;         // flat colors and large pixels

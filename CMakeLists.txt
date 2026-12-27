@@ -14,7 +14,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(koronis_core STATIC
   src/ambience.cpp src/chips.c src/d64.cpp src/drive.cpp src/legend.cpp src/machine.cpp src/menu.cpp src/models.cpp
-  src/rift.cpp src/rift_controls.cpp src/savestates.cpp src/shapes.cpp src/trace.cpp)
+  src/rift.cpp src/rift_controls.cpp src/savestates.cpp src/scenery.cpp
+  src/shapes.cpp src/trace.cpp)
 target_include_directories(koronis_core PUBLIC src)
 target_include_directories(koronis_core SYSTEM PUBLIC third_party/chips)
 target_compile_options(koronis_core PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra>)
@@ -68,6 +69,9 @@ target_link_libraries(test_ambience PRIVATE koronis_core)
 foreach(part game wind music atmosphere both) # independent, for ctest -j
   add_test(NAME ambience_${part} COMMAND test_ambience ${part})
 endforeach()
+add_executable(test_scenery tests/test_scenery.cpp)
+target_link_libraries(test_scenery PRIVATE koronis_core)
+add_test(NAME scenery COMMAND test_scenery)
 add_executable(test_menu tests/test_menu.cpp)
 target_link_libraries(test_menu PRIVATE koronis_core)
 add_test(NAME menu COMMAND test_menu)

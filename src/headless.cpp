@@ -45,7 +45,8 @@ constexpr char USAGE[] =
   "                  into that size, full continues the rift beside it\n"
   "  minimap:terrain, minimap:objects or minimap:off  Photo of the rift from orbit\n"
   "                  over these screenshots\n"
-  "  night:on or night:off  Time of day of these screenshots\n"
+  "  planet:PLANET   Colors of the rifts: original, mars, desert, ice, lava or toxic\n"
+  "  time:TIME       Time of day: day, dusk, night or dawn\n"
   "  distance:DISTANCE  View distance of these screenshots: original, near, medium,\n"
   "                  far or very-far\n"
   "  objects:3d or objects:pictures  Saucers, hulks and robot of these screenshots\n"
@@ -145,7 +146,7 @@ GlOutput& gl_output()
   static GlOutput output;
   output.renderer.set_picture_size(g_settings.picture_size);
   output.renderer.set_minimap(g_minimap);
-  output.renderer.set_night(g_settings.night);
+  output.renderer.set_scenery(g_settings.planet, g_settings.time_of_day);
   output.renderer.set_view_distance(g_settings.view_distance);
   output.renderer.set_c64_style(g_settings.c64_style);
   output.renderer.set_smooth_colors(g_settings.smooth_colors);
@@ -357,6 +358,18 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
       throw std::runtime_error("bad minimap: " + arg);
     }
     g_minimap = *minimap;
+  } else if (verb == "planet") {
+    auto const planet = parse_planet(arg);
+    if (!planet) {
+      throw std::runtime_error("bad planet: " + arg);
+    }
+    g_settings.planet = *planet;
+  } else if (verb == "time") {
+    auto const time = parse_time_of_day(arg);
+    if (!time) {
+      throw std::runtime_error("bad time of day: " + arg);
+    }
+    g_settings.time_of_day = *time;
   } else if (verb == "distance") {
     auto const distance = parse_view_distance(arg);
     if (!distance) {
@@ -375,7 +388,7 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
     g_settings.c64_style = arg == "c64";
   } else if (verb == "colors-smooth" || verb == "grid" || verb == "light" ||
              verb == "haze" || verb == "headlight" || verb == "fog" || verb == "rocks" ||
-             verb == "texture" || verb == "reverse" || verb == "night" ||
+             verb == "texture" || verb == "reverse" ||
              verb == "music" || verb == "atmosphere") {
     if (arg != "on" && arg != "off") {
       throw std::runtime_error("bad value for " + verb + ": " + arg);
@@ -388,7 +401,6 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
                     : verb == "texture"   ? g_settings.ground_texture
                     : verb == "rocks"     ? g_settings.small_rocks
                     : verb == "reverse"   ? g_settings.reverse
-                    : verb == "night"     ? g_settings.night
                     : verb == "music"     ? g_settings.music
                     : verb == "atmosphere" ? g_settings.atmosphere
                                           : g_settings.smooth_colors;

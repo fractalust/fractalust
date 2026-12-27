@@ -10,6 +10,7 @@
 #include "minimap.hpp"
 #include "picture_size.hpp"
 #include "rift.hpp"
+#include "scenery.hpp"
 #include "shapes.hpp"
 #include "view_distance.hpp"
 #include "vr_math.hpp"
@@ -49,9 +50,13 @@ public:
       in a rift, also over the original picture. */
   void set_minimap(Minimap minimap) { m_minimap = minimap; }
 
-  /** The rift at night instead of day. There is little light except for the headlight,
-      which then also reaches hulks, saucers and the robot. */
-  void set_night(bool night) { m_night = night; }
+  /** Colors, light and sky of the rifts. Except by day, the headlight also reaches
+      hulks, saucers and the robot. */
+  void set_scenery(Planet planet, TimeOfDay time)
+  {
+    m_planet = planet;
+    m_time_of_day = time;
+  }
 
   /** How far to show landscape and hulks. ORIGINAL also has the two shades of the
       original, unless colors are smooth. */
@@ -137,7 +142,11 @@ private:
   void set_object_colors(Machine const& machine, unsigned program);
   /** Light on an object, which is the same for all of it */
   void set_object_light(unsigned program, RiftCamera const& camera, RiftObject const& object);
-  std::array<float, 3> sky_color(Machine const& machine) const;
+  /** Set m_scenery to that of the current rift */
+  void update_scenery(Machine const& machine);
+  void set_sky_uniforms(unsigned program);
+  /** Everything above the landscape, unless it has only one color */
+  void draw_sky(RiftCamera const& camera, Matrix const& matrix);
 
   struct Haze
   {
@@ -186,14 +195,17 @@ private:
   unsigned m_block_depth = 0;
   int m_block_width = 0;
   int m_block_height = 0;
+  unsigned m_sky_program = 0;
   unsigned m_photo_program = 0;
   unsigned m_marker_program = 0;
   unsigned m_photo_framebuffer = 0; // these two are created when needed
   unsigned m_photo = 0;
-  std::array<int, 2> m_photo_colors = {-1, -1}; // it was made with, -1 is outdated
+  std::array<int, 3> m_photo_colors = {-1, -1, -1}; // and planet, -1 is outdated
   Minimap m_minimap = Minimap::OFF;
   PictureSize m_picture_size = PictureSize::ORIGINAL;
-  bool m_night = false;
+  Planet m_planet = Planet::ORIGINAL;
+  TimeOfDay m_time_of_day = TimeOfDay::DAY;
+  Scenery m_scenery;
   ViewDistance m_view_distance = ViewDistance::FAR;
   bool m_c64_style = false;
   bool m_smooth_colors = false;

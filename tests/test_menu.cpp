@@ -181,9 +181,13 @@ int main()
   press({RIGHT});
   CHECK(settings.minimap == Minimap::OFF && menu.items()[2] == "Minimap: Off");
   press({DOWN});
-  CHECK(!settings.night && menu.items()[3] == "Time of day: Day");
+  CHECK(menu.items()[3] == "Planet: Original");
   press({RIGHT});
-  CHECK(settings.night && menu.items()[3] == "Time of day: Night");
+  CHECK(settings.planet == Planet::MARS && menu.items()[3] == "Planet: Red Mars");
+  press({DOWN});
+  CHECK(menu.items()[4] == "Time of day: Day");
+  press({LEFT});
+  CHECK(settings.time_of_day == TimeOfDay::DAWN && menu.items()[4] == "Time of day: Dawn");
   CHECK(parse_minimap("objects") == Minimap::OBJECTS && !parse_minimap("x"));
   CHECK(parse_picture_size("full") == PictureSize::FULL && !parse_picture_size("x"));
   press({BACK});

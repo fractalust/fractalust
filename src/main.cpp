@@ -35,6 +35,7 @@ constexpr double AUDIO_LATENCY = 0.06;
 constexpr double WARP_SLICE = 0.2;
 constexpr int WINDOW_WIDTH = 1199; // four times the screen of the C64 without its border
 constexpr int WINDOW_HEIGHT = 800;
+constexpr SDL_Keycode MINIMAP_KEY = SDLK_Y; // only in a rift
 constexpr char PROGRAM[] = "KORONIS RIFT+";
 
 constexpr char USAGE[] =
@@ -55,9 +56,10 @@ constexpr char USAGE[] =
   "Keys: Cursor keys and Ctrl are the joystick, Escape is RUN/STOP, other keys\n"
   "are typed. F2: switch between new and original graphics, Tab: fast forward,\n"
   "F9: swap joystick port, F10: menu, F11 or Alt-Enter: fullscreen,\n"
-  "F12: with --vr, look straight ahead\n"
+  "F12: with --vr, look straight ahead, hold Y: photo of the rift from orbit\n"
   "Gamepad: left stick drives, right stick aims, A shoots, D-pad and X use the\n"
-  "buttons, Start: menu, Back: like F2, press right stick: like F12\n";
+  "buttons, hold Y: photo from orbit, Start: menu, Back: like F2,\n"
+  "press right stick: like F12\n";
 
 struct Options
 {
@@ -246,6 +248,7 @@ std::optional<Menu::Input> menu_input(SDL_GamepadButton button)
 
 constexpr std::string_view FULLSCREEN = "fullscreen=1";
 constexpr std::string_view PICTURE_SIZE = "picture="; // and a key
+constexpr std::string_view MINIMAP = "minimap="; // and a key
 constexpr std::string_view VIEW_DISTANCE = "view_distance="; // and a key
 constexpr std::string_view ORIGINAL_DISTANCE = "original_distance=1"; // of older versions
 constexpr std::string_view SOLID_OBJECTS = "solid_objects=1";
@@ -274,6 +277,9 @@ Settings load_settings(std::filesystem::path const& path)
     } else if (line.starts_with(PICTURE_SIZE)) {
       settings.picture_size = parse_picture_size(std::string_view(line).substr(
         PICTURE_SIZE.size())).value_or(settings.picture_size);
+    } else if (line.starts_with(MINIMAP)) {
+      settings.minimap = parse_minimap(std::string_view(line).substr(
+        MINIMAP.size())).value_or(settings.minimap);
     } else if (line == ORIGINAL_DISTANCE) {
       settings.view_distance = ViewDistance::ORIGINAL;
     } else if (line.starts_with(VIEW_DISTANCE)) {
@@ -321,6 +327,7 @@ void save_settings(std::filesystem::path const& path, Settings const& settings)
   std::ofstream out(path);
   out << (settings.fullscreen ? FULLSCREEN : "fullscreen=0") << '\n'
       << PICTURE_SIZE << info(settings.picture_size).key << '\n'
+      << MINIMAP << info(settings.minimap).key << '\n'
       << VIEW_DISTANCE << info(settings.view_distance).key << '\n'
       << (settings.solid_objects ? SOLID_OBJECTS : "solid_objects=0") << '\n'
       << (settings.c64_style ? C64_STYLE : "c64_style=0") << '\n'
@@ -355,6 +362,8 @@ private:
   void open_menu();
   void set_fullscreen(bool fullscreen);
   void after_menu();
+  /** Its button is held in a rift, on the keyboard or any gamepad */
+  bool shows_minimap() const;
   void update(double elapsed);
   void draw(double elapsed, std::optional<vr::Eyes> const& eyes);
   void draw_vr(std::optional<RiftView> const& view, vr::Eyes const& eyes, int width, int height);
@@ -590,6 +599,9 @@ void App::handle_event(SDL_Event const& event)
         if (down) {
           open_menu();
         }
+      } else if (down && key == MINIMAP_KEY && m_settings.minimap != Minimap::OFF &&
+                 m_machine.in_rift()) {
+        // Not for the game, see shows_minimap()
       } else if (uint8_t const bit = joystick_bit(key)) {
         m_keys = static_cast<uint8_t>(down ? m_keys | bit : m_keys & ~bit);
         if (bit != C64_JOYSTICK_BTN) {
@@ -633,6 +645,20 @@ void App::handle_event(SDL_Event const& event)
     default:
       break;
   }
+}
+
+bool App::shows_minimap() const
+{
+  if (m_settings.minimap == Minimap::OFF || m_menu.is_open() || !m_machine.in_rift()) {
+    return false;
+  }
+  int count = 0;
+  bool const* const keys = SDL_GetKeyboardState(&count);
+  int const key = SDL_GetScancodeFromKey(MINIMAP_KEY, nullptr);
+  return (key != SDL_SCANCODE_UNKNOWN && key < count && keys[key]) ||
+         std::ranges::any_of(m_gamepads, [](auto const& pad) {
+           return SDL_GetGamepadButton(pad.get(), SDL_GAMEPAD_BUTTON_NORTH);
+         });
 }
 
 void App::update(double elapsed)
@@ -714,6 +740,7 @@ void App::draw(double elapsed, std::optional<vr::Eyes> const& eyes)
   int height = 0;
   SDL_GetWindowSizeInPixels(m_window.get(), &width, &height);
   m_renderer.set_picture_size(m_settings.picture_size);
+  m_renderer.set_minimap(shows_minimap() ? m_settings.minimap : Minimap::OFF);
   m_renderer.set_view_distance(m_settings.view_distance);
   m_renderer.set_c64_style(m_settings.c64_style);
   m_renderer.set_smooth_colors(m_settings.smooth_colors);

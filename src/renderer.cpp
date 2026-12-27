@@ -23,6 +23,13 @@ constexpr int BLOCK_WIDTH = 4; // the game draws the view with pixels this wide
 // What the game shows on the screen in a rift: a row above the view and one below
 constexpr int SCREEN_TOP = 36;
 constexpr int SCREEN_BOTTOM = 236;
+// The photo from orbit in the middle of the screen, a print with a border. It has the
+// map of 64 to 127 and -1 to 46 and a bit around it, in the same 4:3.
+constexpr std::array<int, 4> MINIMAP_AREA = {78, 54, 228, 160}; // in the picture
+constexpr std::array<float, 4> PHOTO_CELLS = {62, -2.5f, 130, 48.5f}; // left, bottom, right, top
+constexpr int PHOTO_WIDTH = 2048;
+constexpr int PHOTO_HEIGHT = 1536;
+constexpr float PHOTO_BORDER = 0.012f; // part of the height
 constexpr int VIEW_BOTTOM = VIEW_Y + VIEW_HEIGHT;
 constexpr std::array<std::array<int, 4>, 2> COCKPIT_AREAS = {{
   {VIEW_X, SCREEN_TOP, VIEW_WIDTH, VIEW_Y - SCREEN_TOP},
@@ -800,6 +807,211 @@ void main()
 }
 )";
 
+// The whole rift as seen from orbit. Made only once, so it can take some time. Heights
+// are in cells here.
+constexpr char PHOTO_FRAGMENT[] = R"(#version 330 core
+uniform sampler2D terrain;
+uniform ivec3 map;          // as for the landscape
+uniform vec4 view;          // left, bottom, right, top in cells
+uniform vec3 ground;
+uniform vec3 ridge;
+in vec2 uv;
+out vec4 color;
+
+const vec3 SUN = normalize(vec3(-0.8, 0.6, 1.25)); // from the side of the landscape's light
+
+float smooth_noise(vec2 pos)
+{
+  float sum = 0.0;
+  float amount = 0.5;
+  for (int i = 0; i < 6; ++i) {
+    sum += amount * noise(pos, -1);
+    pos = mat2(1.6, 1.2, -1.2, 1.6) * pos + 7.3;
+    amount *= 0.5;
+  }
+  return sum;               // about 0 to 1
+}
+
+float height_at(vec2 place)
+{
+  vec2 pos = clamp((place - vec2(map.yz)) * float(map.x), vec2(0.0),
+                   vec2(textureSize(terrain, 0) - 2));
+  ivec2 texel = ivec2(pos);
+  vec2 part = pos - vec2(texel);
+  return mix(mix(texelFetch(terrain, texel, 0).x, texelFetch(terrain, texel + ivec2(1, 0), 0).x,
+                 part.x),
+             mix(texelFetch(terrain, texel + ivec2(0, 1), 0).x,
+                 texelFetch(terrain, texel + 1, 0).x, part.x), part.y) / 128.0;
+}
+
+// The landscape with the erosion that is too large to be seen from the rover, but is
+// missing from above. It stays within a fraction of a cell.
+float relief(vec2 place)
+{
+  vec2 warp = vec2(smooth_noise(place * 0.9), smooth_noise(place * 0.9 + 41.0)) - 0.5;
+  float height = height_at(place + 0.9 * warp);
+  float mountain = smoothstep(0.45, 1.7, height);
+  float ridges = 1.0 - abs(2.0 * smooth_noise(place * 0.8 + 1.5 * warp) - 1.0) * 2.0;
+  float gullies = 1.0 - abs(2.0 * smooth_noise(place * 2.6 + 90.0) - 1.0) * 2.0;
+  return height + mountain * (0.55 * ridges + 0.13 * gullies - 0.4) +
+         0.12 * (smooth_noise(place * 2.0 + 17.0) - 0.5);
+}
+
+float cloud(vec2 place)
+{
+  vec2 pos = place * vec2(0.055, 0.1) + 0.25 * smooth_noise(place * 0.12);
+  return smoothstep(0.56, 0.85, smooth_noise(pos + 5.0)) *
+         smoothstep(0.25, 0.75, smooth_noise(place * vec2(0.35, 0.6)));
+}
+
+void main()
+{
+  vec2 place = mix(view.xw, view.zy, uv);
+  float pixel = (view.z - view.x) * dFdx(uv.x);
+  float height = relief(place);
+  vec2 slope = vec2(relief(place + vec2(pixel, 0.0)) - height,
+                    relief(place + vec2(0.0, pixel)) - height) / pixel;
+  vec3 normal = normalize(vec3(-slope, 1.0));
+
+  // Shadows of the mountains, softer the further away they are
+  const int STEPS = 40;
+  float sun = 1.0;
+  float highest = (3.0 - height) / SUN.z;
+  for (int i = 1; i <= STEPS; ++i) {
+    float range = highest * float(i) / float(STEPS);
+    float above = height + SUN.z * range - relief(place + SUN.xy * range);
+    sun = min(sun, 0.5 + 6.0 * above / (0.3 + range));
+  }
+  sun = clamp(sun, 0.0, 1.0);
+
+  // Less light from the sky between mountains
+  float around = 0.0;
+  for (int i = 0; i < 8; ++i) {
+    float angle = float(i) * 0.7854 + 0.3;
+    around += max(height_at(place + 0.9 * vec2(cos(angle), sin(angle))) - height, 0.0);
+  }
+  float open = 1.0 / (1.0 + 0.1 * around);
+
+  // The colors of the rift, but as faint as those of real deserts
+  float steep = smoothstep(0.5, 1.8, length(slope));
+  float high = smoothstep(0.4, 1.6, height);
+  vec3 rock = max(mix(ground, ridge, 0.35), 0.02); // black would stay black
+  vec3 dust = max(mix(ground, ridge, 0.15), 0.02);
+  rock = mix(vec3(dot(rock, vec3(0.3, 0.6, 0.1))), rock, 0.5) * vec3(1.08, 0.97, 0.86);
+  dust = mix(vec3(dot(dust, vec3(0.3, 0.6, 0.1))), dust, 0.6) * vec3(1.06, 1.0, 0.9);
+  // Any brightness of the C64 to that of ground
+  rock *= 0.36 / max(dot(rock, vec3(0.3, 0.6, 0.1)), 0.02);
+  dust *= 0.47 / max(dot(dust, vec3(0.3, 0.6, 0.1)), 0.02);
+  float patches = smooth_noise(place * 0.35 + 0.8 * smooth_noise(place * 0.8));
+  dust *= 0.62 + 0.76 * patches;
+  // Dust blown into streaks
+  dust *= 0.9 + 0.2 * smooth_noise(vec2(dot(place, vec2(0.3, 0.2)), dot(place, vec2(-2.2, 3.3))));
+  float layers = noise(vec2(height * 13.0 + 2.0 * smooth_noise(place), 0.5), -1);
+  rock *= 0.8 + 0.4 * layers;
+  vec3 albedo = mix(dust, rock, clamp(0.75 * high + 0.6 * steep, 0.0, 1.0));
+  albedo *= 0.88 + 0.24 * smooth_noise(place * 7.0);
+
+  sun *= 1.0 - 0.4 * cloud(place + SUN.xy * 2.5);
+  vec3 light = vec3(1.55, 1.46, 1.32) * sun * max(dot(normal, SUN), 0.0) +
+               vec3(0.36, 0.39, 0.45) * open;
+  vec3 shade = albedo * light;
+
+  // Thin clouds, and the air between here and the orbit
+  shade = mix(shade, vec3(0.96, 0.97, 0.98), 0.75 * cloud(place));
+  shade = mix(shade, vec3(0.50, 0.60, 0.72), 0.10);
+
+  // The camera: contrast, darker corners, grain
+  shade = mix(shade, smoothstep(0.0, 1.0, shade), 0.35);
+  vec2 corner = uv - 0.5;
+  shade *= 1.0 - 0.45 * dot(corner, corner);
+  shade += 0.035 * (noise_random(ivec2(gl_FragCoord.xy)) - 0.5);
+  color = vec4(shade, 1.0);
+}
+)";
+
+// Something on the photo. Hulks, saucers and the robot are as seen from above, a bit
+// larger than they are, with marks like those of somebody who has examined the photo.
+constexpr char MARKER_FRAGMENT[] = R"(#version 330 core
+uniform int kind;           // -1 paper, 0 rover, 1 hulk, 2 saucer, 3 robot
+uniform vec2 forward;       // of the rover
+uniform vec3 object;
+in vec2 uv;
+out vec4 color;             // premultiplied
+
+float pixel;
+
+void paint(vec3 paint_color, float opacity, float outside)
+{
+  opacity *= clamp(0.5 - outside / pixel, 0.0, 1.0);
+  color = mix(color, vec4(paint_color, 1.0), opacity);
+}
+
+float box(vec2 pos, vec2 size)
+{
+  vec2 outside = abs(pos) - size;
+  return length(max(outside, 0.0)) + min(max(outside.x, outside.y), 0.0);
+}
+
+// Pointed to the top
+float arrow(vec2 pos)
+{
+  pos.x = abs(pos.x);
+  float side = dot(pos - vec2(0.0, 0.62), normalize(vec2(1.0, 0.42)));
+  float back = dot(pos - vec2(0.0, -0.22), normalize(vec2(-0.45, -1.0)));
+  return max(side, back);
+}
+
+float brackets(vec2 pos)
+{
+  pos = abs(pos);
+  float frame = abs(max(pos.x, pos.y) - 0.8) - 0.065;
+  return max(frame, 0.42 - min(pos.x, pos.y));
+}
+
+void main()
+{
+  vec2 pos = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+  pixel = max(fwidth(pos.x), 1e-4);
+  if (kind < 0) {
+    color = vec4(0.86, 0.85, 0.81, 1.0);
+    return;
+  }
+  color = vec4(0.0);
+  const vec3 DARK = vec3(0.03, 0.03, 0.04);
+  const vec2 SHADOW = vec2(0.8, -0.6); // away from the sun
+  if (kind == 0) {
+    pos = vec2(dot(pos, vec2(forward.y, -forward.x)), dot(pos, forward));
+    paint(DARK, 0.85, arrow(pos) - 0.12);
+    paint(vec3(1.0), 1.0, arrow(pos));
+    return;
+  }
+  vec3 metal = mix(vec3(0.62), object, 0.45);
+  vec3 mark = vec3(1.0, 0.78, 0.2);
+  float frame = brackets(pos);
+  if (kind == 1) {
+    vec2 hull = mat2(0.9, 0.43, -0.43, 0.9) * pos;
+    paint(DARK, 0.6, box(mat2(0.9, 0.43, -0.43, 0.9) * (pos - 0.16 * SHADOW), vec2(0.36, 0.2)));
+    paint(metal * 0.6, 1.0, box(hull, vec2(0.36, 0.2)));
+    paint(metal * 1.15, 1.0, box(hull - vec2(-0.06, 0.05), vec2(0.24, 0.1)));
+  } else if (kind == 2) { // in the air, so the shadow is not next to it
+    mark = vec3(1.0, 0.25, 0.18);
+    frame = abs(length(pos) - 0.82) - 0.065;
+    paint(DARK, 0.5, length(pos - 0.42 * SHADOW) - 0.25);
+    paint(metal * 0.8, 1.0, length(pos) - 0.3);
+    paint(metal * 1.3, 1.0, length(pos - vec2(-0.05, 0.04)) - 0.15);
+  } else {
+    mark = vec3(0.35, 0.9, 1.0);
+    pos *= 1.5;
+    pixel *= 1.5;
+    frame = abs(abs(pos.x) + abs(pos.y) - 0.95) - 0.1;
+    paint(DARK, 0.6, length(pos - 0.2 * SHADOW) - 0.24);
+    paint(metal * 1.1, 1.0, length(pos) - 0.24);
+  }
+  paint(DARK, 0.6, frame - 0.07);
+  paint(mark, 1.0, frame);
+}
+)";
+
 unsigned compile(GLenum type, char const* source)
 {
   unsigned const shader = glCreateShader(type);
@@ -879,6 +1091,8 @@ Renderer::Renderer()
   m_billboard_program = link_program(BILLBOARD_VERTEX, with_ground_fog(OBJECT_FRAGMENT).c_str());
   m_panel_program = link_program(PICTURE_VERTEX, PANEL_FRAGMENT);
   m_surroundings_program = link_program(SURROUNDINGS_VERTEX, SURROUNDINGS_FRAGMENT);
+  m_photo_program = link_program(PICTURE_VERTEX, with_ground_fog(PHOTO_FRAGMENT).c_str());
+  m_marker_program = link_program(PICTURE_VERTEX, MARKER_FRAGMENT);
 
   glGenTextures(1, &m_shape_texture);
   glBindTexture(GL_TEXTURE_2D_ARRAY, m_shape_texture);
@@ -969,6 +1183,10 @@ Renderer::Renderer()
 
 Renderer::~Renderer()
 {
+  glDeleteFramebuffers(1, &m_photo_framebuffer);
+  glDeleteTextures(1, &m_photo);
+  glDeleteProgram(m_marker_program);
+  glDeleteProgram(m_photo_program);
   glDeleteBuffers(1, &m_rock_indices);
   glDeleteVertexArrays(1, &m_rock_vao);
   glDeleteProgram(m_rock_program);
@@ -1047,7 +1265,123 @@ void Renderer::update_mesh(uint8_t const* ram)
     glBindTexture(GL_TEXTURE_2D, m_terrain);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB32F, Landscape::WIDTH, Landscape::HEIGHT, 0, GL_RGB,
                  GL_FLOAT, texels.data());
+    m_photo_colors.fill(-1);
   }
+}
+
+void Renderer::update_photo(Machine const& machine)
+{
+  update_mesh(machine.sys().ram);
+  RiftFrame const& frame = machine.rift_frame();
+  std::array<int, 2> const colors = {frame.ground_color, frame.ridge_color};
+  if (colors == m_photo_colors) {
+    return;
+  }
+
+  int previous = 0;
+  glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previous);
+  if (m_photo == 0) {
+    glGenTextures(1, &m_photo);
+    glBindTexture(GL_TEXTURE_2D, m_photo);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, PHOTO_WIDTH, PHOTO_HEIGHT, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenFramebuffers(1, &m_photo_framebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_photo_framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_photo, 0);
+  }
+  std::array<int, 4> viewport{};
+  glGetIntegerv(GL_VIEWPORT, viewport.data());
+  glBindFramebuffer(GL_FRAMEBUFFER, m_photo_framebuffer);
+  glViewport(0, 0, PHOTO_WIDTH, PHOTO_HEIGHT);
+
+  constexpr Matrix IDENTITY = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+  unsigned const program = m_photo_program;
+  auto const uniform = [&](char const* name) { return glGetUniformLocation(program, name); };
+  glUseProgram(program);
+  glBindTexture(GL_TEXTURE_2D, m_terrain);
+  glUniform1i(uniform("terrain"), 0);
+  glUniform3i(uniform("map"), Landscape::DETAIL, Landscape::MIN_X, Landscape::MIN_Y);
+  glUniform4fv(uniform("view"), 1, PHOTO_CELLS.data());
+  glUniform3fv(uniform("ground"), 1, to_rgb(machine.palette()[colors[0]]).data());
+  glUniform3fv(uniform("ridge"), 1, to_rgb(machine.palette()[colors[1]]).data());
+  glUniformMatrix4fv(uniform("matrix"), 1, GL_FALSE, IDENTITY.data());
+  glUniform4f(uniform("corners"), -1, -1, 1, 1);
+  glBindVertexArray(m_empty_vao);
+  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+  glBindTexture(GL_TEXTURE_2D, m_photo);
+  glGenerateMipmap(GL_TEXTURE_2D);
+  glBindFramebuffer(GL_FRAMEBUFFER, static_cast<unsigned>(previous));
+  glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+  m_photo_colors = colors;
+}
+
+void Renderer::draw_minimap(Machine const& machine, RiftView const& view, Matrix const& matrix,
+                            std::array<float, 4> const& corners)
+{
+  update_photo(machine);
+  auto const [left, bottom, right, top] = corners;
+  auto const [west, south, east, north] = PHOTO_CELLS;
+  float const cell_x = (right - left) / (east - west);
+  float const cell_y = (top - bottom) / (north - south);
+  auto const use_program = [&](unsigned program) {
+    glUseProgram(program);
+    glUniformMatrix4fv(glGetUniformLocation(program, "matrix"), 1, GL_FALSE, matrix.data());
+  };
+  auto const draw = [&](unsigned program, float x0, float y0, float x1, float y1) {
+    glUniform4f(glGetUniformLocation(program, "corners"), x0, y0, x1, y1);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+  };
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+  glBindVertexArray(m_empty_vao);
+
+  // The border is a marker that is only paper
+  float const border_x = PHOTO_BORDER * (north - south) * cell_x;
+  float const border_y = PHOTO_BORDER * (north - south) * cell_y;
+  use_program(m_marker_program);
+  glUniform1i(glGetUniformLocation(m_marker_program, "kind"), -1);
+  draw(m_marker_program, left - border_x, bottom - border_y, right + border_x, top + border_y);
+  use_program(m_panel_program);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, m_photo);
+  glUniform1i(glGetUniformLocation(m_panel_program, "panel"), 0);
+  draw(m_panel_program, left, bottom, right, top);
+
+  use_program(m_marker_program);
+  auto const draw_marker = [&](int kind, double x, double y, float size) {
+    auto const place_x = static_cast<float>(x);
+    auto const place_y = static_cast<float>(y);
+    if (place_x < west || place_x > east || place_y < south || place_y > north) {
+      return;
+    }
+    glUniform1i(glGetUniformLocation(m_marker_program, "kind"), kind);
+    float const center_x = left + (place_x - west) * cell_x;
+    float const center_y = bottom + (place_y - south) * cell_y;
+    draw(m_marker_program, center_x - size * cell_x, center_y - size * cell_y,
+         center_x + size * cell_x, center_y + size * cell_y);
+  };
+  if (m_minimap == Minimap::OBJECTS) {
+    for (RiftObject const& object : view.objects) {
+      if (object.visible) {
+        glUniform3fv(glGetUniformLocation(m_marker_program, "object"), 1,
+                     to_rgb(machine.palette()[object.color]).data());
+        int const kind = object.kind == RiftObject::Kind::HULK     ? 1
+                         : object.kind == RiftObject::Kind::SAUCER ? 2
+                                                                   : 3;
+        draw_marker(kind, object.x, object.y, 1.5f);
+      }
+    }
+  }
+  glUniform2f(glGetUniformLocation(m_marker_program, "forward"),
+              static_cast<float>(std::sin(view.camera.heading)),
+              static_cast<float>(std::cos(view.camera.heading)));
+  draw_marker(0, view.camera.x, view.camera.y, 1.5f);
+  glDisable(GL_BLEND);
 }
 
 void Renderer::update_shapes(uint8_t const* ram)
@@ -1670,6 +2004,19 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view,
     draw_overlay(machine, view->camera, IDENTITY, WHOLE_VIEWPORT);
     glDisable(GL_SCISSOR_TEST);
   }
+  if (m_minimap != Minimap::OFF && machine.in_rift()) {
+    // In the space of the whole window, the border is outside of the area
+    auto const [x, y, w, h] = MINIMAP_AREA;
+    auto const column = [&](int i) {
+      return 2 * (place.left + static_cast<float>(i) * place.scale_x) / static_cast<float>(width) - 1;
+    };
+    auto const line = [&](int i) {
+      return 1 - 2 * (place.top + static_cast<float>(i) * place.scale_y) / static_cast<float>(height);
+    };
+    glViewport(0, 0, width, height);
+    draw_minimap(machine, view ? *view : machine.rift_frame().view, IDENTITY,
+                 {column(x), line(y + h), column(x + w), line(y)});
+  }
   glBindVertexArray(0);
 }
 
@@ -1757,6 +2104,10 @@ void Renderer::draw_eye(Machine const& machine, std::optional<RiftView> const& v
     draw_picture(whole, picture_matrix, corners(whole, scale));
   }
 
+  if (m_minimap != Minimap::OFF && cockpit) {
+    draw_minimap(machine, view ? *view : machine.rift_frame().view, picture_matrix,
+                 corners(MINIMAP_AREA, scale));
+  }
   if (menu) {
     unsigned const program = m_panel_program;
     glUseProgram(program);

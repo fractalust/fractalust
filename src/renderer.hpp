@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "machine.hpp"
+#include "minimap.hpp"
 #include "picture_size.hpp"
 #include "rift.hpp"
 #include "shapes.hpp"
@@ -43,6 +44,10 @@ public:
   /** How draw() fits the picture into the window. FULL needs a view, otherwise the
       borders are black. */
   void set_picture_size(PictureSize size) { m_picture_size = size; }
+
+  /** Show the photo of the rift from orbit over the picture, with the rover on it. Only
+      in a rift, also over the original picture. */
+  void set_minimap(Minimap minimap) { m_minimap = minimap; }
 
   /** How far to show landscape and hulks. ORIGINAL also has the two shades of the
       original, unless colors are smooth. */
@@ -143,6 +148,11 @@ private:
   void draw_overlay(Machine const& machine, RiftCamera const& camera, Matrix const& matrix,
                     std::array<float, 4> const& corners);
   void update_mesh(uint8_t const* ram);
+  /** Make the photo of the rift, if it is a different one */
+  void update_photo(Machine const& machine);
+  /** Corners are those of the whole photo */
+  void draw_minimap(Machine const& machine, RiftView const& view, Matrix const& matrix,
+                    std::array<float, 4> const& corners);
   void update_shapes(uint8_t const* ram);
   void update_models();
 
@@ -169,6 +179,12 @@ private:
   unsigned m_block_depth = 0;
   int m_block_width = 0;
   int m_block_height = 0;
+  unsigned m_photo_program = 0;
+  unsigned m_marker_program = 0;
+  unsigned m_photo_framebuffer = 0; // these two are created when needed
+  unsigned m_photo = 0;
+  std::array<int, 2> m_photo_colors = {-1, -1}; // it was made with, -1 is outdated
+  Minimap m_minimap = Minimap::OFF;
   PictureSize m_picture_size = PictureSize::ORIGINAL;
   ViewDistance m_view_distance = ViewDistance::FAR;
   bool m_c64_style = false;

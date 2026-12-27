@@ -42,6 +42,8 @@ constexpr char USAGE[] =
   "  size:WIDTHxHEIGHT  Size of these screenshots, before the first one\n"
   "  picture:integer, picture:original or picture:full  How gl: fits the picture\n"
   "                  into that size, full continues the rift beside it\n"
+  "  minimap:terrain, minimap:objects or minimap:off  Photo of the rift from orbit\n"
+  "                  over these screenshots\n"
   "  distance:DISTANCE  View distance of these screenshots: original, near, medium,\n"
   "                  far or very-far\n"
   "  objects:3d or objects:pictures  Saucers, hulks and robot of these screenshots\n"
@@ -89,6 +91,7 @@ struct GlOutput
 };
 
 Settings g_settings;
+Minimap g_minimap = Minimap::OFF; // as if its button was held
 
 constexpr int SAMPLE_RATE = 44100;
 
@@ -136,6 +139,7 @@ GlOutput& gl_output()
   }
   static GlOutput output;
   output.renderer.set_picture_size(g_settings.picture_size);
+  output.renderer.set_minimap(g_minimap);
   output.renderer.set_view_distance(g_settings.view_distance);
   output.renderer.set_c64_style(g_settings.c64_style);
   output.renderer.set_smooth_colors(g_settings.smooth_colors);
@@ -338,6 +342,12 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
       throw std::runtime_error("bad picture size: " + arg);
     }
     g_settings.picture_size = *size;
+  } else if (verb == "minimap") {
+    auto const minimap = parse_minimap(arg);
+    if (!minimap) {
+      throw std::runtime_error("bad minimap: " + arg);
+    }
+    g_minimap = *minimap;
   } else if (verb == "distance") {
     auto const distance = parse_view_distance(arg);
     if (!distance) {

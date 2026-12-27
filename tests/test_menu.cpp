@@ -168,6 +168,13 @@ int main()
   CHECK(settings.picture_size == PictureSize::INTEGER && menu.items()[1] == "Picture: Integer");
   press({LEFT, LEFT});
   CHECK(settings.picture_size == PictureSize::ORIGINAL);
+  CHECK(menu.items()[2] == "Minimap: Terrain");
+  press({DOWN, RIGHT});
+  CHECK(settings.minimap == Minimap::OBJECTS &&
+        menu.items()[2] == "Minimap: Terrain and objects");
+  press({RIGHT});
+  CHECK(settings.minimap == Minimap::OFF && menu.items()[2] == "Minimap: Off");
+  CHECK(parse_minimap("objects") == Minimap::OBJECTS && !parse_minimap("x"));
   CHECK(parse_picture_size("full") == PictureSize::FULL && !parse_picture_size("x"));
   press({BACK});
   CHECK(menu.page() == Menu::Page::MAIN && menu.selected() == 3);

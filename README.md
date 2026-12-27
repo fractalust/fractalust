@@ -93,6 +93,22 @@ Ten more settings in the menu change the look:
   mountains and small ones to the ground. They are only for show, the rover drives
   as before.
 
+## Photo from orbit
+
+Hold Y, on the keyboard or the upper one of the four buttons on the gamepad, to look
+at a satellite photo of the whole rift. North, the direction +y of the map, is at the top.
+The game goes on meanwhile. An arrow shows where the rover is and where it points to.
+"Minimap" in the menu under "Display" chooses what else is on it:
+
+- "Terrain", the default: only the landscape.
+- "Terrain and objects": also the hulks in yellow brackets, saucers in red circles and the
+  robot in a blue diamond. This makes it a lot easier to find the hulks, for which the
+  game has radars.
+- "Off": there is no photo.
+
+It also works with the original graphics. The gullies in the mountains, the dust and the
+clouds are only for show, but the mountains are where the game has them.
+
 ## Window
 
 F11, Alt-Enter or "Fullscreen" in the menu switch to fullscreen and back. The game
@@ -163,7 +179,7 @@ Start on the gamepad or F10 stops the game and opens a menu:
   These are states of the whole machine, they work at any time, also in the
   middle of a fight. They can become unusable with a new version of this
   program, the game's own saves in the Scoutcraft do not.
-- Display... has Fullscreen and Picture, Graphics... the settings for the look of the
+- Display... has Fullscreen, Picture and Minimap, Graphics... the settings for the look of the
   rifts, Sound... has Music and Atmosphere, all explained above. With `--vr` there is
   also Headset... They are remembered.
 - Symbols... explains the symbols on the modules and the displays of the rover.
@@ -188,6 +204,7 @@ all options.
 | Ctrl             | Fire                                 |
 | Space            | Pause                                |
 | Escape           | RUN/STOP, quits the game when paused |
+| Y                | In a rift: photo from orbit while held |
 | F2               | New or original graphics             |
 | Tab              | Fast forward while held              |
 | F9               | Swap joystick port                   |
@@ -205,11 +222,12 @@ same time:
 | A, right shoulder or trigger | Shoot                                       |
 | D-pad                    | Select a button, up and down change the row     |
 | X                        | Press the selected button                       |
+| Y                        | Photo from orbit while held                     |
 | Start                    | Menu, A selects and B goes back                 |
 | Back                     | New or original graphics                        |
 | Press right stick        | With `--vr`: look straight ahead                |
 
-A and X are the lower and left one of the four buttons, whatever is printed on
+A, X and Y are the lower, left and upper one of the four buttons, whatever is printed on
 them. Everywhere else sticks and D-pad are the joystick, A and X are fire. The
 buttons of the upper row are not available while saucers attack.
 
@@ -257,6 +275,7 @@ repository:
 `gl:FILE.ppm` instead of `shot:` gives a screenshot of the new graphics, with
 solid models after `objects:3d`. `style:c64`, `colors-smooth:on`, `grid:off`,
 `light:on`, `haze:on` and `headlight:on` are the other settings.
+`minimap:objects` shows the photo from orbit.
 `size:1920x1080 picture:full` is the full window in that size. `vr:0,0,64:FILE.ppm` shows both eyes of a headset.
 `menu:KEYS` uses the menu: `menu:daa` makes a new savegame in `SAVE_DIR`, and
 `menu:ddaa` loads the newest one, which is faster than playing to that point.

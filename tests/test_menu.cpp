@@ -149,7 +149,8 @@ int main()
   // Pages with settings
   menu.open();
   CHECK((menu.items() == std::vector<std::string>{"Resume", "Save...", "Load...", "Display...",
-                                                  "Graphics...", "Sound...", "Symbols..."}));
+                                                  "Graphics...", "Sound...", "Symbols...",
+                                                  "Quit..."}));
   press({DOWN, DOWN, DOWN, RIGHT}); // does not open a page
   CHECK(menu.page() == Menu::Page::MAIN);
   press({CONFIRM});
@@ -215,11 +216,20 @@ int main()
   press({BACK});
   CHECK(!menu.is_open());
 
+  // Quit: not to do it is the default
+  menu.open();
+  press({UP, CONFIRM});
+  CHECK(menu.page() == Menu::Page::QUIT && menu.items().size() == 2);
+  press({CONFIRM});
+  CHECK(menu.page() == Menu::Page::MAIN && menu.selected() == 7 && !menu.quit_requested());
+  press({CONFIRM, DOWN, CONFIRM});
+  CHECK(!menu.is_open() && menu.quit_requested());
+
   // The headset has a page with two more settings
   CHECK(!settings.black_surroundings && !settings.head_aim);
   Menu vr_menu(states, machine, settings, true);
   vr_menu.open();
-  for (auto const input : {UP, UP, CONFIRM, CONFIRM}) {
+  for (auto const input : {UP, UP, UP, CONFIRM, CONFIRM}) {
     vr_menu.input(input);
   }
   CHECK(vr_menu.page() == Menu::Page::HEADSET);

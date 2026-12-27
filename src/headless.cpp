@@ -41,7 +41,7 @@ constexpr char USAGE[] =
   "                  side. Degrees to the right and up, millimeters between the eyes\n"
   "  size:WIDTHxHEIGHT  Size of these screenshots, before the first one\n"
   "  picture:integer, picture:original or picture:full  How gl: fits the picture\n"
-  "                  into that size, full continues the rift in the borders\n"
+  "                  into that size, full continues the rift beside it\n"
   "  distance:DISTANCE  View distance of these screenshots: original, near, medium,\n"
   "                  far or very-far\n"
   "  objects:3d or objects:pictures  Saucers, hulks and robot of these screenshots\n"

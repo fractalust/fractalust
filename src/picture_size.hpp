@@ -11,8 +11,8 @@
 
 enum class PictureSize {
   INTEGER,  // each pixel of the C64 is the same number of whole pixels
-  ORIGINAL, // as large as possible, with black borders
-  FULL,     // the same, but the new landscape continues in the borders
+  ORIGINAL, // as large as possible without the border of the C64, black beside it
+  FULL,     // the same, but the new landscape continues beside it
 };
 
 struct PictureSizeInfo

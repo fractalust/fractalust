@@ -1374,20 +1374,28 @@ Renderer::Placement Renderer::place_picture(int picture_width, int picture_heigh
 {
   auto const w = static_cast<float>(picture_width);
   auto const h = static_cast<float>(picture_height);
-  float scale_y = std::min(static_cast<float>(width) / (w * PIXEL_ASPECT),
-                           static_cast<float>(height) / h);
-  float scale_x = scale_y * PIXEL_ASPECT;
+  /** Largest number of lines per line of the picture for an area of that size */
+  auto const fit = [&](float columns, float lines) {
+    return std::min(static_cast<float>(width) / (columns * PIXEL_ASPECT),
+                    static_cast<float>(height) / lines);
+  };
   if (m_picture_size == PictureSize::INTEGER && width >= picture_width &&
       height >= picture_height) {
     // The width that is closest to the right shape, as far as there is space
-    scale_y = std::floor(scale_y);
-    scale_x = std::min(std::round(scale_y * PIXEL_ASPECT),
+    float const scale_y = std::floor(fit(w, h));
+    float const scale_x = std::min(std::round(scale_y * PIXEL_ASPECT),
                        std::floor(static_cast<float>(width) / w));
     return {std::floor((static_cast<float>(width) - w * scale_x) / 2),
             std::floor((static_cast<float>(height) - h * scale_y) / 2), scale_x, scale_y};
   }
-  return {(static_cast<float>(width) - w * scale_x) / 2,
-          (static_cast<float>(height) - h * scale_y) / 2, scale_x, scale_y};
+  // Without the border of the C64, which is outside of the window or what is left
+  // beside the screen
+  constexpr int LINES = SCREEN_BOTTOM - SCREEN_TOP;
+  float const scale_y = fit(VIEW_WIDTH, LINES);
+  float const scale_x = scale_y * PIXEL_ASPECT;
+  return {static_cast<float>(width) / 2 - (VIEW_X + VIEW_WIDTH / 2.0f) * scale_x,
+          static_cast<float>(height) / 2 - (SCREEN_TOP + LINES / 2.0f) * scale_y, scale_x,
+          scale_y};
 }
 
 Renderer::Area Renderer::world_area(Placement const& place, int width, int height) const

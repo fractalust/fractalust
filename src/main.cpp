@@ -33,8 +33,8 @@ constexpr int SAMPLE_RATE = 48000;
 constexpr double FRAME_TIME = 312.0 * 63.0 / C64_FREQUENCY; // PAL, ~50.12 Hz
 constexpr double AUDIO_LATENCY = 0.06;
 constexpr double WARP_SLICE = 0.2;
-constexpr int WINDOW_WIDTH = 1101; // three times the picture of the C64
-constexpr int WINDOW_HEIGHT = 816;
+constexpr int WINDOW_WIDTH = 1199; // four times the screen of the C64 without its border
+constexpr int WINDOW_HEIGHT = 800;
 constexpr char PROGRAM[] = "KORONIS RIFT+";
 
 constexpr char USAGE[] =
@@ -481,6 +481,7 @@ void App::after_menu()
       SDL_ClearAudioStream(m_audio.get());
     }
   }
+  m_quit |= m_menu.quit_requested();
   if (!m_menu.is_open()) {
     m_pad_blocked = true;
     save_settings(m_settings_path, m_settings);

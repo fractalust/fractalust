@@ -53,6 +53,7 @@ std::string Menu::title() const
   case Page::SOUND: return "SOUND";
   case Page::HEADSET: return "HEADSET";
   case Page::SYMBOLS: return "SYMBOLS";
+  case Page::QUIT: return "QUIT THE GAME?";
   }
   return {};
 }
@@ -85,6 +86,7 @@ std::vector<Menu::Item> Menu::make_items(Page page)
       items.push_back(link("Headset...", Page::HEADSET));
     }
     items.push_back(link("Symbols...", Page::SYMBOLS));
+    items.push_back(link("Quit...", Page::QUIT));
     return items;
   }
   case Page::DISPLAY:
@@ -113,6 +115,7 @@ std::vector<Menu::Item> Menu::make_items(Page page)
   case Page::OVERWRITE:
   case Page::LOAD:
   case Page::SYMBOLS:
+  case Page::QUIT:
     break;
   }
   return {};
@@ -143,6 +146,9 @@ void Menu::show(Page page, int selected)
     break;
   case Page::OVERWRITE:
     m_items = {"Keep", "Overwrite"};
+    break;
+  case Page::QUIT:
+    m_items = {"No", "Yes"};
     break;
   default:
     break;
@@ -250,6 +256,15 @@ void Menu::confirm()
 
     case Page::SYMBOLS:
       back();
+      break;
+
+    case Page::QUIT:
+      if (index == 0) {
+        back();
+      } else {
+        m_quit = true;
+        close();
+      }
       break;
     }
   } catch (std::exception const& err) {

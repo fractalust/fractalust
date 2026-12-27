@@ -99,10 +99,12 @@ is about 4:3, fits into the window:
 - "Integer": each pixel of the C64 is the same number of whole pixels, with black
   borders. The picture gets a bit wider or narrower than it should be, and is
   only as large as whole pixels allow.
-- "Original 4:3", the default: as large as possible, with black borders.
-- "Full window": the same size, but the rift continues in the borders. The game does
+- "Original 4:3", the default: as large as possible. The border of the C64 is cut
+  off, so in a wide window the picture touches the top and the bottom, with black
+  only left and right.
+- "Full window": the same size, but the rift continues left and right. The game does
   not change, crosshair and shots stay in the window of the cockpit. Everything
-  outside of the rifts, and the original graphics, still have black borders.
+  outside of the rifts, and the original graphics, are still black there.
 
 ## Sound
 
@@ -164,6 +166,7 @@ Start on the gamepad or F10 stops the game and opens a menu:
 - Symbols... explains the symbols on the modules and the displays of the rover.
   In a wide window that is also left and right of the menu, except for the pages
   Display and Graphics.
+- Quit... leaves the program, after a question. Savegames are not made on their own.
 
 ## Running
 

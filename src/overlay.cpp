@@ -329,7 +329,7 @@ void Overlay::draw(Menu const& menu, Machine const& machine, int width, int heig
     this->menu(menu, width, height);
   } else {
     rectangle(0, 0, width, height, SHADE);
-    // What is left beside the picture in a wide window
+    // Beside the menu in a wide window, may cover the sides of the picture
     double const scale = std::min(width / (machine.width() * double(Renderer::PIXEL_ASPECT)),
                                   height / double(machine.height()));
     double const inner = (machine.width() - 2 * BORDER) * scale * double(Renderer::PIXEL_ASPECT);

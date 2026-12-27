@@ -41,7 +41,8 @@ class Menu
 {
 public:
   enum class Input { UP, DOWN, LEFT, RIGHT, CONFIRM, BACK };
-  enum class Page { MAIN, SAVE, OVERWRITE, LOAD, DISPLAY, GRAPHICS, SOUND, HEADSET, SYMBOLS };
+  enum class Page { MAIN, SAVE, OVERWRITE, LOAD, DISPLAY, GRAPHICS, SOUND, HEADSET, SYMBOLS,
+                    QUIT };
 
   /** Settings for a headset are only shown with vr */
   Menu(SaveStates states, Machine& machine, Settings& settings, bool vr = false);
@@ -56,6 +57,9 @@ public:
 
   /** The machine is a different one since the last call */
   bool take_loaded();
+
+  /** The user wants to leave the program */
+  bool quit_requested() const { return m_quit; }
 
   Page page() const { return m_page; }
   std::string title() const;
@@ -86,6 +90,7 @@ private:
   bool m_vr;
   bool m_open = false;
   bool m_loaded = false;
+  bool m_quit = false;
   Page m_page = Page::MAIN;
   int m_selected = 0;
   std::vector<std::string> m_items;

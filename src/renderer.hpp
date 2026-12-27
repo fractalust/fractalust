@@ -63,6 +63,9 @@ public:
   /** The rover lights the ground in front of it */
   void set_headlight(bool headlight) { m_headlight = headlight; }
 
+  /** Add bumps to the landscape, 0 is none as in the original, up to 2 */
+  void set_jagged(int jagged) { m_jagged = jagged; }
+
   /** Draw saucers, hulks and robot as solid models instead of pictures */
   void set_solid_objects(bool solid) { m_solid_objects = solid; }
 
@@ -116,8 +119,8 @@ private:
   unsigned m_shape_texture = 0;
   unsigned m_empty_vao = 0;
   unsigned m_vao = 0;
-  unsigned m_heights = 0;
-  unsigned m_slopes = 0;
+  unsigned m_terrain = 0;
+  unsigned m_cells = 0; // of one level of detail
   unsigned m_indices = 0;
   unsigned m_block_framebuffer = 0; // for the large pixels of the C64 style
   unsigned m_block_color = 0;
@@ -129,6 +132,7 @@ private:
   bool m_ground_light = false;
   bool m_haze = false;
   bool m_headlight = false;
+  int m_jagged = 0;
   bool m_solid_objects = false;
   bool m_black_surroundings = false;
   Landscape m_landscape;

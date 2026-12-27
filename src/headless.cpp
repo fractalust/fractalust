@@ -45,6 +45,7 @@ constexpr char USAGE[] =
   "  grid:on or grid:off  Grid lines of the landscape\n"
   "  light:on or light:off  Subtle light on the landscape\n"
   "  haze:on or haze:off, headlight:on or headlight:off  The same for these settings\n"
+  "  jagged:0, jagged:1 or jagged:2  Additional bumps of the landscape\n"
   "  around:black or around:rift  What vr: shows around the cockpit\n"
   "  menu:KEYS[:FILE.ppm]  Open the menu, use it with the keys u d l r (move)\n"
   "                  a (confirm) b (back) and write a screenshot. With vr: before\n"
@@ -93,6 +94,7 @@ GlOutput& gl_output()
   output.renderer.set_grid_lines(g_settings.grid_lines);
   output.renderer.set_ground_light(g_settings.ground_light);
   output.renderer.set_haze(g_settings.haze);
+  output.renderer.set_jagged(g_settings.jagged);
   output.renderer.set_headlight(g_settings.headlight);
   output.renderer.set_solid_objects(g_settings.solid_objects);
   output.renderer.set_black_surroundings(g_settings.black_surroundings);
@@ -306,6 +308,11 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
                     : verb == "headlight" ? g_settings.headlight
                                           : g_settings.smooth_colors;
     setting = arg == "on";
+  } else if (verb == "jagged") {
+    if (arg != "0" && arg != "1" && arg != "2") {
+      throw std::runtime_error("bad value for jagged: " + arg);
+    }
+    g_settings.jagged = std::stoi(arg);
   } else if (verb == "around") {
     if (arg != "black" && arg != "rift") {
       throw std::runtime_error("bad surroundings: " + arg);

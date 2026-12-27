@@ -19,8 +19,30 @@ namespace {
 constexpr float FOG_START = 0.3f; // part of the view distance
 constexpr int BLOCKS_X = VIEW_WIDTH / 4; // the game draws the view with pixels this wide
 constexpr int BLOCKS_Y = VIEW_HEIGHT;
-constexpr int INDICES_PER_CHUNK = (Landscape::CHUNK * Landscape::DETAIL) *
-                                  (Landscape::CHUNK * Landscape::DETAIL) * 6;
+
+// Height of the largest bumps of "Jagged lines" for each step, 128 are a cell
+constexpr float GROUND_BUMPS = 1.0f;
+constexpr float MOUNTAIN_BUMPS = 6.0f;
+
+/** Cells are drawn with less vertices the further away they are. The distance is
+    that of the closest point of a cell. Before it, vertices move to those of the
+    next level, so that nothing changes suddenly and there are no holes between
+    cells of different levels. For that the movement must not start before
+    1.42, the diagonal of a cell, after the end of the previous level. */
+struct Level
+{
+  int detail;  // quads per side of a cell
+  float start; // of the movement, cells
+  float end;
+};
+constexpr std::array<Level, 6> LEVELS = {{
+  {128, 0.4f, 1.0f},
+  {64, 2.45f, 3.2f},
+  {32, 4.65f, 6.5f},
+  {16, 8.0f, 13.0f},
+  {8, 14.5f, 26.0f},
+  {4, 1e6f, 2e6f},
+}};
 
 // The C64 picture. In the overlay pass only what is not drawn new: crosshair and
 // shots, and anything that does not have one of the three colors of the landscape.
@@ -167,21 +189,75 @@ void main()
 )";
 
 constexpr char LANDSCAPE_VERTEX[] = R"(#version 330 core
-layout(location = 0) in float height;
-layout(location = 1) in vec2 height_slope;
+layout(location = 0) in vec2 cell;
+uniform sampler2D terrain;  // height and slope
 uniform mat4 matrix;
-uniform ivec4 grid;         // width in vertices, detail, first cell x and y
-uniform vec2 origin;         // camera
+uniform ivec3 map;          // vertices per cell in the texture, its first cell x and y
+uniform int detail;         // quads per side of a cell
+uniform vec2 morph;         // distances where vertices move to those of the next level
+uniform vec2 roughness;     // height of additional bumps on ground and mountains
+uniform vec2 origin;        // camera
 out vec2 slope;
 out vec3 position;          // cells, relative to the camera to keep precision
 out float depth;
+
+vec3 terrain_at(vec2 place)
+{
+  vec2 pos = (place - vec2(map.yz)) * float(map.x);
+  ivec2 texel = ivec2(floor(pos));
+  ivec2 last = textureSize(terrain, 0) - 1;
+  vec2 part = pos - vec2(texel);
+  return mix(mix(texelFetch(terrain, min(texel, last), 0).xyz,
+                 texelFetch(terrain, min(texel + ivec2(1, 0), last), 0).xyz, part.x),
+             mix(texelFetch(terrain, min(texel + ivec2(0, 1), last), 0).xyz,
+                 texelFetch(terrain, min(texel + ivec2(1, 1), last), 0).xyz, part.x), part.y);
+}
+
+// -1 to 1
+float random(ivec2 pos)
+{
+  uint n = uint(pos.x) * 0x9e3779b1u ^ uint(pos.y) * 0x85ebca77u;
+  n = (n ^ n >> 15) * 0x2c1b3c6du;
+  n = (n ^ n >> 12) * 0x297a2d39u;
+  return float((n ^ n >> 15) & 0xffffu) / 32767.5 - 1.0;
+}
+
+// Splits edges further than the game does. The corners of each size are vertices of
+// a level, so the bumps are as sharp as the mesh allows.
+float bumps(vec2 place)
+{
+  float result = 0.0;
+  float amount = 1.0;
+  for (int size = 4; size <= 128; size *= 2) {
+    vec2 pos = place * float(size);
+    ivec2 corner = ivec2(floor(pos));
+    vec2 part = pos - vec2(corner);
+    corner += size * 64;    // not the same for each size
+    result += amount * mix(mix(random(corner), random(corner + ivec2(1, 0)), part.x),
+                           mix(random(corner + ivec2(0, 1)), random(corner + 1), part.x), part.y);
+    amount *= 0.65;
+  }
+  return result;
+}
+
 void main()
 {
-  vec2 cell = vec2(grid.zw) + vec2(gl_VertexID % grid.x, gl_VertexID / grid.x) / float(grid.y);
-  position = vec3(cell - origin, height / 128.0);
-  gl_Position = matrix * vec4(cell, height, 1.0);
-  slope = height_slope;
-  depth = length(position.xy); // turning the camera does not change it
+  ivec2 index = ivec2(gl_VertexID % (detail + 1), gl_VertexID / (detail + 1));
+  vec2 place = cell + vec2(index) / float(detail);
+  float moved = clamp((distance(place, origin) - morph.x) / (morph.y - morph.x), 0.0, 1.0);
+  place -= vec2(index & 1) / float(detail) * moved;
+
+  vec3 point = terrain_at(place);
+  depth = distance(place, origin); // turning the camera does not change it
+  if (roughness.y > 0.0) {
+    float amount = mix(roughness.x, roughness.y, smoothstep(50.0, 200.0, point.x));
+    // The eyes are not far above the ground
+    amount *= mix(0.3, 1.0, smoothstep(0.1, 0.8, depth));
+    point.x += amount * bumps(place);
+  }
+  position = vec3(place - origin, point.x / 128.0);
+  gl_Position = matrix * vec4(place, point.x, 1.0);
+  slope = point.yz;
 }
 )";
 
@@ -551,27 +627,27 @@ Renderer::Renderer()
     throw std::runtime_error("cannot create the framebuffer for the C64 style");
   }
 
-  // The same for each chunk, only the first vertex is different
-  constexpr int QUADS = Landscape::CHUNK * Landscape::DETAIL;
+  glGenTextures(1, &m_terrain);
+  glBindTexture(GL_TEXTURE_2D, m_terrain);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+  // One cell for each level, one after the other
   std::vector<uint32_t> indices;
-  indices.reserve(INDICES_PER_CHUNK);
-  for (int y = 0; y < QUADS; ++y) {
-    for (int x = 0; x < QUADS; ++x) {
-      auto const i = static_cast<uint32_t>(y * Landscape::WIDTH + x);
-      constexpr auto ROW = static_cast<uint32_t>(Landscape::WIDTH);
-      indices.insert(indices.end(), {i, i + 1, i + ROW, i + 1, i + ROW + 1, i + ROW});
+  for (Level const& level : LEVELS) {
+    auto const row = static_cast<uint32_t>(level.detail + 1);
+    for (uint32_t y = 0; y + 1 < row; ++y) {
+      for (uint32_t x = 0; x + 1 < row; ++x) {
+        uint32_t const i = y * row + x;
+        indices.insert(indices.end(), {i, i + 1, i + row, i + 1, i + row + 1, i + row});
+      }
     }
   }
   glGenVertexArrays(1, &m_vao);
   glBindVertexArray(m_vao);
-  glGenBuffers(1, &m_heights);
-  glBindBuffer(GL_ARRAY_BUFFER, m_heights);
-  glVertexAttribPointer(0, 1, GL_FLOAT, GL_FALSE, 0, nullptr);
+  glGenBuffers(1, &m_cells);
   glEnableVertexAttribArray(0);
-  glGenBuffers(1, &m_slopes);
-  glBindBuffer(GL_ARRAY_BUFFER, m_slopes);
-  glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
-  glEnableVertexAttribArray(1);
+  glVertexAttribDivisor(0, 1);
   glGenBuffers(1, &m_indices);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_indices);
   glBufferData(GL_ELEMENT_ARRAY_BUFFER,
@@ -594,8 +670,8 @@ Renderer::~Renderer()
   glDeleteProgram(m_billboard_program);
   glDeleteProgram(m_model_program);
   glDeleteBuffers(1, &m_indices);
-  glDeleteBuffers(1, &m_slopes);
-  glDeleteBuffers(1, &m_heights);
+  glDeleteBuffers(1, &m_cells);
+  glDeleteTextures(1, &m_terrain);
   glDeleteVertexArrays(1, &m_vao);
   glDeleteVertexArrays(1, &m_empty_vao);
   glDeleteTextures(1, &m_picture);
@@ -638,13 +714,14 @@ void Renderer::update_mesh(uint8_t const* ram)
 {
   if (m_landscape.update(ram)) {
     auto const& heights = m_landscape.heights();
-    glBindBuffer(GL_ARRAY_BUFFER, m_heights);
-    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(heights.size() * sizeof(float)),
-                 heights.data(), GL_STATIC_DRAW);
     auto const& slopes = m_landscape.slopes();
-    glBindBuffer(GL_ARRAY_BUFFER, m_slopes);
-    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(slopes.size() * sizeof(slopes[0])),
-                 slopes.data(), GL_STATIC_DRAW);
+    std::vector<std::array<float, 3>> texels(heights.size());
+    for (size_t i = 0; i < texels.size(); ++i) {
+      texels[i] = {heights[i], slopes[i][0], slopes[i][1]};
+    }
+    glBindTexture(GL_TEXTURE_2D, m_terrain);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB32F, Landscape::WIDTH, Landscape::HEIGHT, 0, GL_RGB,
+                 GL_FLOAT, texels.data());
   }
 }
 
@@ -873,8 +950,13 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
   unsigned const program = m_landscape_program;
   glUseProgram(program);
   glUniformMatrix4fv(glGetUniformLocation(program, "matrix"), 1, GL_FALSE, matrix.data());
-  glUniform4i(glGetUniformLocation(program, "grid"), Landscape::WIDTH, Landscape::DETAIL,
-              Landscape::MIN_X, Landscape::MIN_Y);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, m_terrain);
+  glUniform1i(glGetUniformLocation(program, "terrain"), 0);
+  glUniform3i(glGetUniformLocation(program, "map"), Landscape::DETAIL, Landscape::MIN_X,
+              Landscape::MIN_Y);
+  glUniform2f(glGetUniformLocation(program, "roughness"), static_cast<float>(m_jagged) * GROUND_BUMPS,
+              static_cast<float>(m_jagged) * MOUNTAIN_BUMPS);
   glUniform2f(glGetUniformLocation(program, "origin"), static_cast<float>(camera.x),
               static_cast<float>(camera.y));
   glUniform3fv(glGetUniformLocation(program, "sky"), 1, sky.data());
@@ -898,20 +980,52 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
               static_cast<float>(std::cos(camera.heading)));
   glUniform1i(glGetUniformLocation(program, "blocks"), m_c64_style && !all_around);
 
-  glBindVertexArray(m_vao);
-  for (int y = 0; y < Landscape::CHUNKS_Y; ++y) {
-    for (int x = 0; x < Landscape::CHUNKS_X; ++x) {
-      double const x0 = Landscape::MIN_X + x * Landscape::CHUNK;
-      double const y0 = Landscape::MIN_Y + y * Landscape::CHUNK;
-      double const dx = camera.x - std::clamp(camera.x, x0, x0 + Landscape::CHUNK);
-      double const dy = camera.y - std::clamp(camera.y, y0, y0 + Landscape::CHUNK);
-      if (std::hypot(dx, dy) > view_distance * 1.5) { // corners of the original's square
+  // Sort the visible cells by level. Without bumps there is nothing to see in the
+  // finest ones.
+  std::array<std::vector<std::array<float, 2>>, LEVELS.size()> cells;
+  double const forward_x = std::sin(camera.heading);
+  double const forward_y = std::cos(camera.heading);
+  for (int y = 0; y < Landscape::CHUNKS_Y * Landscape::CHUNK; ++y) {
+    for (int x = 0; x < Landscape::CHUNKS_X * Landscape::CHUNK; ++x) {
+      double const x0 = Landscape::MIN_X + x;
+      double const y0 = Landscape::MIN_Y + y;
+      double const distance = std::hypot(camera.x - std::clamp(camera.x, x0, x0 + 1),
+                                         camera.y - std::clamp(camera.y, y0, y0 + 1));
+      if (distance > view_distance * 1.5) { // corners of the original's square
         continue;
       }
-      constexpr int QUADS = Landscape::CHUNK * Landscape::DETAIL;
-      glDrawElementsBaseVertex(GL_TRIANGLES, INDICES_PER_CHUNK, GL_UNSIGNED_INT, nullptr,
-                               (y * Landscape::WIDTH + x) * QUADS);
+      double const in_front =
+        (x0 + 0.5 - camera.x) * forward_x + (y0 + 0.5 - camera.y) * forward_y;
+      if (!all_around && in_front < -0.75) { // more than half of the diagonal
+        continue;
+      }
+      size_t level = 0;
+      while (distance >= LEVELS[level].end ||
+             (m_jagged == 0 && LEVELS[level].detail > Landscape::DETAIL)) {
+        ++level;
+      }
+      cells[level].push_back({static_cast<float>(x0), static_cast<float>(y0)});
     }
+  }
+
+  glBindVertexArray(m_vao);
+  glBindBuffer(GL_ARRAY_BUFFER, m_cells);
+  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+  size_t first_index = 0;
+  for (size_t i = 0; i < LEVELS.size(); ++i) {
+    Level const& level = LEVELS[i];
+    int const indices = level.detail * level.detail * 6;
+    if (!cells[i].empty()) {
+      glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(cells[i].size() * sizeof(cells[i][0])),
+                   cells[i].data(), GL_STREAM_DRAW);
+      glUniform1i(glGetUniformLocation(program, "detail"), level.detail);
+      // Done a bit earlier, as the distances are not exact
+      glUniform2f(glGetUniformLocation(program, "morph"), level.start, level.end - 0.02f);
+      glDrawElementsInstanced(GL_TRIANGLES, indices, GL_UNSIGNED_INT,
+                              reinterpret_cast<void const*>(first_index * sizeof(uint32_t)),
+                              static_cast<GLsizei>(cells[i].size()));
+    }
+    first_index += static_cast<size_t>(indices);
   }
   glDisable(GL_DEPTH_TEST);
 }

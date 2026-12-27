@@ -250,6 +250,7 @@ constexpr std::string_view SMOOTH_COLORS = "smooth_colors=1";
 constexpr std::string_view NO_GRID_LINES = "grid_lines=0"; // the default is 1
 constexpr std::string_view GROUND_LIGHT = "ground_light=1";
 constexpr std::string_view HAZE = "haze=1";
+constexpr std::string_view JAGGED = "jagged="; // and 0 to 2
 constexpr std::string_view HEADLIGHT = "headlight=1";
 constexpr std::string_view BLACK_SURROUNDINGS = "black_surroundings=1";
 constexpr std::string_view HEAD_AIM = "head_aim=1";
@@ -276,6 +277,8 @@ Settings load_settings(std::filesystem::path const& path)
       settings.ground_light = true;
     } else if (line == HAZE) {
       settings.haze = true;
+    } else if (line == "jagged=1" || line == "jagged=2") {
+      settings.jagged = line.back() - '0';
     } else if (line == HEADLIGHT) {
       settings.headlight = true;
     } else if (line == BLACK_SURROUNDINGS) {
@@ -299,6 +302,7 @@ void save_settings(std::filesystem::path const& path, Settings const& settings)
       << (settings.grid_lines ? "grid_lines=1" : NO_GRID_LINES) << '\n'
       << (settings.ground_light ? GROUND_LIGHT : "ground_light=0") << '\n'
       << (settings.haze ? HAZE : "haze=0") << '\n'
+      << JAGGED << settings.jagged << '\n'
       << (settings.headlight ? HEADLIGHT : "headlight=0") << '\n'
       << (settings.black_surroundings ? BLACK_SURROUNDINGS : "black_surroundings=0") << '\n'
       << (settings.head_aim ? HEAD_AIM : "head_aim=0") << '\n';
@@ -645,6 +649,7 @@ void App::draw(double elapsed, std::optional<vr::Eyes> const& eyes)
   m_renderer.set_grid_lines(m_settings.grid_lines);
   m_renderer.set_ground_light(m_settings.ground_light);
   m_renderer.set_haze(m_settings.haze);
+  m_renderer.set_jagged(m_settings.jagged);
   m_renderer.set_headlight(m_settings.headlight);
   m_renderer.set_solid_objects(m_settings.solid_objects);
   m_renderer.set_black_surroundings(m_settings.black_surroundings);

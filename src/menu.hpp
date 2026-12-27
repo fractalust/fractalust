@@ -4,11 +4,14 @@
 
 #pragma once
 
+#include <array>
 #include <string>
 #include <vector>
 
 #include "savestates.hpp"
 #include "view_distance.hpp"
+
+inline constexpr std::array<char const*, 3> JAGGED_LABELS = {"Original", "More", "Most"};
 
 struct Settings
 {
@@ -19,6 +22,7 @@ struct Settings
   bool grid_lines = true;         // outlines of the cells
   bool ground_light = false;      // subtle light on the landscape
   bool haze = false;              // larger range of colors from near to far
+  int jagged = 0;                 // additional bumps, index of JAGGED_LABELS
   bool headlight = false;         // the rover lights the ground
   bool black_surroundings = false; // headset: see the rift only through the window
   bool head_aim = false;          // headset: aim where the head points

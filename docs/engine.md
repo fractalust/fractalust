@@ -206,6 +206,13 @@ the shape of the original. The game moves the middle on the screen, the mesh in
 the world, as if each edge was seen from the side. Otherwise mountains would
 change when the rover turns. Between the edges the mesh blends their offsets.
 
+The mesh is a texture with 16 vertices per cell. Cells are drawn from it with 128 to 4
+quads per side, less the further away they are (`LEVELS` in `src/renderer.cpp`).
+Vertices move to those of the next level before it is used, so there are no steps
+or holes. More than 16 are only used for the bumps of "Jagged lines", which the
+vertex shader adds: random heights in the corners of squares from 1/4 to 1/128
+cell. They are not from the game.
+
 The view is 320x96 pixels at 32, 84 of the 392x272 picture. The emulated
 VIC-II marks which sprite a pixel is from. Landscape and objects are drawn new,
 on top of them from the original picture:

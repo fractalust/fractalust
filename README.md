@@ -63,7 +63,7 @@ the original does not show yet. "View distance" in the menu changes that, from
 "Original" the landscape ends where it does in the game, has its two shades
 instead of fog, and only the hulk next to the rover is visible.
 
-Six more settings in the menu change the look:
+Seven more settings in the menu change the look:
 
 - "Style: C64" draws the rift like the original, but still with smooth motion: the
   same large pixels, flat colors without light, and dotted ridge lines. Together
@@ -80,6 +80,9 @@ Six more settings in the menu change the look:
   of the sky's color, blue first. This makes near and far easier to tell apart.
 - "Headlight: On" lets the rover light the ground in front of it, which shows its
   slopes. Hulks and saucers are not lit.
+- "Jagged lines: More" or "Most" adds bumps to the landscape, large ones to the
+  mountains and small ones to the ground. They are only for show, the rover drives
+  as before.
 
 ## Virtual reality
 

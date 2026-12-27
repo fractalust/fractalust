@@ -16,8 +16,7 @@
 
 namespace {
 
-constexpr float VIEW_DISTANCE = 20; // cells
-constexpr float FOG_START = 6;
+constexpr float FOG_START = 0.3f; // part of the view distance
 constexpr int BLOCKS_X = VIEW_WIDTH / 4; // the game draws the view with pixels this wide
 constexpr int BLOCKS_Y = VIEW_HEIGHT;
 constexpr int INDICES_PER_CHUNK = (Landscape::CHUNK * Landscape::DETAIL) *
@@ -172,7 +171,6 @@ layout(location = 0) in float height;
 uniform mat4 matrix;
 uniform ivec4 grid;         // width in vertices, detail, first cell x and y
 uniform vec2 origin;         // camera
-uniform bool all_around;
 out vec3 position;          // cells, relative to the camera to keep precision
 out float depth;
 void main()
@@ -180,7 +178,7 @@ void main()
   vec2 cell = vec2(grid.zw) + vec2(gl_VertexID % grid.x, gl_VertexID / grid.x) / float(grid.y);
   position = vec3(cell - origin, height / 128.0);
   gl_Position = matrix * vec4(cell, height, 1.0);
-  depth = all_around ? length(position.xy) : gl_Position.w;
+  depth = length(position.xy); // turning the camera does not change it
 }
 )";
 
@@ -211,10 +209,9 @@ void main()
   vec3 shade;
   if (!smooth_colors && (original_distance || c64_style)) {
     shade = ring > 2.0 ? ridge : ground;
-  } else if (original_distance) {
-    shade = mix(ground, ridge, smoothstep(1.0, 3.5, depth));
   } else {
-    shade = mix(ground, ridge, smoothstep(2.5, 6.5, depth));
+    shade = mix(ground, ridge, smoothstep(min(2.5, 0.25 * view_distance),
+                                          min(6.5, 0.875 * view_distance), depth));
   }
 
   // Some light from the side to give the mountains a shape
@@ -242,7 +239,8 @@ void main()
     shade = mix(shade, ridge, outline);
   }
 
-  if (original_distance) {
+  // The square moves in steps of a cell, so with smooth colors there is fog instead
+  if (original_distance && !smooth_colors) {
     if (ring > 3.0) {
       discard;
     }
@@ -295,6 +293,7 @@ uniform vec3 object;
 uniform vec3 white;
 uniform vec3 sky;
 uniform float fog;
+uniform float opacity;
 uniform float dissolved;
 uniform bool c64_style;
 in vec2 uv;
@@ -318,7 +317,7 @@ void main()
     part = texture(shapes, vec3(uv, shape));
   }
   vec3 shade = part.r * black + part.g * object + part.b * white;
-  color = vec4(mix(shade, sky * part.a, fog), part.a);
+  color = vec4(mix(shade, sky * part.a, fog), part.a) * opacity;
 }
 )";
 
@@ -366,6 +365,7 @@ uniform vec3 object;
 uniform vec3 white;
 uniform vec3 sky;
 uniform float fog;
+uniform float opacity;
 uniform float dissolved;
 in vec3 shape_position;
 in vec3 world_normal;
@@ -373,7 +373,7 @@ in vec3 to_camera;
 in vec2 around;
 in vec3 area;
 flat in float fold;
-out vec4 color;
+out vec4 color;             // premultiplied
 void main()
 {
   vec3 block = floor(shape_position * vec3(1.0, 0.5, 1.0));
@@ -401,7 +401,7 @@ void main()
   float rim = pow(1.0 - clamp(dot(normal, eye), 0.0, 1.0), 3.0);
   float shine = pow(max(dot(normal, normalize(light + eye)), 0.0), 40.0);
   vec3 shade = base * (0.35 + 0.8 * diffuse) + sky * 0.18 * rim + vec3(0.22 * shine);
-  color = vec4(mix(shade, sky, fog), 1.0);
+  color = vec4(mix(shade, sky, fog), 1.0) * opacity;
 }
 )";
 
@@ -421,10 +421,10 @@ unsigned compile(GLenum type, char const* source)
   return shader;
 }
 
-/** Part of the sky in the color, the same as in the shader of the landscape */
-float smooth_fog(float depth)
+/** The same as in GLSL */
+float smoothstep(float from, float to, float x)
 {
-  float const t = std::clamp((depth - FOG_START) / (VIEW_DISTANCE - FOG_START), 0.0f, 1.0f);
+  float const t = std::clamp((x - from) / (to - from), 0.0f, 1.0f);
   return t * t * (3 - 2 * t);
 }
 
@@ -559,10 +559,33 @@ Renderer::~Renderer()
   glDeleteProgram(m_picture_program);
 }
 
-float Renderer::fog_amount(float depth) const
+size_t Renderer::object_count(RiftView const& view) const
 {
-  bool const none = m_original_distance || (m_c64_style && !m_smooth_colors);
-  return none ? 0 : smooth_fog(depth);
+  // The original does not show the hulks further away. If things have to fade in,
+  // it is too late to begin when the game shows them.
+  bool const only_game = m_view_distance == ViewDistance::ORIGINAL && !m_smooth_colors;
+  return only_game ? RiftView::GAME_OBJECTS : view.objects.size();
+}
+
+Renderer::Haze Renderer::haze(RiftCamera const& camera, RiftObject const& object) const
+{
+  constexpr float MAX_ENEMY_FOG = 0.4f;
+
+  bool const original = m_view_distance == ViewDistance::ORIGINAL;
+  float const end = info(m_view_distance).cells;
+  auto const distance = static_cast<float>(std::hypot(object.x - camera.x, object.y - camera.y));
+  bool const has_fog = m_smooth_colors || !(original || m_c64_style);
+  // The same as in the shader of the landscape
+  float const fog = has_fog ? smoothstep(FOG_START * end, end, distance) : 0;
+  if (object.kind != RiftObject::Kind::HULK) {
+    // Saucers shoot from any distance, do not hide them
+    return {std::min(fog, MAX_ENEMY_FOG), 1};
+  }
+  if (!has_fog) {
+    return {0, original || distance < end ? 1.0f : 0.0f};
+  }
+  // Fog alone would leave a shape in the color of the sky on the landscape
+  return {fog, 1 - smoothstep(0.6f * end, end, distance)};
 }
 
 void Renderer::update_mesh(uint8_t const* ram)
@@ -657,12 +680,15 @@ void Renderer::draw_models(Machine const& machine, RiftView const& view, double 
   set_object_colors(machine, program);
 
   glEnable(GL_DEPTH_TEST);
-  size_t const count = m_original_distance ? RiftView::GAME_OBJECTS : view.objects.size();
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+  size_t const count = object_count(view);
   for (size_t i = 0; i < count; ++i) {
     RiftObject const& object = view.objects[i];
     RiftModel place;
-    if (!object.visible || !rift_model(camera, object, time, place, all_around) ||
-        place.depth >= VIEW_DISTANCE) {
+    Haze const air = haze(camera, object);
+    if (!object.visible || air.opacity <= 0 ||
+        !rift_model(camera, object, time, place, all_around)) {
       continue;
     }
     glUniform3f(uniform("origin"), place.x, place.y, place.height);
@@ -671,26 +697,27 @@ void Renderer::draw_models(Machine const& machine, RiftView const& view, double 
     glUniform2f(uniform("lean"), place.lean_x, place.lean_y);
     glUniform1f(uniform("nearer"), place.nearer);
     glUniform1f(uniform("shape"), static_cast<float>(object.shape));
-    glUniform1f(uniform("fog"), fog_amount(place.depth));
+    glUniform1f(uniform("fog"), air.fog);
+    glUniform1f(uniform("opacity"), air.opacity);
     glUniform1f(uniform("dissolved"), static_cast<float>(object.dissolved));
     set_color("object", object.color);
     Model const& model = m_models[static_cast<size_t>(object.shape)];
     glBindVertexArray(model.vao);
     glDrawArrays(GL_TRIANGLES, 0, model.count);
   }
+  glDisable(GL_BLEND);
   glDisable(GL_DEPTH_TEST);
 }
 
 void Renderer::draw_objects(Machine const& machine, RiftView const& view)
 {
   std::vector<std::pair<RiftSprite, RiftObject const*>> sprites;
-  // The original does not show the hulks further away
-  size_t const count = m_original_distance ? RiftView::GAME_OBJECTS : view.objects.size();
+  size_t const count = object_count(view);
   for (size_t i = 0; i < count; ++i) {
     RiftObject const& object = view.objects[i];
     RiftSprite sprite;
-    if (object.visible && rift_sprite(view.camera, object, sprite) &&
-        sprite.depth < VIEW_DISTANCE) {
+    if (object.visible && haze(view.camera, object).opacity > 0 &&
+        rift_sprite(view.camera, object, sprite)) {
       sprites.emplace_back(sprite, &object);
     }
   }
@@ -716,7 +743,9 @@ void Renderer::draw_objects(Machine const& machine, RiftView const& view)
                 sprite.top);
     glUniform1f(glGetUniformLocation(program, "z"), sprite.z);
     glUniform1f(glGetUniformLocation(program, "shape"), static_cast<float>(object->shape));
-    glUniform1f(glGetUniformLocation(program, "fog"), fog_amount(sprite.depth));
+    Haze const air = haze(view.camera, *object);
+    glUniform1f(glGetUniformLocation(program, "fog"), air.fog);
+    glUniform1f(glGetUniformLocation(program, "opacity"), air.opacity);
     glUniform1f(glGetUniformLocation(program, "dissolved"),
                 static_cast<float>(object->dissolved));
     set_color("object", object->color);
@@ -732,12 +761,12 @@ void Renderer::draw_billboards(Machine const& machine, RiftView const& view, dou
 {
   RiftCamera const& camera = view.camera;
   std::vector<std::pair<RiftModel, RiftObject const*>> places;
-  size_t const count = m_original_distance ? RiftView::GAME_OBJECTS : view.objects.size();
+  size_t const count = object_count(view);
   for (size_t i = 0; i < count; ++i) {
     RiftObject const& object = view.objects[i];
     RiftModel place;
-    if (object.visible && rift_model(camera, object, time, place, true) &&
-        place.depth < VIEW_DISTANCE) {
+    if (object.visible && haze(camera, object).opacity > 0 &&
+        rift_model(camera, object, time, place, true)) {
       places.emplace_back(place, &object);
     }
   }
@@ -765,7 +794,9 @@ void Renderer::draw_billboards(Machine const& machine, RiftView const& view, dou
                 (static_cast<float>(camera.x) - place.x) * half_width, SHAPE_HEIGHT * place.row);
     glUniform1f(uniform("nearer"), place.nearer);
     glUniform1f(uniform("shape"), static_cast<float>(object->shape));
-    glUniform1f(uniform("fog"), fog_amount(place.depth));
+    Haze const air = haze(camera, *object);
+    glUniform1f(uniform("fog"), air.fog);
+    glUniform1f(uniform("opacity"), air.opacity);
     glUniform1f(uniform("dissolved"), static_cast<float>(object->dissolved));
     glUniform3fv(uniform("object"), 1, to_rgb(machine.palette()[object->color]).data());
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -792,7 +823,6 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
   unsigned const program = m_landscape_program;
   glUseProgram(program);
   glUniformMatrix4fv(glGetUniformLocation(program, "matrix"), 1, GL_FALSE, matrix.data());
-  glUniform1i(glGetUniformLocation(program, "all_around"), all_around);
   glUniform4i(glGetUniformLocation(program, "grid"), Landscape::WIDTH, Landscape::DETAIL,
               Landscape::MIN_X, Landscape::MIN_Y);
   glUniform2f(glGetUniformLocation(program, "origin"), static_cast<float>(camera.x),
@@ -800,9 +830,11 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
   glUniform3fv(glGetUniformLocation(program, "sky"), 1, sky.data());
   glUniform3fv(glGetUniformLocation(program, "ground"), 1, ground.data());
   glUniform3fv(glGetUniformLocation(program, "ridge"), 1, ridge.data());
-  glUniform1f(glGetUniformLocation(program, "view_distance"), VIEW_DISTANCE);
-  glUniform1f(glGetUniformLocation(program, "fog_start"), FOG_START);
-  glUniform1i(glGetUniformLocation(program, "original_distance"), m_original_distance);
+  float const view_distance = info(m_view_distance).cells;
+  glUniform1f(glGetUniformLocation(program, "view_distance"), view_distance);
+  glUniform1f(glGetUniformLocation(program, "fog_start"), FOG_START * view_distance);
+  glUniform1i(glGetUniformLocation(program, "original_distance"),
+              m_view_distance == ViewDistance::ORIGINAL);
   glUniform1i(glGetUniformLocation(program, "c64_style"), m_c64_style);
   glUniform1i(glGetUniformLocation(program, "smooth_colors"), m_smooth_colors);
   glUniform1i(glGetUniformLocation(program, "grid_lines"), m_grid_lines);
@@ -815,7 +847,7 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
       double const y0 = Landscape::MIN_Y + y * Landscape::CHUNK;
       double const dx = camera.x - std::clamp(camera.x, x0, x0 + Landscape::CHUNK);
       double const dy = camera.y - std::clamp(camera.y, y0, y0 + Landscape::CHUNK);
-      if (std::hypot(dx, dy) > VIEW_DISTANCE * 1.4) { // the corners are further away
+      if (std::hypot(dx, dy) > view_distance * 1.5) { // corners of the original's square
         continue;
       }
       constexpr int QUADS = Landscape::CHUNK * Landscape::DETAIL;

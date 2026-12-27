@@ -122,7 +122,8 @@ last copy and the final line: ground, distant mountains and sky.
 So the landscape is a square around the cell of the camera: the first 42 edges
 reach 2 cells beyond that cell on each side, all 72 reach 3. What is only in the
 larger one has the color of the ridges, and there is nothing behind it. The view
-distance "Original" does the same.
+distance "Original" does the same, but with smooth colors it is a circle of 4
+cells that fades out, as the square moves in steps of a cell.
 
 ## Symbols
 

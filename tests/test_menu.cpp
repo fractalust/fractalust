@@ -148,11 +148,15 @@ int main()
 
   menu.open();
   press({DOWN, DOWN, DOWN, RIGHT});
-  CHECK(settings.original_distance && menu.selected() == 3);
+  CHECK(settings.view_distance == ViewDistance::VERY_FAR && menu.selected() == 3);
+  CHECK(menu.items()[3] == "View distance: Very far");
   press({CONFIRM});
-  CHECK(!settings.original_distance && !settings.solid_objects);
+  CHECK(settings.view_distance == ViewDistance::ORIGINAL);
+  press({LEFT, LEFT});
+  CHECK(settings.view_distance == ViewDistance::FAR && !settings.solid_objects);
+  CHECK(parse_view_distance("very-far") == ViewDistance::VERY_FAR && !parse_view_distance("x"));
   press({DOWN, LEFT});
-  CHECK(settings.solid_objects && !settings.original_distance && menu.selected() == 4);
+  CHECK(settings.solid_objects && settings.view_distance == ViewDistance::FAR && menu.selected() == 4);
   press({CONFIRM});
   CHECK(!settings.solid_objects);
   press({DOWN, RIGHT});

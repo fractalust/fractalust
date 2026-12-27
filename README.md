@@ -58,7 +58,8 @@ solid models, made from the same pictures. F2 switches to the original graphics 
 `--original` starts with them. The game itself is the same either way.
 
 As the view is longer than in the original, mountains and hulks can be seen that
-the original does not show yet. "View distance" in the menu changes that: with
+the original does not show yet. "View distance" in the menu changes that, from
+"Original" over "Near", "Medium" and "Far", the default, to "Very far". With
 "Original" the landscape ends where it does in the game, has its two shades
 instead of fog, and only the hulk next to the rover is visible.
 
@@ -70,6 +71,8 @@ Three more settings in the menu change the look:
   landscape has the flat colors, but not the large pixels.
 - "Smooth colors: On" removes the light and with it the structure of the
   mountains. Colors only change gradually with the distance, also in the C64 style.
+  At the end of any view distance landscape and hulks fade into the sky instead of
+  appearing suddenly, also with "Original". Saucers always stay visible.
 - "Grid lines: Off" removes the outlines of the cells.
 
 ## Virtual reality

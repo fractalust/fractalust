@@ -37,7 +37,8 @@ constexpr char USAGE[] =
   "  vr:YAW,PITCH,DISTANCE:FILE.ppm  The same for both eyes of a headset, side by\n"
   "                  side. Degrees to the right and up, millimeters between the eyes\n"
   "  size:WIDTHxHEIGHT  Size of these screenshots, before the first one\n"
-  "  distance:original or distance:far  View distance of these screenshots\n"
+  "  distance:DISTANCE  View distance of these screenshots: original, near, medium,\n"
+  "                  far or very-far\n"
   "  objects:3d or objects:pictures  Saucers, hulks and robot of these screenshots\n"
   "  style:c64 or style:detailed  Style of these screenshots\n"
   "  colors-smooth:on or colors-smooth:off  Smooth colors of the landscape\n"
@@ -84,7 +85,7 @@ GlOutput& gl_output()
     throw std::runtime_error(SDL_GetError());
   }
   static GlOutput output;
-  output.renderer.set_original_distance(g_settings.original_distance);
+  output.renderer.set_view_distance(g_settings.view_distance);
   output.renderer.set_c64_style(g_settings.c64_style);
   output.renderer.set_smooth_colors(g_settings.smooth_colors);
   output.renderer.set_grid_lines(g_settings.grid_lines);
@@ -274,10 +275,11 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
       throw std::runtime_error("bad size: " + arg);
     }
   } else if (verb == "distance") {
-    if (arg != "original" && arg != "far") {
+    auto const distance = parse_view_distance(arg);
+    if (!distance) {
       throw std::runtime_error("bad distance: " + arg);
     }
-    g_settings.original_distance = arg == "original";
+    g_settings.view_distance = *distance;
   } else if (verb == "objects") {
     if (arg != "3d" && arg != "pictures") {
       throw std::runtime_error("bad objects: " + arg);

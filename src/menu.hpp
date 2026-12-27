@@ -8,10 +8,11 @@
 #include <vector>
 
 #include "savestates.hpp"
+#include "view_distance.hpp"
 
 struct Settings
 {
-  bool original_distance = false; // see only as far as in the original
+  ViewDistance view_distance = ViewDistance::FAR;
   bool solid_objects = false;     // models instead of pictures
   bool c64_style = false;         // flat colors and large pixels
   bool smooth_colors = false;     // landscape without light and steps
@@ -47,7 +48,7 @@ private:
   void show(Page page, int selected = 0);
   void confirm();
   void back();
-  void toggle();
+  void change(int step);
 
   SaveStates m_states;
   Machine& m_machine;

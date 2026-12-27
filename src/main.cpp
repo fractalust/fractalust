@@ -242,7 +242,8 @@ std::optional<Menu::Input> menu_input(SDL_GamepadButton button)
   }
 }
 
-constexpr std::string_view ORIGINAL_DISTANCE = "original_distance=1";
+constexpr std::string_view VIEW_DISTANCE = "view_distance="; // and a key
+constexpr std::string_view ORIGINAL_DISTANCE = "original_distance=1"; // of older versions
 constexpr std::string_view SOLID_OBJECTS = "solid_objects=1";
 constexpr std::string_view C64_STYLE = "c64_style=1";
 constexpr std::string_view SMOOTH_COLORS = "smooth_colors=1";
@@ -256,7 +257,10 @@ Settings load_settings(std::filesystem::path const& path)
   std::ifstream in(path);
   for (std::string line; std::getline(in, line);) {
     if (line == ORIGINAL_DISTANCE) {
-      settings.original_distance = true;
+      settings.view_distance = ViewDistance::ORIGINAL;
+    } else if (line.starts_with(VIEW_DISTANCE)) {
+      settings.view_distance = parse_view_distance(std::string_view(line).substr(
+        VIEW_DISTANCE.size())).value_or(settings.view_distance);
     } else if (line == SOLID_OBJECTS) {
       settings.solid_objects = true;
     } else if (line == C64_STYLE) {
@@ -279,7 +283,7 @@ void save_settings(std::filesystem::path const& path, Settings const& settings)
   std::error_code ec;
   std::filesystem::create_directories(path.parent_path(), ec);
   std::ofstream out(path);
-  out << (settings.original_distance ? ORIGINAL_DISTANCE : "original_distance=0") << '\n'
+  out << VIEW_DISTANCE << info(settings.view_distance).key << '\n'
       << (settings.solid_objects ? SOLID_OBJECTS : "solid_objects=0") << '\n'
       << (settings.c64_style ? C64_STYLE : "c64_style=0") << '\n'
       << (settings.smooth_colors ? SMOOTH_COLORS : "smooth_colors=0") << '\n'
@@ -623,7 +627,7 @@ void App::draw(double elapsed, std::optional<vr::Eyes> const& eyes)
   int width = 0;
   int height = 0;
   SDL_GetWindowSizeInPixels(m_window.get(), &width, &height);
-  m_renderer.set_original_distance(m_settings.original_distance);
+  m_renderer.set_view_distance(m_settings.view_distance);
   m_renderer.set_c64_style(m_settings.c64_style);
   m_renderer.set_smooth_colors(m_settings.smooth_colors);
   m_renderer.set_grid_lines(m_settings.grid_lines);

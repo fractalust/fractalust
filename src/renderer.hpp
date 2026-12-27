@@ -9,6 +9,7 @@
 #include "machine.hpp"
 #include "rift.hpp"
 #include "shapes.hpp"
+#include "view_distance.hpp"
 #include "vr_math.hpp"
 
 /** Compile and link shaders, throws std::runtime_error */
@@ -38,14 +39,16 @@ public:
   void draw_eye(Machine const& machine, std::optional<RiftView> const& view, double time,
                 vr::Eye const& eye, int width, int height, unsigned menu = 0);
 
-  /** Show the landscape only as far as the original does, in its two shades */
-  void set_original_distance(bool original) { m_original_distance = original; }
+  /** How far to show landscape and hulks. ORIGINAL also has the two shades of the
+      original, unless colors are smooth. */
+  void set_view_distance(ViewDistance distance) { m_view_distance = distance; }
 
   /** Draw the landscape and pictures of objects in the colors of the C64 without
       light, and draw() also with its large pixels */
   void set_c64_style(bool c64) { m_c64_style = c64; }
 
-  /** Colors change gradually with the distance only, without light or steps */
+  /** Colors change gradually with the distance only, without light or steps, and
+      everything fades into the sky at the end of the view distance */
   void set_smooth_colors(bool smooth) { m_smooth_colors = smooth; }
 
   /** Show the outlines of the cells */
@@ -63,8 +66,8 @@ private:
   /** Areas are x, y, width, height in the picture */
   using Area = std::array<int, 4>;
 
-  // The view is all around in a headset, distances are then not measured along
-  // the direction of the camera
+  // The view is all around in a headset: without the large pixels of the C64, and
+  // with objects that are not in front of the camera
   void draw_landscape(Machine const& machine, RiftCamera const& camera, Matrix const& matrix,
                       bool all_around);
   void draw_objects(Machine const& machine, RiftView const& view);
@@ -74,8 +77,15 @@ private:
                    Matrix const& matrix, bool all_around);
   void set_object_colors(Machine const& machine, unsigned program);
 
-  /** Part of the sky in the color of an object */
-  float fog_amount(float depth) const;
+  struct Haze
+  {
+    float fog;     // part of the sky in the color
+    float opacity; // 0 is not visible at all
+  };
+  Haze haze(RiftCamera const& camera, RiftObject const& object) const;
+
+  /** How many of the objects to show */
+  size_t object_count(RiftView const& view) const;
 
   void begin_picture(Machine const& machine);
   /** Corners are left, bottom, right, top in the space of the matrix */
@@ -102,7 +112,7 @@ private:
   unsigned m_block_framebuffer = 0; // for the large pixels of the C64 style
   unsigned m_block_color = 0;
   unsigned m_block_depth = 0;
-  bool m_original_distance = false;
+  ViewDistance m_view_distance = ViewDistance::FAR;
   bool m_c64_style = false;
   bool m_smooth_colors = false;
   bool m_grid_lines = true;

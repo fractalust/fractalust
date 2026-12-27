@@ -49,7 +49,7 @@ void Menu::show(Page page, int selected)
   case Page::MAIN:
     m_items = {"Resume", "Save...", "Load...",
                std::string("View distance: ") +
-                 (m_settings.original_distance ? "Original" : "Far"),
+                 std::string(info(m_settings.view_distance).label),
                std::string("Objects: ") + (m_settings.solid_objects ? "3D" : "Pictures"),
                std::string("Style: ") + (m_settings.c64_style ? "C64" : "Detailed"),
                std::string("Smooth colors: ") + (m_settings.smooth_colors ? "On" : "Off"),
@@ -99,7 +99,7 @@ void Menu::input(Input input)
   case Input::LEFT:
   case Input::RIGHT:
     if (m_page == Page::MAIN) {
-      toggle();
+      change(input == Input::RIGHT ? 1 : -1);
     }
     break;
   case Input::CONFIRM:
@@ -111,12 +111,19 @@ void Menu::input(Input input)
   }
 }
 
-/** Change the selected item of the main page, if it is a setting */
-void Menu::toggle()
+/** Change the selected item of the main page, if it is a setting. The step is 1 or
+    -1 and only matters for those with more than two values. */
+void Menu::change(int step)
 {
   bool* setting = nullptr;
   switch (m_selected) {
-  case DISTANCE: setting = &m_settings.original_distance; break;
+  case DISTANCE: {
+    int const count = static_cast<int>(VIEW_DISTANCES.size());
+    int const value = static_cast<int>(m_settings.view_distance);
+    m_settings.view_distance = static_cast<ViewDistance>((value + step + count) % count);
+    show(Page::MAIN, m_selected);
+    return;
+  }
   case OBJECTS: setting = &m_settings.solid_objects; break;
   case STYLE: setting = &m_settings.c64_style; break;
   case COLORS: setting = &m_settings.smooth_colors; break;
@@ -156,7 +163,7 @@ void Menu::confirm()
       case COLORS:
       case GRID:
       case SURROUNDINGS:
-      case AIM: toggle(); break;
+      case AIM: change(1); break;
       case SYMBOLS: show(Page::SYMBOLS); break;
       default: break;
       }

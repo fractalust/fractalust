@@ -71,6 +71,9 @@ public:
   /** Banks of fog in low places, they drift with the wind of rift_wind() */
   void set_ground_fog(bool fog) { m_ground_fog = fog; }
 
+  /** Variation in the color of the ground, by its slope. Not in the C64 style. */
+  void set_ground_texture(bool texture) { m_ground_texture = texture; }
+
   /** Small rocks on the ground near the camera, they make motion visible */
   void set_small_rocks(bool rocks) { m_small_rocks = rocks; }
 
@@ -175,6 +178,7 @@ private:
   bool m_haze = false;
   bool m_headlight = false;
   bool m_ground_fog = false;
+  bool m_ground_texture = false;
   bool m_small_rocks = false;
   int m_jagged = 0;
   bool m_solid_objects = false;

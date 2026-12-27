@@ -204,7 +204,9 @@ int main()
   press({DOWN, RIGHT});
   CHECK(settings.ground_fog && menu.items()[9] == "Ground fog: On");
   press({DOWN, RIGHT});
-  CHECK(settings.small_rocks && menu.items()[10] == "Small rocks: On");
+  CHECK(settings.ground_texture && menu.items()[10] == "Ground texture: On");
+  press({DOWN, RIGHT});
+  CHECK(settings.small_rocks && menu.items()[11] == "Small rocks: On");
   press({BACK, DOWN, CONFIRM, RIGHT});
   CHECK(menu.page() == Menu::Page::SOUND && settings.music && menu.items()[0] == "Music: On");
   press({DOWN, CONFIRM});

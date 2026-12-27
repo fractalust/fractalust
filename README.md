@@ -63,7 +63,7 @@ the original does not show yet. "View distance" in the menu changes that, from
 "Original" the landscape ends where it does in the game, has its two shades
 instead of fog, and only the hulk next to the rover is visible.
 
-Nine more settings in the menu change the look:
+Ten more settings in the menu change the look:
 
 - "Style: C64" draws the rift like the original, but still with smooth motion: the
   same large pixels, flat colors without light, and dotted ridge lines. Together
@@ -83,6 +83,8 @@ Nine more settings in the menu change the look:
 - "Ground fog: On" adds banks of fog in low places. They drift with the wind of
   "Atmosphere", see below, and faster in its gusts. In the C64 style they are a
   pattern of dots.
+- "Ground texture: On" gives the ground soft patches of slightly different color,
+  and slopes and mountains layers of rock. The C64 style stays as it is.
 - "Small rocks: On" scatters little rocks on the ground, visible only up close,
   fewer on slopes and none on mountains. They
   make it easier to see how fast the rover moves. They are only for show. In the

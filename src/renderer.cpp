@@ -197,7 +197,7 @@ void main()
 }
 )";
 
-// Fog in low places, inserted into the shaders of everything it can cover. The
+// Noise and fog in low places, inserted into the shaders of everything it can cover. The
 // density is added up on the way from the camera.
 constexpr char GROUND_FOG[] = R"(
 uniform bool ground_fog;
@@ -205,22 +205,30 @@ uniform vec3 fog_color;
 uniform vec4 fog_drift;     // of large and small banks
 uniform vec3 fog_camera;    // cells
 
-float fog_random(ivec2 pos)
+float noise_random(ivec2 pos)
 {
-  pos &= 63;                // so that the drift can start again
   uint n = uint(pos.x) * 0x9e3779b1u ^ uint(pos.y) * 0x85ebca77u;
   n = (n ^ n >> 15) * 0x2c1b3c6du;
   n = (n ^ n >> 12) * 0x297a2d39u;
   return float((n ^ n >> 15) & 0xffffu) / 65535.0;
 }
 
-float fog_noise(vec2 pos)
+// Smooth, 0 to 1. Repeats after mask + 1, or never with -1.
+float noise(vec2 pos, int mask)
 {
   ivec2 corner = ivec2(floor(pos));
   vec2 part = pos - vec2(corner);
   part *= part * (3.0 - 2.0 * part);
-  return mix(mix(fog_random(corner), fog_random(corner + ivec2(1, 0)), part.x),
-             mix(fog_random(corner + ivec2(0, 1)), fog_random(corner + 1), part.x), part.y);
+  ivec2 next = (corner + 1) & mask;
+  corner &= mask;
+  return mix(mix(noise_random(corner), noise_random(ivec2(next.x, corner.y)), part.x),
+             mix(noise_random(ivec2(corner.x, next.y)), noise_random(next), part.x), part.y);
+}
+
+// So that the drift can start again
+float fog_noise(vec2 pos)
+{
+  return noise(pos, 63);
 }
 
 // Part of the fog in the color of something at offset, cells from the camera
@@ -388,14 +396,14 @@ void main()
   vec4 form = rock_random(square + ivec2(7919, 104729));
   vec2 center = (vec2(square) + mix(vec2(0.1), vec2(0.9), place.xy)) / float(squares);
   float range = distance(center, origin);
-  if (form.x > 0.6 || range >= end) {
+  if (form.x > 0.45 || range >= end) {
     return;
   }
 
   // Most are on level ground, none on mountains. Those can be flat at the top, but
   // are higher than any ground, which ends at 63.
   vec3 ground = terrain_at(center);
-  float density = 0.6 * (1.0 - smoothstep(0.1, 0.55, length(ground.yz)));
+  float density = 0.45 * (1.0 - smoothstep(0.1, 0.55, length(ground.yz)));
   if (form.x >= density || ground.x > 64.0) {
     return;
   }
@@ -452,6 +460,7 @@ uniform bool grid_lines;
 uniform bool ground_light;
 uniform bool haze;
 uniform bool headlight;
+uniform bool ground_texture;
 uniform float eye_height;   // cells
 uniform vec2 forward;       // where the rover points to
 uniform bool blocks;        // the pixels are those of the C64
@@ -465,6 +474,42 @@ const vec2 LIGHT = vec2(-0.8, 0.6); // the side it comes from
 #ifdef ROCK
 flat in vec3 look;          // see the vertex shader
 in float rock_height;
+#else
+// Changes of the color, about -1 to 1. Each size disappears before it is too small
+// for the pixels.
+float texture_amount()
+{
+  vec2 place = position.xy + origin;
+  float pixel = max(length(dFdx(position.xy)), length(dFdy(position.xy)));
+  float pixel_height = fwidth(position.z);
+
+  // Patches of dust, from half of a cell to a few centimetres
+  float patches = 0.0;
+  float amount = 0.75;
+  float size = 1.7;
+  mat2 turn = mat2(0.8, 0.6, -0.6, 0.8); // hides the grid of the noise
+  for (int i = 0; i < 6; ++i) {
+    place = turn * place;
+    patches += amount * (1.0 - smoothstep(0.2, 0.6, pixel * size)) *
+               (2.0 * noise(place * size, -1) - 1.0);
+    amount *= 0.85;
+    size *= 2.7;
+  }
+
+  // Layers of rock at the same height, a bit bent
+  float height = position.z + 0.05 * noise((position.xy + origin) * 1.3, -1);
+  float layers = 0.0;
+  amount = 0.7;
+  size = 11.0;
+  for (int i = 0; i < 3; ++i) {
+    layers += amount * (1.0 - smoothstep(0.2, 0.6, pixel_height * size)) *
+              (2.0 * noise(vec2(height * size, float(i) * 7.0 + 0.5), -1) - 1.0);
+    amount *= 0.75;
+    size *= 2.3;
+  }
+  float steep = smoothstep(0.25, 0.9, length(slope));
+  return mix(patches, layers + 0.2 * patches, steep);
+}
 #endif
 
 void main()
@@ -490,6 +535,10 @@ void main()
     vec3 normal = normalize(cross(dFdx(position), dFdy(position)));
     normal *= sign(normal.z);
     shade *= 1.0 + 0.30 * dot(normal.xy, normalize(LIGHT));
+  }
+
+  if (ground_texture && !c64_style) {
+    shade *= 1.0 + 0.2 * clamp(texture_amount(), -1.0, 1.0);
   }
 #endif
 
@@ -1297,6 +1346,7 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
     glUniform1i(glGetUniformLocation(program, "ground_light"), m_ground_light);
     glUniform1i(glGetUniformLocation(program, "haze"), m_haze);
     glUniform1i(glGetUniformLocation(program, "headlight"), m_headlight);
+    glUniform1i(glGetUniformLocation(program, "ground_texture"), m_ground_texture);
     glUniform1f(glGetUniformLocation(program, "eye_height"),
                 static_cast<float>(camera.height / 128));
     glUniform2f(glGetUniformLocation(program, "forward"),

@@ -30,6 +30,7 @@ struct Settings
   int jagged = 0;                 // additional bumps, index of JAGGED_LABELS
   bool headlight = false;         // the rover lights the ground
   bool ground_fog = false;        // drifts with the wind
+  bool ground_texture = false;    // patches on the ground, layers on slopes
   bool small_rocks = false;       // on the ground near the rover
   bool music = false;             // in a rift, not from the game
   bool atmosphere = false;        // wind and distant noises in a rift

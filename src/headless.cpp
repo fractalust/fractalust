@@ -39,6 +39,9 @@ constexpr char USAGE[] =
   "  size:WIDTHxHEIGHT  Size of these screenshots, before the first one\n"
   "  distance:original or distance:far  View distance of these screenshots\n"
   "  objects:3d or objects:pictures  Saucers, hulks and robot of these screenshots\n"
+  "  style:c64 or style:detailed  Style of these screenshots\n"
+  "  colors-smooth:on or colors-smooth:off  Smooth colors of the landscape\n"
+  "  grid:on or grid:off  Grid lines of the landscape\n"
   "  around:black or around:rift  What vr: shows around the cockpit\n"
   "  menu:KEYS[:FILE.ppm]  Open the menu, use it with the keys u d l r (move)\n"
   "                  a (confirm) b (back) and write a screenshot. With vr: before\n"
@@ -82,6 +85,9 @@ GlOutput& gl_output()
   }
   static GlOutput output;
   output.renderer.set_original_distance(g_settings.original_distance);
+  output.renderer.set_c64_style(g_settings.c64_style);
+  output.renderer.set_smooth_colors(g_settings.smooth_colors);
+  output.renderer.set_grid_lines(g_settings.grid_lines);
   output.renderer.set_solid_objects(g_settings.solid_objects);
   output.renderer.set_black_surroundings(g_settings.black_surroundings);
   return output;
@@ -277,6 +283,16 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
       throw std::runtime_error("bad objects: " + arg);
     }
     g_settings.solid_objects = arg == "3d";
+  } else if (verb == "style") {
+    if (arg != "c64" && arg != "detailed") {
+      throw std::runtime_error("bad style: " + arg);
+    }
+    g_settings.c64_style = arg == "c64";
+  } else if (verb == "colors-smooth" || verb == "grid") {
+    if (arg != "on" && arg != "off") {
+      throw std::runtime_error("bad value for " + verb + ": " + arg);
+    }
+    (verb == "grid" ? g_settings.grid_lines : g_settings.smooth_colors) = arg == "on";
   } else if (verb == "around") {
     if (arg != "black" && arg != "rift") {
       throw std::runtime_error("bad surroundings: " + arg);

@@ -18,6 +18,8 @@ namespace {
 
 constexpr float VIEW_DISTANCE = 20; // cells
 constexpr float FOG_START = 6;
+constexpr int BLOCKS_X = VIEW_WIDTH / 4; // the game draws the view with pixels this wide
+constexpr int BLOCKS_Y = VIEW_HEIGHT;
 constexpr int INDICES_PER_CHUNK = (Landscape::CHUNK * Landscape::DETAIL) *
                                   (Landscape::CHUNK * Landscape::DETAIL) * 6;
 
@@ -190,36 +192,65 @@ uniform float view_distance;
 uniform float fog_start;
 uniform vec2 origin;
 uniform bool original_distance;
+uniform bool c64_style;     // no light
+uniform bool smooth_colors; // no light and no steps
+uniform bool grid_lines;
+uniform bool blocks;        // the pixels are those of the C64
 in vec3 position;
 in float depth;
 out vec4 color;
 void main()
 {
-  // Two shades by distance like in the game, with a soft transition
-  vec3 shade = mix(ground, ridge, smoothstep(2.5, 6.5, depth));
-
   // The game draws squares of cells around the one of the camera, 3 and 4 cells
   // wide to each side, see docs/engine.md
   vec2 cells = abs(position.xy + fract(origin) - 0.5) - 0.5;
   float ring = max(cells.x, cells.y);
-  if (original_distance) {
+
+  // Two shades by distance like in the game, with a soft transition if it is not
+  // to look the same
+  vec3 shade;
+  if (!smooth_colors && (original_distance || c64_style)) {
     shade = ring > 2.0 ? ridge : ground;
+  } else if (original_distance) {
+    shade = mix(ground, ridge, smoothstep(1.0, 3.5, depth));
+  } else {
+    shade = mix(ground, ridge, smoothstep(2.5, 6.5, depth));
   }
 
   // Some light from the side to give the mountains a shape
-  vec3 normal = normalize(cross(dFdx(position), dFdy(position)));
-  normal *= sign(normal.z);
-  shade *= 1.0 + 0.30 * dot(normal.xy, normalize(vec2(-0.8, 0.6)));
+  if (!smooth_colors && !c64_style) {
+    vec3 normal = normalize(cross(dFdx(position), dFdy(position)));
+    normal *= sign(normal.z);
+    shade *= 1.0 + 0.30 * dot(normal.xy, normalize(vec2(-0.8, 0.6)));
+  }
 
-  // Outlines of the cells, never more than half of the area
-  vec2 width = fwidth(position.xy);
-  vec2 line = abs(fract(position.xy + fract(origin) + 0.5) - 0.5) / max(width, 1e-5);
-  float outline = clamp(1.3 - min(line.x, line.y), 0.0, 1.0);
-  outline *= 1.0 - smoothstep(0.1, 0.4, max(width.x, width.y));
-  shade = mix(shade, ridge, outline);
+  // Outlines of the cells
+  vec2 line = abs(fract(position.xy + fract(origin) + 0.5) - 0.5);
+  if (grid_lines && blocks) {
+    // One dot per column like in the game: where the outline crosses it. So steep
+    // ones have gaps, and those straight ahead are not visible.
+    vec2 height = abs(dFdy(position.xy));
+    if (any(lessThan(line, 0.5 * height)) && max(height.x, height.y) < 1.0) {
+      shade = ridge;
+    }
+  } else if (grid_lines) {
+    // Never more than half of the area
+    vec2 width = fwidth(position.xy);
+    line /= max(width, 1e-5);
+    float outline = clamp(1.3 - min(line.x, line.y), 0.0, 1.0);
+    outline *= 1.0 - smoothstep(0.1, 0.4, max(width.x, width.y));
+    shade = mix(shade, ridge, outline);
+  }
 
   if (original_distance) {
     if (ring > 3.0) {
+      discard;
+    }
+    color = vec4(shade, 1.0);
+    return;
+  }
+  if (c64_style && !smooth_colors) {
+    if (depth > view_distance) {
       discard;
     }
     color = vec4(shade, 1.0);
@@ -265,6 +296,7 @@ uniform vec3 white;
 uniform vec3 sky;
 uniform float fog;
 uniform float dissolved;
+uniform bool c64_style;
 in vec2 uv;
 out vec4 color;             // premultiplied
 void main()
@@ -273,7 +305,18 @@ void main()
   if (fract(sin(dot(pixel, vec2(12.9898, 78.233))) * 43758.5453) < dissolved) {
     discard;
   }
-  vec4 part = texture(shapes, vec3(uv, shape));
+  vec4 part;
+  if (c64_style) { // one color for each pixel of the original
+    part = textureLod(shapes, vec3((pixel + 0.5) / vec2(24.0, 42.0), shape), 0.0);
+    if (part.a < 0.5) {
+      discard;
+    }
+    float most = max(part.r, max(part.g, part.b));
+    part = vec4(part.r == most, part.r < most && part.g == most,
+                part.r < most && part.g < most, 1.0);
+  } else {
+    part = texture(shapes, vec3(uv, shape));
+  }
   vec3 shade = part.r * black + part.g * object + part.b * white;
   color = vec4(mix(shade, sky * part.a, fog), part.a);
 }
@@ -379,7 +422,7 @@ unsigned compile(GLenum type, char const* source)
 }
 
 /** Part of the sky in the color, the same as in the shader of the landscape */
-float fog_amount(float depth)
+float smooth_fog(float depth)
 {
   float const t = std::clamp((depth - FOG_START) / (VIEW_DISTANCE - FOG_START), 0.0f, 1.0f);
   return t * t * (3 - 2 * t);
@@ -446,6 +489,27 @@ Renderer::Renderer()
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   glGenVertexArrays(1, &m_empty_vao);
 
+  glGenTextures(1, &m_block_color);
+  glBindTexture(GL_TEXTURE_2D, m_block_color);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, BLOCKS_X, BLOCKS_Y, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+               nullptr);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glGenRenderbuffers(1, &m_block_depth);
+  glBindRenderbuffer(GL_RENDERBUFFER, m_block_depth);
+  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, BLOCKS_X, BLOCKS_Y);
+  int previous = 0;
+  glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previous);
+  glGenFramebuffers(1, &m_block_framebuffer);
+  glBindFramebuffer(GL_FRAMEBUFFER, m_block_framebuffer);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_block_color, 0);
+  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_block_depth);
+  bool const complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+  glBindFramebuffer(GL_FRAMEBUFFER, static_cast<unsigned>(previous));
+  if (!complete) {
+    throw std::runtime_error("cannot create the framebuffer for the C64 style");
+  }
+
   // The same for each chunk, only the first vertex is different
   constexpr int QUADS = Landscape::CHUNK * Landscape::DETAIL;
   std::vector<uint32_t> indices;
@@ -477,6 +541,9 @@ Renderer::~Renderer()
     glDeleteBuffers(1, &model.vertices);
     glDeleteVertexArrays(1, &model.vao);
   }
+  glDeleteFramebuffers(1, &m_block_framebuffer);
+  glDeleteRenderbuffers(1, &m_block_depth);
+  glDeleteTextures(1, &m_block_color);
   glDeleteProgram(m_surroundings_program);
   glDeleteProgram(m_panel_program);
   glDeleteProgram(m_billboard_program);
@@ -490,6 +557,12 @@ Renderer::~Renderer()
   glDeleteProgram(m_object_program);
   glDeleteProgram(m_landscape_program);
   glDeleteProgram(m_picture_program);
+}
+
+float Renderer::fog_amount(float depth) const
+{
+  bool const none = m_original_distance || (m_c64_style && !m_smooth_colors);
+  return none ? 0 : smooth_fog(depth);
 }
 
 void Renderer::update_mesh(uint8_t const* ram)
@@ -559,6 +632,7 @@ void Renderer::set_object_colors(Machine const& machine, unsigned program)
                  to_rgb(machine.palette()[color]).data());
   };
   glUniform1i(glGetUniformLocation(program, "shapes"), 0);
+  glUniform1i(glGetUniformLocation(program, "c64_style"), m_c64_style);
   set_color("black", 0);
   set_color("white", 1);
   set_color("sky", rift_sky_color(machine.sys().ram));
@@ -597,7 +671,7 @@ void Renderer::draw_models(Machine const& machine, RiftView const& view, double 
     glUniform2f(uniform("lean"), place.lean_x, place.lean_y);
     glUniform1f(uniform("nearer"), place.nearer);
     glUniform1f(uniform("shape"), static_cast<float>(object.shape));
-    glUniform1f(uniform("fog"), m_original_distance ? 0.0f : fog_amount(place.depth));
+    glUniform1f(uniform("fog"), fog_amount(place.depth));
     glUniform1f(uniform("dissolved"), static_cast<float>(object.dissolved));
     set_color("object", object.color);
     Model const& model = m_models[static_cast<size_t>(object.shape)];
@@ -642,8 +716,7 @@ void Renderer::draw_objects(Machine const& machine, RiftView const& view)
                 sprite.top);
     glUniform1f(glGetUniformLocation(program, "z"), sprite.z);
     glUniform1f(glGetUniformLocation(program, "shape"), static_cast<float>(object->shape));
-    glUniform1f(glGetUniformLocation(program, "fog"),
-                m_original_distance ? 0.0f : fog_amount(sprite.depth));
+    glUniform1f(glGetUniformLocation(program, "fog"), fog_amount(sprite.depth));
     glUniform1f(glGetUniformLocation(program, "dissolved"),
                 static_cast<float>(object->dissolved));
     set_color("object", object->color);
@@ -692,7 +765,7 @@ void Renderer::draw_billboards(Machine const& machine, RiftView const& view, dou
                 (static_cast<float>(camera.x) - place.x) * half_width, SHAPE_HEIGHT * place.row);
     glUniform1f(uniform("nearer"), place.nearer);
     glUniform1f(uniform("shape"), static_cast<float>(object->shape));
-    glUniform1f(uniform("fog"), m_original_distance ? 0.0f : fog_amount(place.depth));
+    glUniform1f(uniform("fog"), fog_amount(place.depth));
     glUniform1f(uniform("dissolved"), static_cast<float>(object->dissolved));
     glUniform3fv(uniform("object"), 1, to_rgb(machine.palette()[object->color]).data());
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -730,6 +803,10 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
   glUniform1f(glGetUniformLocation(program, "view_distance"), VIEW_DISTANCE);
   glUniform1f(glGetUniformLocation(program, "fog_start"), FOG_START);
   glUniform1i(glGetUniformLocation(program, "original_distance"), m_original_distance);
+  glUniform1i(glGetUniformLocation(program, "c64_style"), m_c64_style);
+  glUniform1i(glGetUniformLocation(program, "smooth_colors"), m_smooth_colors);
+  glUniform1i(glGetUniformLocation(program, "grid_lines"), m_grid_lines);
+  glUniform1i(glGetUniformLocation(program, "blocks"), m_c64_style && !all_around);
 
   glBindVertexArray(m_vao);
   for (int y = 0; y < Landscape::CHUNKS_Y; ++y) {
@@ -848,13 +925,34 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view,
   if (view) {
     Matrix matrix{};
     rift_matrix(view->camera, matrix.data());
-    set_area({VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT});
-    glEnable(GL_SCISSOR_TEST);
+    int target = 0;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &target);
+    if (m_c64_style) {
+      glBindFramebuffer(GL_FRAMEBUFFER, m_block_framebuffer);
+      glViewport(0, 0, BLOCKS_X, BLOCKS_Y);
+    } else {
+      set_area({VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT});
+      glEnable(GL_SCISSOR_TEST);
+    }
     draw_landscape(machine, view->camera, matrix, false);
     if (m_solid_objects) {
       draw_models(machine, *view, time, matrix, false);
     } else {
       draw_objects(machine, *view);
+    }
+    if (m_c64_style) {
+      glBindFramebuffer(GL_FRAMEBUFFER, static_cast<unsigned>(target));
+      // Not glBlitFramebuffer(), that cannot scale into a multisampled window
+      set_area({VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT});
+      glUseProgram(m_panel_program);
+      glBindTexture(GL_TEXTURE_2D, m_block_color);
+      glUniform1i(glGetUniformLocation(m_panel_program, "panel"), 0);
+      glUniformMatrix4fv(glGetUniformLocation(m_panel_program, "matrix"), 1, GL_FALSE,
+                         IDENTITY.data());
+      glUniform4fv(glGetUniformLocation(m_panel_program, "corners"), 1, WHOLE_VIEWPORT.data());
+      glBindVertexArray(m_empty_vao);
+      glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+      glEnable(GL_SCISSOR_TEST);
     }
     draw_overlay(machine, view->camera, IDENTITY, WHOLE_VIEWPORT);
     glDisable(GL_SCISSOR_TEST);

@@ -7,7 +7,8 @@
 
 namespace {
 
-enum MainItem { RESUME, SAVE, LOAD, DISTANCE, OBJECTS, SYMBOLS, SURROUNDINGS, AIM };
+enum MainItem { RESUME, SAVE, LOAD, DISTANCE, OBJECTS, STYLE, COLORS, GRID, SYMBOLS,
+                SURROUNDINGS, AIM };
 
 } // namespace
 
@@ -50,6 +51,9 @@ void Menu::show(Page page, int selected)
                std::string("View distance: ") +
                  (m_settings.original_distance ? "Original" : "Far"),
                std::string("Objects: ") + (m_settings.solid_objects ? "3D" : "Pictures"),
+               std::string("Style: ") + (m_settings.c64_style ? "C64" : "Detailed"),
+               std::string("Smooth colors: ") + (m_settings.smooth_colors ? "On" : "Off"),
+               std::string("Grid lines: ") + (m_settings.grid_lines ? "On" : "Off"),
                "Symbols..."};
     if (m_vr) {
       m_items.push_back(std::string("Around cockpit: ") +
@@ -114,6 +118,9 @@ void Menu::toggle()
   switch (m_selected) {
   case DISTANCE: setting = &m_settings.original_distance; break;
   case OBJECTS: setting = &m_settings.solid_objects; break;
+  case STYLE: setting = &m_settings.c64_style; break;
+  case COLORS: setting = &m_settings.smooth_colors; break;
+  case GRID: setting = &m_settings.grid_lines; break;
   case SURROUNDINGS: setting = &m_settings.black_surroundings; break;
   case AIM: setting = &m_settings.head_aim; break;
   default: return;
@@ -145,6 +152,9 @@ void Menu::confirm()
       case LOAD: show(Page::LOAD); break;
       case DISTANCE:
       case OBJECTS:
+      case STYLE:
+      case COLORS:
+      case GRID:
       case SURROUNDINGS:
       case AIM: toggle(); break;
       case SYMBOLS: show(Page::SYMBOLS); break;

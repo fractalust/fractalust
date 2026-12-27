@@ -217,6 +217,11 @@ on top of them from the original picture:
 Sky, ground and ridge colors are taken from the game: `$FF8B` (`$FF6C` while
 `$FF6A` counts down a flash), color RAM and screen RAM of the view.
 
+The C64 style draws landscape and objects into a texture of 80x96 pixels, those of
+the game's view, and scales it up. An outline is one dot per column, where it
+crosses the column, so steep ones have gaps like in the game. Unlike there, an
+outline just behind a crest can be hidden.
+
 ## Solid models
 
 `src/models.cpp` makes a model from each shape, there is no other data for them.

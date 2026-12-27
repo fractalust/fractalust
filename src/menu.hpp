@@ -13,6 +13,9 @@ struct Settings
 {
   bool original_distance = false; // see only as far as in the original
   bool solid_objects = false;     // models instead of pictures
+  bool c64_style = false;         // flat colors and large pixels
+  bool smooth_colors = false;     // landscape without light and steps
+  bool grid_lines = true;         // outlines of the cells
   bool black_surroundings = false; // headset: see the rift only through the window
   bool head_aim = false;          // headset: aim where the head points
 };

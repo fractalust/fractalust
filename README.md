@@ -62,6 +62,16 @@ the original does not show yet. "View distance" in the menu changes that: with
 "Original" the landscape ends where it does in the game, has its two shades
 instead of fog, and only the hulk next to the rover is visible.
 
+Three more settings in the menu change the look:
+
+- "Style: C64" draws the rift like the original, but still with smooth motion: the
+  same large pixels, flat colors without light, and dotted ridge lines. Together
+  with "View distance: Original" it is closest to the C64. On a headset the
+  landscape has the flat colors, but not the large pixels.
+- "Smooth colors: On" removes the light and with it the structure of the
+  mountains. Colors only change gradually with the distance, also in the C64 style.
+- "Grid lines: Off" removes the outlines of the cells.
+
 ## Virtual reality
 
 `--vr` shows the game on a headset with OpenXR. Start SteamVR, Monado or WiVRn
@@ -99,7 +109,8 @@ Start on the gamepad or F10 stops the game and opens a menu:
   These are states of the whole machine, they work at any time, also in the
   middle of a fight. They can become unusable with a new version of this
   program, the game's own saves in the Scoutcraft do not.
-- View distance and Objects, see above. They are remembered.
+- View distance, Objects, Style, Smooth colors and Grid lines, see above. They
+  are remembered.
 - Symbols... explains the symbols on the modules and the displays of the rover.
   In a wide window that is also left and right of the menu.
 
@@ -184,7 +195,8 @@ repository:
     tools/terrain.py --map rift.bin
 
 `gl:FILE.ppm` instead of `shot:` gives a screenshot of the new graphics, with
-solid models after `objects:3d`. `vr:0,0,64:FILE.ppm` shows both eyes of a headset.
+solid models after `objects:3d`. `style:c64`, `colors-smooth:on` and `grid:off` are
+the other settings. `vr:0,0,64:FILE.ppm` shows both eyes of a headset.
 `menu:KEYS` uses the menu: `menu:daa` makes a new savegame in `SAVE_DIR`, and
 `menu:ddaa` loads the newest one, which is faster than playing to that point.
 

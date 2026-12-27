@@ -41,6 +41,16 @@ public:
   /** Show the landscape only as far as the original does, in its two shades */
   void set_original_distance(bool original) { m_original_distance = original; }
 
+  /** Draw the landscape and pictures of objects in the colors of the C64 without
+      light, and draw() also with its large pixels */
+  void set_c64_style(bool c64) { m_c64_style = c64; }
+
+  /** Colors change gradually with the distance only, without light or steps */
+  void set_smooth_colors(bool smooth) { m_smooth_colors = smooth; }
+
+  /** Show the outlines of the cells */
+  void set_grid_lines(bool lines) { m_grid_lines = lines; }
+
   /** Draw saucers, hulks and robot as solid models instead of pictures */
   void set_solid_objects(bool solid) { m_solid_objects = solid; }
 
@@ -64,6 +74,9 @@ private:
                    Matrix const& matrix, bool all_around);
   void set_object_colors(Machine const& machine, unsigned program);
 
+  /** Part of the sky in the color of an object */
+  float fog_amount(float depth) const;
+
   void begin_picture(Machine const& machine);
   /** Corners are left, bottom, right, top in the space of the matrix */
   void draw_picture(Area const& area, Matrix const& matrix, std::array<float, 4> const& corners);
@@ -86,7 +99,13 @@ private:
   unsigned m_vao = 0;
   unsigned m_heights = 0;
   unsigned m_indices = 0;
+  unsigned m_block_framebuffer = 0; // for the large pixels of the C64 style
+  unsigned m_block_color = 0;
+  unsigned m_block_depth = 0;
   bool m_original_distance = false;
+  bool m_c64_style = false;
+  bool m_smooth_colors = false;
+  bool m_grid_lines = true;
   bool m_solid_objects = false;
   bool m_black_surroundings = false;
   Landscape m_landscape;

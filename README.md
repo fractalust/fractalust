@@ -173,7 +173,9 @@ the picture of the left eye. See
 
 ## Menu
 
-Start on the gamepad or F10 stops the game and opens a menu:
+Start on the gamepad or F10 stops the game and opens a menu. Below it is a short
+explanation of the gamepad, with the buttons named as on the one used last. It is
+left out if the window is too small.
 
 - Save... makes a new savegame or overwrites one, Load... continues from there.
   These are states of the whole machine, they work at any time, also in the
@@ -279,6 +281,7 @@ solid models after `objects:3d`. `style:c64`, `colors-smooth:on`, `grid:off`,
 `size:1920x1080 picture:full` is the full window in that size. `vr:0,0,64:FILE.ppm` shows both eyes of a headset.
 `menu:KEYS` uses the menu: `menu:daa` makes a new savegame in `SAVE_DIR`, and
 `menu:ddaa` loads the newest one, which is faster than playing to that point.
+`padtype:ps5 menu::FILE.ppm` shows the menu with the buttons of that gamepad.
 
 The files on the disk:
 

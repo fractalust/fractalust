@@ -9,6 +9,7 @@
 
 #include "legend.hpp"
 #include "menu.hpp"
+#include "pad_labels.hpp"
 
 /** Draws the menu and the legend with OpenGL, in the font of the C64. Needs a
     current context for its whole life. */
@@ -19,6 +20,9 @@ public:
   ~Overlay();
   Overlay(Overlay const&) = delete;
   Overlay& operator=(Overlay const&) = delete;
+
+  /** The gamepad to explain on the main page of the menu */
+  void set_pad_labels(PadLabels const& labels) { m_pad_labels = labels; }
 
   /** Draw over a finished picture in a window of the given size */
   void draw(Menu const& menu, Machine const& machine, int width, int height);
@@ -51,6 +55,19 @@ private:
              bool measure);
   /** Both parts of the legend on a background, false if there is not enough space */
   bool legends(Panel const& left, Panel const& right, int height, Color const& background);
+  /** A box with a frame around it */
+  void box(Panel const& panel, int scale);
+
+  // Buttons of the gamepad, PAD_GLYPH * scale high. Return the width.
+  int face_button(int x, int y, int scale, SDL_GamepadButtonLabel label);
+  int stick(int x, int y, int scale, char side);
+  int dpad(int x, int y, int scale);
+  int named_button(int x, int y, int scale, std::string_view name);
+  void disc(int x, int y, int scale, int radius, Color const& color);
+  void letter(int x, int y, int scale, std::array<uint8_t, 7> const& rows, Color const& color);
+
+  /** Explains the gamepad, only measures the height if asked to */
+  int gamepad(Menu const& menu, int x, int y, int width, int scale, bool measure);
   void menu(Menu const& menu, int width, int height);
   void flush(int width, int height);
 
@@ -60,6 +77,7 @@ private:
   unsigned m_buffer = 0;
   unsigned m_target = 0; // for draw_texture()
   unsigned m_framebuffer = 0;
+  PadLabels m_pad_labels;
   std::optional<Icons> m_icons;
   bool m_texture_has_icons = false;
   bool m_texture_ready = false;

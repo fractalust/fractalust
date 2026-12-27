@@ -20,6 +20,7 @@
 #include "machine.hpp"
 #include "menu.hpp"
 #include "overlay.hpp"
+#include "pad_labels.hpp"
 #include "renderer.hpp"
 
 namespace {
@@ -60,6 +61,7 @@ constexpr char USAGE[] =
   "  menu:KEYS[:FILE.ppm]  Open the menu, use it with the keys u d l r (move)\n"
   "                  a (confirm) b (back) and write a screenshot. With vr: before\n"
   "                  FILE it is one of vr:0,0,64\n"
+  "  padtype:TYPE    Gamepad that the menu explains, a name of SDL like ps5\n"
   "  ram:FILE        Write the 64 KiB RAM\n"
   "  trace:SECONDS:FILE  Run and record the executed code, see trace.hpp\n"
   "  colors:N        Fail unless the screen has at least N colors\n";
@@ -91,6 +93,7 @@ struct GlOutput
 };
 
 Settings g_settings;
+SDL_GamepadType g_pad_type = SDL_GAMEPAD_TYPE_UNKNOWN;
 Minimap g_minimap = Minimap::OFF; // as if its button was held
 
 constexpr int SAMPLE_RATE = 44100;
@@ -203,6 +206,7 @@ void write_gl_ppm(Machine const& machine, std::string const& path, Menu const* m
   int const height = GlOutput::height;
   output.renderer.draw(machine, view, machine.time(), width, height);
   if (menu) {
+    output.overlay.set_pad_labels(pad_labels(g_pad_type));
     output.overlay.draw(*menu, machine, width, height);
   }
   GlImage image;
@@ -226,6 +230,7 @@ void write_vr_ppm(Machine const& machine, std::string const& head, std::string c
   if (machine.in_rift()) {
     view = machine.rift_frame().view;
   }
+  output.overlay.set_pad_labels(pad_labels(g_pad_type));
   unsigned const texture = menu ? output.overlay.draw_texture(*menu, machine) : 0;
   int const width = GlOutput::width;
   int const height = GlOutput::height;
@@ -401,6 +406,11 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
     g_settings.black_surroundings = arg == "black";
   } else if (verb == "menu") {
     use_menu(machine, save_dir, arg);
+  } else if (verb == "padtype") {
+    g_pad_type = SDL_GetGamepadTypeFromString(arg.c_str());
+    if (g_pad_type == SDL_GAMEPAD_TYPE_UNKNOWN) {
+      throw std::runtime_error("unknown gamepad: " + arg);
+    }
   } else if (verb == "ram") {
     std::ofstream(arg, std::ios::binary)
       .write(reinterpret_cast<char const*>(machine.sys().ram), sizeof(machine.sys().ram));

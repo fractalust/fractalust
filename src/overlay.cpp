@@ -27,6 +27,8 @@ constexpr std::array<float, 4> FRAME = {0.44f, 0.43f, 0.92f, 1};
 constexpr std::array<float, 4> BACKGROUND = {0, 0, 0, 0.92f};
 constexpr std::array<float, 4> SHADE = {0, 0, 0, 0.45f};
 constexpr std::array<float, 4> LEGEND_SHADE = {0, 0, 0, 0.6f}; // in addition
+constexpr std::array<float, 4> BLACK = {0, 0, 0, 1};
+constexpr std::array<float, 4> BUTTON = {0.35f, 0.36f, 0.42f, 1};
 constexpr std::array<float, 4> TRANSPARENT = {0, 0, 0, 0};
 
 constexpr char VERTEX[] = R"(#version 330 core
@@ -54,6 +56,43 @@ void main()
   color = vec4(shade.rgb, shade.a * texture(glyphs, glyph).r);
 }
 )";
+
+constexpr int PAD_GLYPH = 11; // pixels
+
+/** Rows of 5 pixels, highest bit of them is left */
+using Letter = std::array<uint8_t, 7>;
+constexpr Letter LETTER_L = {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1f};
+constexpr Letter LETTER_R = {0x1e, 0x11, 0x11, 0x1e, 0x14, 0x12, 0x11};
+
+struct FaceButton
+{
+  Letter letter;
+  std::array<float, 4> color;
+};
+
+FaceButton face_button_info(SDL_GamepadButtonLabel label)
+{
+  switch (label) {
+  case SDL_GAMEPAD_BUTTON_LABEL_A:
+    return {{0x0e, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11}, {0.10f, 0.50f, 0.16f, 1}};
+  case SDL_GAMEPAD_BUTTON_LABEL_B:
+    return {{0x1e, 0x11, 0x11, 0x1e, 0x11, 0x11, 0x1e}, {0.70f, 0.14f, 0.12f, 1}};
+  case SDL_GAMEPAD_BUTTON_LABEL_X:
+    return {{0x11, 0x11, 0x0a, 0x04, 0x0a, 0x11, 0x11}, {0.12f, 0.34f, 0.78f, 1}};
+  case SDL_GAMEPAD_BUTTON_LABEL_Y:
+    return {{0x11, 0x11, 0x0a, 0x04, 0x04, 0x04, 0x04}, {0.66f, 0.48f, 0.05f, 1}};
+  case SDL_GAMEPAD_BUTTON_LABEL_CROSS:
+    return {{0x00, 0x11, 0x0a, 0x04, 0x0a, 0x11, 0x00}, {0.22f, 0.36f, 0.74f, 1}};
+  case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE:
+    return {{0x00, 0x0e, 0x11, 0x11, 0x11, 0x0e, 0x00}, {0.70f, 0.16f, 0.18f, 1}};
+  case SDL_GAMEPAD_BUTTON_LABEL_SQUARE:
+    return {{0x00, 0x1f, 0x11, 0x11, 0x11, 0x1f, 0x00}, {0.66f, 0.28f, 0.54f, 1}};
+  case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE:
+    return {{0x00, 0x04, 0x0a, 0x0a, 0x11, 0x1f, 0x00}, {0.08f, 0.50f, 0.42f, 1}};
+  default:
+    return {{}, BUTTON};
+  }
+}
 
 /** Screen code in the character set with lower case letters */
 int screen_code(int c)
@@ -244,6 +283,120 @@ bool Overlay::legends(Panel const& left, Panel const& right, int height,
   return false;
 }
 
+void Overlay::box(Panel const& panel, int scale)
+{
+  int const frame = scale * 2;
+  rectangle(panel.x - frame, panel.y - frame, panel.width + frame * 2, panel.height + frame * 2,
+            FRAME);
+  rectangle(panel.x, panel.y, panel.width, panel.height, BLACK);
+}
+
+void Overlay::disc(int x, int y, int scale, int radius, Color const& color)
+{
+  constexpr int CENTER = PAD_GLYPH / 2;
+  for (int dy = -radius; dy <= radius; ++dy) {
+    // A bit larger than the radius to not end in a single pixel
+    int const dx = static_cast<int>(std::sqrt(radius * radius + radius - 1 - dy * dy));
+    rectangle(x + (CENTER - dx) * scale, y + (CENTER + dy) * scale, (2 * dx + 1) * scale, scale,
+              color);
+  }
+}
+
+void Overlay::letter(int x, int y, int scale, std::array<uint8_t, 7> const& rows,
+                     Color const& color)
+{
+  for (int row = 0; row < 7; ++row) {
+    for (int column = 0; column < 5; ++column) {
+      if (rows[static_cast<size_t>(row)] & 0x10 >> column) {
+        rectangle(x + (3 + column) * scale, y + (2 + row) * scale, scale, scale, color);
+      }
+    }
+  }
+}
+
+int Overlay::face_button(int x, int y, int scale, SDL_GamepadButtonLabel label)
+{
+  FaceButton const info = face_button_info(label);
+  disc(x, y, scale, 5, m_pad_labels.colored ? info.color : BUTTON);
+  letter(x, y, scale, info.letter, WHITE);
+  return PAD_GLYPH * scale;
+}
+
+int Overlay::stick(int x, int y, int scale, char side)
+{
+  disc(x, y, scale, 5, TEXT);
+  disc(x, y, scale, 4, BLACK);
+  letter(x, y, scale, side == 'L' ? LETTER_L : LETTER_R, WHITE);
+  return PAD_GLYPH * scale;
+}
+
+int Overlay::dpad(int x, int y, int scale)
+{
+  rectangle(x + 4 * scale, y, 3 * scale, PAD_GLYPH * scale, TEXT);
+  rectangle(x, y + 4 * scale, PAD_GLYPH * scale, 3 * scale, TEXT);
+  return PAD_GLYPH * scale;
+}
+
+int Overlay::named_button(int x, int y, int scale, std::string_view name)
+{
+  int const width = static_cast<int>(name.size()) * GLYPH * scale + 3 * scale;
+  int const height = PAD_GLYPH * scale;
+  rectangle(x + scale, y, width - 2 * scale, height, BUTTON);
+  rectangle(x, y + scale, width, height - 2 * scale, BUTTON);
+  text(x + 2 * scale, y + 2 * scale, scale, name, WHITE);
+  return width;
+}
+
+int Overlay::gamepad(Menu const& menu, int x, int y, int width, int scale, bool measure)
+{
+  int const size = GLYPH * scale;
+  int const row = (PAD_GLYPH + 2) * scale;
+  int const rows =
+    7 + (menu.settings().minimap != Minimap::OFF ? 1 : 0) + (menu.has_headset() ? 1 : 0);
+  int const height = size * 3 + size / 2 + rows * row;
+  if (measure) {
+    return height;
+  }
+
+  box({x, y, width, height}, scale);
+  y += size;
+  int const left = x + size;
+  text(left, y, scale, "GAMEPAD", HEADING);
+  y += size + size / 2;
+  // The text is behind the widest buttons, of 7 letters
+  auto const line = [&](std::string_view description) {
+    text(x + size * 9 + size / 2, y + 2 * scale, scale, description, TEXT);
+    y += row;
+  };
+  int const gap = 2 * scale;
+
+  stick(left, y, scale, 'L');
+  line("Drive and turn");
+  stick(left, y, scale, 'R');
+  line("Aim");
+  int next = left + face_button(left, y, scale, m_pad_labels.south) + gap;
+  next += named_button(next, y, scale, m_pad_labels.shoulder) + gap;
+  named_button(next, y, scale, m_pad_labels.trigger);
+  line("Shoot");
+  dpad(left, y, scale);
+  line("Cockpit: select");
+  face_button(left, y, scale, m_pad_labels.west);
+  line("Cockpit: press");
+  if (menu.settings().minimap != Minimap::OFF) {
+    face_button(left, y, scale, m_pad_labels.north);
+    line("Hold: orbit photo");
+  }
+  named_button(left, y, scale, m_pad_labels.back);
+  line("New/old graphics");
+  named_button(left, y, scale, m_pad_labels.start);
+  line("Menu");
+  if (menu.has_headset()) {
+    stick(left, y, scale, 'R');
+    line("Press: recenter");
+  }
+  return height;
+}
+
 void Overlay::menu(Menu const& menu, int width, int height)
 {
   constexpr int MAX_ROWS = 18;
@@ -265,8 +418,16 @@ void Overlay::menu(Menu const& menu, int width, int height)
   int const box_height = size * 4 + (rows + static_cast<int>(message.size())) * row;
   int const x = (width - box_width) / 2;
   int y = (height - box_height) / 2;
-  rectangle(x - scale * 2, y - scale * 2, box_width + scale * 4, box_height + scale * 4, FRAME);
-  rectangle(x, y, box_width, box_height, {0, 0, 0, 1});
+  if (menu.page() == Menu::Page::MAIN) {
+    // Below the menu, if there is enough space
+    int const gap = size;
+    int const total = box_height + gap + gamepad(menu, x, 0, box_width, scale, true);
+    if (total + scale * 4 <= height) {
+      y = (height - total) / 2;
+      gamepad(menu, x, y + box_height + gap, box_width, scale, false);
+    }
+  }
+  box({x, y, box_width, box_height}, scale);
   y += size;
   text(x + size, y, scale, menu.title(), HEADING);
   y += size * 2;

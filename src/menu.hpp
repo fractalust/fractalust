@@ -65,6 +65,8 @@ public:
   bool quit_requested() const { return m_quit; }
 
   Page page() const { return m_page; }
+  Settings const& settings() const { return m_settings; }
+  bool has_headset() const { return m_vr; }
   std::string title() const;
   std::vector<std::string> const& items() const { return m_items; }
   int selected() const { return m_selected; }

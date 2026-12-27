@@ -24,6 +24,7 @@
 #include "machine.hpp"
 #include "menu.hpp"
 #include "overlay.hpp"
+#include "pad_labels.hpp"
 #include "renderer.hpp"
 #include "vr.hpp"
 
@@ -360,6 +361,8 @@ private:
   void handle_event(SDL_Event const& event);
   void handle_menu_event(SDL_Event const& event);
   void open_menu();
+  /** The last one used, null if there is none */
+  SDL_Gamepad* current_gamepad() const;
   void set_fullscreen(bool fullscreen);
   void after_menu();
   /** Its button is held in a rift, on the keyboard or any gamepad */
@@ -394,6 +397,7 @@ private:
   RiftMotion m_motion;
   double m_clock = 0; // emulated time as shown
   std::vector<Handle<SDL_Gamepad>> m_gamepads;
+  SDL_JoystickID m_last_gamepad = 0;
 };
 
 std::string default_save_dir()
@@ -475,6 +479,16 @@ void App::open_menu()
   m_menu.open();
 }
 
+SDL_Gamepad* App::current_gamepad() const
+{
+  for (auto const& pad : m_gamepads) {
+    if (SDL_GetGamepadID(pad.get()) == m_last_gamepad) {
+      return pad.get();
+    }
+  }
+  return m_gamepads.empty() ? nullptr : m_gamepads.front().get();
+}
+
 void App::set_fullscreen(bool fullscreen)
 {
   if (!SDL_SetWindowFullscreen(m_window.get(), fullscreen)) {
@@ -542,6 +556,9 @@ void App::handle_menu_event(SDL_Event const& event)
 
 void App::handle_event(SDL_Event const& event)
 {
+  if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+    m_last_gamepad = event.gbutton.which;
+  }
   bool const toggles_fullscreen =
     event.type == SDL_EVENT_KEY_DOWN &&
     (event.key.key == SDLK_F11 ||
@@ -754,6 +771,9 @@ void App::draw(double elapsed, std::optional<vr::Eyes> const& eyes)
   m_renderer.set_small_rocks(m_settings.small_rocks);
   m_renderer.set_solid_objects(m_settings.solid_objects);
   m_renderer.set_black_surroundings(m_settings.black_surroundings);
+  if (m_menu.is_open()) {
+    m_overlay.set_pad_labels(pad_labels(current_gamepad()));
+  }
   if (eyes) {
     draw_vr(view, *eyes, width, height);
   } else {

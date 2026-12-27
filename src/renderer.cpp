@@ -368,18 +368,23 @@ vec3 add_rocks(vec3 shade, vec3 base, int squares, float end, float pixel)
   const float MAX_HEIGHT = 0.17;  // of a square
   float scale = float(squares);
   pixel *= scale;
-  float visible = (1.0 - smoothstep(0.4 * end, end, depth)) *
-                  (1.0 - smoothstep(0.5, 1.0, length(slope))) *
-                  (1.0 - smoothstep(0.1, 0.3, pixel));
-  if (visible <= 0.0) {
-    return shade;
-  }
 
   // The ground is flat here, with the slope of the landscape
   vec3 to_eye = eye - position;
   float range = max(length(to_eye.xy), 1e-4);
   vec2 dir = to_eye.xy / range;
-  float rise = max((to_eye.z - dot(slope, to_eye.xy)) / range, 0.03);
+  float rise = (to_eye.z - dot(slope, to_eye.xy)) / range;
+
+  // They fade out before they are too small for the pixels, which would flicker, and
+  // where the ground is seen from the side: many would be behind each other
+  float visible = (1.0 - smoothstep(0.3 * end, end, depth)) *
+                  (1.0 - smoothstep(0.5, 1.0, length(slope))) *
+                  (blocks ? 1.0 - smoothstep(0.1, 0.4, pixel)
+                          : 1.0 - smoothstep(0.015, 0.05, pixel)) *
+                  smoothstep(0.035, 0.08, rise);
+  if (visible <= 0.0) {
+    return shade;
+  }
 
   vec2 start = (position.xy + fract(origin)) * scale;
   ivec2 first = ivec2(floor(origin)) * squares;
@@ -394,7 +399,7 @@ vec3 add_rocks(vec3 shade, vec3 base, int squares, float end, float pixel)
   for (int i = 0; i < STEPS; ++i) {
     vec4 place = rock_random(first + square);
     vec4 form = rock_random(first + square + ivec2(7919, 104729));
-    if (form.x < 0.6) {
+    if (form.x < 0.5) {
       vec2 size = mix(0.09, 0.22, place.z * place.z) * vec2(1.0, mix(0.6, 1.0, form.y));
       float height = size.x * mix(0.5, 0.77, form.z);
       vec2 offset = start - vec2(square) - mix(vec2(0.25), vec2(0.75), place.xy);
@@ -403,7 +408,7 @@ vec3 add_rocks(vec3 shade, vec3 base, int squares, float end, float pixel)
 
       if (i == 0 && !flat_colors) {
         float shadow = length(turn * (offset + LIGHT * 0.4 * height) / size);
-        shade *= 1.0 - 0.45 * visible * (1.0 - smoothstep(0.8, 1.3, shadow));
+        shade *= 1.0 - 0.25 * visible * (1.0 - smoothstep(0.8, 1.3, shadow));
       }
 
       // With the rock as a sphere of size 1
@@ -414,9 +419,10 @@ vec3 add_rocks(vec3 shade, vec3 base, int squares, float end, float pixel)
       float distance_to_ray = length(from + middle * ray);
       float cover = clamp((1.0 - distance_to_ray) * size.y / pixel + 0.5, 0.0, 1.0);
       if (cover > 0.0) {
-        cover *= visible;
-        if (flat_colors) {
-          shade = mix(shade, ridge, blocks ? step(0.5, cover) : cover);
+        if (blocks) { // no colors in between, so one after the other disappears
+          shade = cover > 0.5 && visible > form.y ? ridge : shade;
+        } else if (flat_colors) {
+          shade = mix(shade, ridge, 0.6 * cover * visible);
         } else {
           float b = dot(from, ray);
           float t = (-b + sqrt(max(b * b - a * (dot(from, from) - 1.0), 0.0))) / a;
@@ -425,9 +431,9 @@ vec3 add_rocks(vec3 shade, vec3 base, int squares, float end, float pixel)
           // Some flat faces instead of a smooth ball
           normal = normalize(mix(normal, floor(normal * 1.5 + form.yzw) + 0.5 - form.yzw / 1.5,
                                  0.35));
-          float light = 0.55 + 0.75 * max(dot(normal, normalize(vec3(LIGHT, 0.9))), 0.0);
-          vec3 rock = mix(base, ridge, 0.5 * form.w) * mix(0.8, 1.25, form.y);
-          shade = mix(shade, rock * light, cover);
+          float light = 0.72 + 0.42 * max(dot(normal, normalize(vec3(LIGHT, 0.9))), 0.0);
+          vec3 rock = mix(base, ridge, 0.25 * form.w) * mix(0.88, 1.12, form.y);
+          shade = mix(shade, rock * light, cover * visible);
         }
       }
     }
@@ -503,8 +509,12 @@ void main()
 
   if (small_rocks) {
     float pixel = sqrt(abs(dot(cross(dFdx(position), dFdy(position)), normalize(eye - position))));
-    shade = add_rocks(shade, base, 48, 0.8, pixel);
-    shade = add_rocks(shade, base, 15, 1.8, pixel);
+    if (blocks) { // smaller ones would be lost between the pixels
+      shade = add_rocks(shade, base, 24, 1.0, pixel);
+    } else {
+      shade = add_rocks(shade, base, 110, 0.5, pixel);
+      shade = add_rocks(shade, base, 40, 1.0, pixel);
+    }
   }
 
   if (haze) {

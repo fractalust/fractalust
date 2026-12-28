@@ -1213,6 +1213,246 @@ void main()
 }
 )";
 
+// 3D cockpit interior structure (seat space metres)
+constexpr char COCKPIT_VERTEX[] = R"(#version 330 core
+layout(location = 0) in vec3 pos;
+layout(location = 1) in vec3 norm;
+layout(location = 2) in vec3 albedo;
+layout(location = 3) in vec4 material; // rough, metal, ao, emissive
+layout(location = 4) in vec2 panel_uv;
+uniform mat4 vp;
+uniform mat4 model;
+out vec3 seat_pos;
+out vec3 seat_normal;
+out vec3 base_color;
+out vec4 mat;
+out vec2 uv;
+void main()
+{
+  vec4 world = model * vec4(pos, 1.0);
+  gl_Position = vp * world;
+  seat_pos = world.xyz;
+  seat_normal = normalize(mat3(model) * norm);
+  base_color = albedo;
+  mat = material;
+  uv = panel_uv;
+}
+)";
+
+constexpr char COCKPIT_FRAGMENT[] = R"(#version 330 core
+uniform vec3 sun_dir;       // toward the sun/moon in seat space
+uniform vec3 sunlight;
+uniform vec3 sky_color;
+uniform vec3 ground_color;
+uniform vec3 flash_color;
+uniform vec3 eye_pos;       // in seat space
+uniform float attack;
+uniform float headlight;
+uniform float time;
+in vec3 seat_pos;
+in vec3 seat_normal;
+in vec3 base_color;
+in vec4 mat;
+in vec2 uv;
+out vec4 color;
+
+float hash21(vec2 p)
+{
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float value_noise(vec2 p)
+{
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f *= f * (3.0 - 2.0 * f);
+  return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+             mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+void main()
+{
+  // Dynamic emissive indicator channels
+  if (mat.w > 2.5) { // headlight switch lamp
+    vec3 lamp = mix(vec3(0.14, 0.11, 0.07), vec3(1.0, 0.94, 0.72), headlight);
+    color = vec4(lamp, 1.0);
+    return;
+  }
+  if (mat.w > 1.5) { // tactical alert strip: calm cyan or pulsing red under attack
+    float pulse = 0.55 + 0.45 * sin(time * 8.0);
+    vec3 calm = vec3(0.16, 0.52, 0.62);
+    vec3 alert = vec3(1.0, 0.16, 0.08) * (0.45 + 0.55 * pulse);
+    color = vec4(mix(calm, alert, attack), 1.0);
+    return;
+  }
+
+  vec3 n = normalize(seat_normal);
+  if (!gl_FrontFacing) {
+    n = -n;
+  }
+  vec3 v = normalize(eye_pos - seat_pos);
+
+  // Subtle brushed metal / industrial paint micro-texture so surfaces look machined
+  float grain = value_noise(uv * vec2(28.0, 95.0)) * 0.6 +
+                value_noise(uv * vec2(9.0, 9.0) + seat_pos.xy * 7.0) * 0.4;
+  vec3 albedo = base_color * (0.90 + 0.18 * grain);
+  float rough = clamp(mat.x + (grain - 0.5) * 0.08, 0.12, 0.96);
+  float metal = mat.y;
+  float ao = mat.z;
+
+  // How much external light reaches this spot through the front & side windows
+  float window_reach = smoothstep(0.65, -0.55, seat_pos.z) * 0.75 + 0.25;
+
+  // External hemisphere ambient from planet sky and ground
+  vec3 hemi = mix(ground_color * 0.45, sky_color * 0.75, 0.5 + 0.5 * n.y);
+  vec3 ambient = albedo * (hemi * sunlight * window_reach * 0.55 + vec3(0.032, 0.038, 0.048));
+
+  // Directional sunlight / moonlight sweeping across the cockpit as the rover turns
+  float ndl = max(dot(n, sun_dir), 0.0);
+  // Windows admit sun mostly from front & sides
+  float sun_entry = smoothstep(-0.35, 0.55, -sun_dir.z + 0.35 * abs(sun_dir.x) + 0.35 * sun_dir.y);
+  vec3 h_sun = normalize(sun_dir + v);
+  float spec_pow = mix(96.0, 10.0, rough);
+  float sun_spec = pow(max(dot(n, h_sun), 0.0), spec_pow) * mix(0.18, 0.65, metal);
+  vec3 direct = (albedo * (1.0 - 0.45 * metal) * ndl + mix(vec3(1.0), albedo, metal) * sun_spec) *
+                sunlight * sun_entry * window_reach * 0.85;
+
+  // Soft interior glow from the 6 overhead CRT monitors & lower backlit console
+  vec3 to_crt = vec3(clamp(seat_pos.x, -0.55, 0.55), 0.31, -0.78) - seat_pos;
+  float d_crt = length(to_crt) + 0.18;
+  float crt_diff = max(dot(n, to_crt / length(to_crt + 1e-4)), 0.0);
+  vec3 crt_glow = vec3(0.28, 0.48, 0.62) * (0.22 + 0.42 * crt_diff) / (d_crt * d_crt + 0.12);
+
+  vec3 to_dash = vec3(clamp(seat_pos.x, -0.55, 0.55), -0.32, -0.78) - seat_pos;
+  float d_dash = length(to_dash) + 0.18;
+  float dash_diff = max(dot(n, to_dash / length(to_dash + 1e-4)), 0.0);
+  vec3 dash_color = mix(vec3(0.24, 0.42, 0.54), vec3(0.68, 0.20, 0.14), attack * 0.55);
+  vec3 dash_glow = dash_color * (0.18 + 0.38 * dash_diff) / (d_dash * d_dash + 0.14);
+
+  // Soft overhead cabin utility dome light (gently illuminates seat & rear RT-Robot hatch)
+  vec3 to_dome = vec3(0.0, 0.50, 0.02) - seat_pos;
+  float d_dome = length(to_dome) + 0.25;
+  float dome_diff = max(dot(n, to_dome / length(to_dome + 1e-4)), 0.0);
+  vec3 dome_glow = vec3(0.22, 0.32, 0.40) * (0.20 + 0.55 * dome_diff) / (d_dome * d_dome + 0.25);
+
+  // Subtle rim highlight from windshield skylight for crisp silhouette edges
+  float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+  vec3 rim = sky_color * sunlight * fresnel * window_reach * mix(0.08, 0.24, metal);
+
+  // Explosion / weapon sky flash spilling into the cockpit
+  float front_facing = max(dot(n, vec3(0.0, 0.0, 1.0)), 0.0) * 0.5 + 0.5;
+  vec3 flash = albedo * flash_color * front_facing * window_reach * 0.65;
+
+  vec3 shade = (ambient + direct + albedo * (crt_glow + dash_glow + dome_glow) * 0.58 + rim + flash) * ao;
+  if (mat.w > 0.0) {
+    shade = mix(shade, base_color * 1.15, clamp(mat.w, 0.0, 1.0));
+  }
+  color = vec4(shade, 1.0);
+}
+)";
+
+// Live C64 displays embedded inside the 3D cockpit (6 CRTs, message LCD, 6 module bays, 4 lamps)
+constexpr char COCKPIT_SCREEN_VERTEX[] = R"(#version 330 core
+layout(location = 0) in vec3 pos;
+layout(location = 1) in vec2 tex_uv;
+layout(location = 2) in vec4 rect;
+layout(location = 3) in float screen_kind;
+uniform mat4 vp;
+out vec2 uv;
+out vec4 area;
+flat out float kind;
+void main()
+{
+  gl_Position = vp * vec4(pos, 1.0);
+  uv = tex_uv;
+  area = rect;
+  kind = screen_kind;
+}
+)";
+
+constexpr char COCKPIT_SCREEN_FRAGMENT[] = R"(#version 330 core
+uniform usampler2D picture;
+uniform vec3 palette[16];
+uniform vec3 sky_color;
+uniform vec3 sunlight;
+in vec2 uv;
+in vec4 area;
+flat in float kind;
+out vec4 color;
+
+uint fetch(vec2 pos)
+{
+  vec2 clamped = clamp(pos, vec2(0.0), area.zw - 0.01);
+  return texelFetch(picture, ivec2(area.xy + clamped), 0).r & 15u;
+}
+
+void main()
+{
+  vec2 pos = clamp(uv * area.zw, vec2(0.0), area.zw - 0.01);
+  // Crisp edge-antialiased C64 pixels even at oblique 3D angles
+  vec2 part = clamp((fract(pos - 0.5) - 0.5) / max(fwidth(pos), 1e-5) + 0.5, 0.0, 1.0);
+  vec2 first = clamp(floor(pos - 0.5) + 0.5, vec2(0.5), area.zw - 0.5);
+  vec2 second = clamp(floor(pos - 0.5) + 1.5, vec2(0.5), area.zw - 0.5);
+  vec3 above = mix(palette[fetch(first)], palette[fetch(vec2(second.x, first.y))], part.x);
+  vec3 below = mix(palette[fetch(vec2(first.x, second.y))], palette[fetch(second)], part.x);
+  vec3 shade = mix(above, below, part.y);
+
+  vec2 edge = abs(uv * 2.0 - 1.0);
+  if (kind < 0.5) {
+    // Overhead CRT monitors: subtle phosphor scanlines, curved edge vignette, faint glass sheen
+    float scan = 0.94 + 0.06 * cos(pos.y * 6.2831853);
+    float vig = 1.0 - 0.14 * dot(edge * edge, edge * edge);
+    vec3 glass_glint = sky_color * sunlight * (0.025 + 0.025 * (1.0 - uv.y));
+    shade = shade * scan * vig + glass_glint;
+  } else if (kind < 1.5) {
+    // Message / option backlit LCD strip: razor-sharp high-contrast text
+    float vig = 1.0 - 0.06 * edge.y * edge.y;
+    shade = shade * vig + vec3(0.015, 0.02, 0.025);
+  } else if (kind < 2.5) {
+    // Modular equipment bay icons: crisp backlit cartridges
+    float vig = 1.0 - 0.12 * max(edge.x * edge.x, edge.y * edge.y);
+    shade = shade * vig + vec3(0.01, 0.015, 0.02);
+  } else {
+    // Option & module selection indicator lamps: dark smoked lens when off, bright amber glow on
+    float lit = max(shade.r, max(shade.g, shade.b));
+    float center = 1.0 - 0.35 * dot(edge, edge);
+    vec3 off_lens = vec3(0.045, 0.035, 0.030) * (0.7 + 0.3 * center);
+    vec3 on_lens = shade * (1.35 + 0.45 * center) + vec3(0.22, 0.08, 0.0) * center;
+    shade = mix(off_lens, on_lens, smoothstep(0.05, 0.25, lit));
+  }
+  color = vec4(shade, 1.0);
+}
+)";
+
+// Very subtle armored canopy glass tint & specular sheen (keeps external view crystal clear)
+constexpr char COCKPIT_GLASS_FRAGMENT[] = R"(#version 330 core
+uniform vec3 sun_dir;
+uniform vec3 sunlight;
+uniform vec3 sky_color;
+uniform vec3 flash_color;
+uniform vec3 eye_pos;
+in vec3 seat_pos;
+in vec3 seat_normal;
+in vec2 uv;
+out vec4 color;
+void main()
+{
+  vec3 n = normalize(seat_normal);
+  if (!gl_FrontFacing) {
+    n = -n;
+  }
+  vec3 v = normalize(eye_pos - seat_pos);
+  float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+  vec3 h = normalize(sun_dir + v);
+  float glint = pow(max(dot(n, h), 0.0), 64.0) * 0.22;
+  vec3 sheen = sky_color * sunlight * (0.04 + 0.12 * fresnel) + sunlight * glint + flash_color * 0.08;
+  float alpha = clamp(0.028 + 0.065 * fresnel + glint * 0.5, 0.0, 0.18);
+  color = vec4(sheen, alpha);
+}
+)";
+
 unsigned compile(GLenum type, char const* source)
 {
   unsigned const shader = glCreateShader(type);
@@ -1297,6 +1537,9 @@ Renderer::Renderer()
   m_photo_program = link_program(PICTURE_VERTEX, with_ground_fog(PHOTO_FRAGMENT).c_str());
   m_sky_program = link_program(SKY_VERTEX, insert_source(SKY_FRAGMENT, SKY).c_str());
   m_marker_program = link_program(PICTURE_VERTEX, MARKER_FRAGMENT);
+  m_cockpit_program = link_program(COCKPIT_VERTEX, COCKPIT_FRAGMENT);
+  m_cockpit_screen_program = link_program(COCKPIT_SCREEN_VERTEX, COCKPIT_SCREEN_FRAGMENT);
+  m_cockpit_glass_program = link_program(COCKPIT_VERTEX, COCKPIT_GLASS_FRAGMENT);
 
   glGenTextures(1, &m_shape_texture);
   glBindTexture(GL_TEXTURE_2D_ARRAY, m_shape_texture);
@@ -1387,6 +1630,19 @@ Renderer::Renderer()
 
 Renderer::~Renderer()
 {
+  auto const delete_cockpit = [](CockpitBuffer& b) {
+    glDeleteBuffers(1, &b.vbo);
+    glDeleteVertexArrays(1, &b.vao);
+  };
+  delete_cockpit(m_cockpit_screens);
+  delete_cockpit(m_cockpit_throttle);
+  delete_cockpit(m_cockpit_stick);
+  delete_cockpit(m_cockpit_shutters);
+  delete_cockpit(m_cockpit_glass);
+  delete_cockpit(m_cockpit_solid);
+  glDeleteProgram(m_cockpit_glass_program);
+  glDeleteProgram(m_cockpit_screen_program);
+  glDeleteProgram(m_cockpit_program);
   glDeleteFramebuffers(1, &m_shadow_framebuffer);
   glDeleteTextures(1, &m_shadow_texture);
   glDeleteProgram(m_model_shadow_program);
@@ -2342,6 +2598,196 @@ Renderer::Area Renderer::world_area(Placement const& place, int width, int heigh
   return {VIEW_X - left, VIEW_Y - above, left + VIEW_WIDTH + right, above + VIEW_HEIGHT + below};
 }
 
+void Renderer::init_cockpit()
+{
+  if (m_cockpit_ready) {
+    return;
+  }
+  CockpitMesh const mesh = build_cockpit();
+  m_stick_pivot = mesh.stick_pivot;
+  m_throttle_pivot = mesh.throttle_pivot;
+
+  auto const upload_solid = [](CockpitBuffer& buf, std::vector<CockpitVertex> const& vertices) {
+    buf.count = static_cast<int>(vertices.size());
+    if (vertices.empty()) {
+      return;
+    }
+    glGenVertexArrays(1, &buf.vao);
+    glGenBuffers(1, &buf.vbo);
+    glBindVertexArray(buf.vao);
+    glBindBuffer(GL_ARRAY_BUFFER, buf.vbo);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(CockpitVertex)),
+                 vertices.data(), GL_STATIC_DRAW);
+    auto const attr = [](GLuint idx, int size, size_t offset) {
+      glVertexAttribPointer(idx, size, GL_FLOAT, GL_FALSE, sizeof(CockpitVertex),
+                            reinterpret_cast<void const*>(offset));
+      glEnableVertexAttribArray(idx);
+    };
+    attr(0, 3, offsetof(CockpitVertex, x));
+    attr(1, 3, offsetof(CockpitVertex, nx));
+    attr(2, 3, offsetof(CockpitVertex, r));
+    attr(3, 4, offsetof(CockpitVertex, rough));
+    attr(4, 2, offsetof(CockpitVertex, u));
+  };
+
+  upload_solid(m_cockpit_solid, mesh.solid);
+  upload_solid(m_cockpit_glass, mesh.glass);
+  upload_solid(m_cockpit_shutters, mesh.shutters);
+  upload_solid(m_cockpit_stick, mesh.stick);
+  upload_solid(m_cockpit_throttle, mesh.throttle);
+
+  m_cockpit_screens.count = static_cast<int>(mesh.screens.size());
+  if (!mesh.screens.empty()) {
+    glGenVertexArrays(1, &m_cockpit_screens.vao);
+    glGenBuffers(1, &m_cockpit_screens.vbo);
+    glBindVertexArray(m_cockpit_screens.vao);
+    glBindBuffer(GL_ARRAY_BUFFER, m_cockpit_screens.vbo);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(mesh.screens.size() * sizeof(CockpitScreenVertex)),
+                 mesh.screens.data(), GL_STATIC_DRAW);
+    auto const attr = [](GLuint idx, int size, size_t offset) {
+      glVertexAttribPointer(idx, size, GL_FLOAT, GL_FALSE, sizeof(CockpitScreenVertex),
+                            reinterpret_cast<void const*>(offset));
+      glEnableVertexAttribArray(idx);
+    };
+    attr(0, 3, offsetof(CockpitScreenVertex, x));
+    attr(1, 2, offsetof(CockpitScreenVertex, u));
+    attr(2, 4, offsetof(CockpitScreenVertex, area_x));
+    attr(3, 1, offsetof(CockpitScreenVertex, kind));
+  }
+  glBindVertexArray(0);
+  m_cockpit_ready = true;
+}
+
+void Renderer::draw_cockpit_3d(Machine const& machine, RiftView const& view, double time,
+                               vr::Eye const& eye, bool shutters)
+{
+  init_cockpit();
+
+  constexpr double COCKPIT_NEAR = 0.04;
+  constexpr double COCKPIT_FAR = 10.0;
+  constexpr Matrix IDENTITY = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+
+  auto const to_float = [](vr::Matrix const& matrix) {
+    Matrix result{};
+    std::transform(matrix.begin(), matrix.end(), result.begin(),
+                   [](double v) { return static_cast<float>(v); });
+    return result;
+  };
+  Matrix const vp = to_float(vr::multiply(vr::projection(eye, COCKPIT_NEAR, COCKPIT_FAR), eye.view));
+  vr::Matrix const inv_eye = vr::inverse(eye.view);
+  std::array<float, 3> const eye_pos = {static_cast<float>(inv_eye[12]),
+                                        static_cast<float>(inv_eye[13]),
+                                        static_cast<float>(inv_eye[14])};
+
+  // Transform world sun/moon direction into seat space (+X right, +Y up, -Z forward)
+  double const ch = std::cos(view.camera.heading);
+  double const sh = std::sin(view.camera.heading);
+  float const sun_e = m_scenery.sun[0];
+  float const sun_n = m_scenery.sun[1];
+  float const sun_u = m_scenery.sun[2];
+  std::array<float, 3> const sun_dir = {
+    static_cast<float>(sun_e * ch - sun_n * sh),
+    sun_u,
+    static_cast<float>(-(sun_e * sh + sun_n * ch)),
+  };
+
+  uint8_t const* const ram = machine.sys().ram;
+  CockpitState const state = read_cockpit_state(ram, m_headlight);
+  std::array<float, 3> flash_color = {0, 0, 0};
+  if (is_rift_sky_flash(ram)) {
+    flash_color = to_rgb(machine.palette()[rift_sky_color(ram)]);
+  }
+
+  glClear(GL_DEPTH_BUFFER_BIT);
+  glEnable(GL_DEPTH_TEST);
+  glDepthMask(GL_TRUE);
+
+  // 1. Opaque 3D cockpit hull, consoles, and animated controls
+  unsigned const prog = m_cockpit_program;
+  glUseProgram(prog);
+  auto const u = [&](char const* name) { return glGetUniformLocation(prog, name); };
+  glUniformMatrix4fv(u("vp"), 1, GL_FALSE, vp.data());
+  glUniformMatrix4fv(u("model"), 1, GL_FALSE, IDENTITY.data());
+  glUniform3fv(u("sun_dir"), 1, sun_dir.data());
+  glUniform3fv(u("sunlight"), 1, m_scenery.light.data());
+  glUniform3fv(u("sky_color"), 1, m_scenery.horizon.data());
+  glUniform3fv(u("ground_color"), 1, m_scenery.ground.data());
+  glUniform3fv(u("flash_color"), 1, flash_color.data());
+  glUniform3fv(u("eye_pos"), 1, eye_pos.data());
+  glUniform1f(u("attack"), state.attack ? 1.0f : 0.0f);
+  glUniform1f(u("headlight"), state.headlight ? 1.0f : 0.0f);
+  glUniform1f(u("time"), static_cast<float>(time));
+
+  auto const draw_buf = [](CockpitBuffer const& buf) {
+    if (buf.count > 0) {
+      glBindVertexArray(buf.vao);
+      glDrawArrays(GL_TRIANGLES, 0, buf.count);
+    }
+  };
+  draw_buf(m_cockpit_solid);
+  if (shutters) {
+    draw_buf(m_cockpit_shutters);
+  }
+
+  // Animated rover control joystick (tilts with crosshair/steering + subtle drive vibration)
+  double const vibe =
+    std::abs(state.throttle) > 0.05f ? 0.0007 * std::sin(time * 52.0) : 0.0;
+  double const stick_pitch = -static_cast<double>(state.stick_y) * 0.24;
+  double const stick_roll = -static_cast<double>(state.stick_x) * 0.26;
+  vr::Matrix const stick_rot =
+    vr::multiply(vr::pose(0, 0, std::sin(stick_roll / 2), std::cos(stick_roll / 2), {0, 0, 0}),
+                 vr::pose(std::sin(stick_pitch / 2), 0, 0, std::cos(stick_pitch / 2), {0, 0, 0}));
+  vr::Matrix const stick_mat = vr::multiply(
+    vr::pose(0, 0, 0, 1,
+             {m_stick_pivot[0] + vibe, m_stick_pivot[1], m_stick_pivot[2]}),
+    stick_rot);
+  glUniformMatrix4fv(u("model"), 1, GL_FALSE, to_float(stick_mat).data());
+  draw_buf(m_cockpit_stick);
+
+  // Animated left-console drive throttle lever (slides forward/reverse)
+  double const th_pitch = -static_cast<double>(state.throttle) * 0.22;
+  double const th_slide = -static_cast<double>(state.throttle) * 0.055;
+  vr::Matrix const th_mat = vr::multiply(
+    vr::pose(0, 0, 0, 1, {m_throttle_pivot[0], m_throttle_pivot[1], m_throttle_pivot[2] + th_slide}),
+    vr::pose(std::sin(th_pitch / 2), 0, 0, std::cos(th_pitch / 2), {0, 0, 0}));
+  glUniformMatrix4fv(u("model"), 1, GL_FALSE, to_float(th_mat).data());
+  draw_buf(m_cockpit_throttle);
+
+  // 2. Live C64 displays (6 overhead CRTs, 4 option lamps, message LCD, 6 module bays)
+  unsigned const sprog = m_cockpit_screen_program;
+  glUseProgram(sprog);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, m_picture);
+  std::array<std::array<float, 3>, 16> palette{};
+  std::transform(machine.palette(), machine.palette() + 16, palette.begin(), to_rgb);
+  glUniformMatrix4fv(glGetUniformLocation(sprog, "vp"), 1, GL_FALSE, vp.data());
+  glUniform1i(glGetUniformLocation(sprog, "picture"), 0);
+  glUniform3fv(glGetUniformLocation(sprog, "palette"), 16, palette[0].data());
+  glUniform3fv(glGetUniformLocation(sprog, "sky_color"), 1, m_scenery.horizon.data());
+  glUniform3fv(glGetUniformLocation(sprog, "sunlight"), 1, m_scenery.light.data());
+  draw_buf(m_cockpit_screens);
+
+  // 3. Subtle armored canopy glass sheen (blended over the exterior view)
+  unsigned const gprog = m_cockpit_glass_program;
+  glUseProgram(gprog);
+  auto const gu = [&](char const* name) { return glGetUniformLocation(gprog, name); };
+  glUniformMatrix4fv(gu("vp"), 1, GL_FALSE, vp.data());
+  glUniformMatrix4fv(gu("model"), 1, GL_FALSE, IDENTITY.data());
+  glUniform3fv(gu("sun_dir"), 1, sun_dir.data());
+  glUniform3fv(gu("sunlight"), 1, m_scenery.light.data());
+  glUniform3fv(gu("sky_color"), 1, m_scenery.horizon.data());
+  glUniform3fv(gu("flash_color"), 1, flash_color.data());
+  glUniform3fv(gu("eye_pos"), 1, eye_pos.data());
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glDepthMask(GL_FALSE);
+  draw_buf(m_cockpit_glass);
+  glDepthMask(GL_TRUE);
+  glDisable(GL_BLEND);
+  glDisable(GL_DEPTH_TEST);
+}
+
 void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view, double time,
                     int width, int height)
 {
@@ -2376,67 +2822,108 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view,
   glClear(GL_COLOR_BUFFER_BIT);
 
   begin_picture(machine);
-  glUniform1i(glGetUniformLocation(m_picture_program, "smooth_edges"), 0);
-  Area const whole = {0, 0, picture_width, picture_height};
-  set_area(whole);
-  draw_picture(whole, IDENTITY, WHOLE_VIEWPORT);
-
-  if (view) {
-    // The projection is that of the cockpit's window, move it to where that is in
-    // the whole area
-    Area const world = world_area(place, width, height);
-    auto const world_width = static_cast<float>(world[2]);
-    auto const world_height = static_cast<float>(world[3]);
-    std::array<float, 4> const window = {
-      VIEW_WIDTH / world_width, VIEW_HEIGHT / world_height,
-      static_cast<float>(2 * VIEW_X + VIEW_WIDTH - 2 * world[0]) / world_width - 1,
-      1 - static_cast<float>(2 * VIEW_Y + VIEW_HEIGHT - 2 * world[1]) / world_height};
-    Matrix matrix{};
-    rift_matrix(view->camera, matrix.data());
-    for (size_t i = 0; i < matrix.size(); i += 4) {
-      matrix[i] = window[0] * matrix[i] + window[2] * matrix[i + 3];
-      matrix[i + 1] = window[1] * matrix[i + 1] + window[3] * matrix[i + 3];
-    }
+  if (view && m_picture_size == PictureSize::COCKPIT) {
+    // Full 3D perspective from the pilot's seat of the Scavenger Mk IV Surface Rover
+    auto const to_float = [](vr::Matrix const& matrix) {
+      Matrix result{};
+      std::transform(matrix.begin(), matrix.end(), result.begin(),
+                     [](double v) { return static_cast<float>(v); });
+      return result;
+    };
+    vr::Eye const eye = cockpit_desktop_eye(width, height);
+    vr::Matrix scene{};
+    rift_scene_matrix(view->camera, scene.data());
+    Matrix const matrix =
+      to_float(vr::multiply(vr::projection(eye, RIFT_NEAR, RIFT_FAR),
+                            vr::multiply(eye.view, scene)));
     update_shadows(machine, *view, time);
-    int target = 0;
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &target);
-    if (m_c64_style) {
-      resize_blocks(world[2] / BLOCK_WIDTH, world[3]);
-      glBindFramebuffer(GL_FRAMEBUFFER, m_block_framebuffer);
-      glViewport(0, 0, m_block_width, m_block_height);
-    } else {
-      set_area(world);
-      glEnable(GL_SCISSOR_TEST);
-    }
-    draw_landscape(machine, view->camera, time, matrix, false);
+    glViewport(0, 0, width, height);
+    draw_landscape(machine, view->camera, time, matrix, true);
     if (m_solid_objects) {
-      draw_models(machine, *view, time, matrix, false);
+      draw_models(machine, *view, time, matrix, true);
     } else {
-      draw_objects(machine, *view, time, window);
+      draw_billboards(machine, *view, time, matrix);
     }
-    if (m_c64_style) {
-      glBindFramebuffer(GL_FRAMEBUFFER, static_cast<unsigned>(target));
-      // Not glBlitFramebuffer(), that cannot scale into a multisampled window
-      set_area(world);
-      glUseProgram(m_panel_program);
-      glBindTexture(GL_TEXTURE_2D, m_block_color);
-      glUniform1i(glGetUniformLocation(m_panel_program, "panel"), 0);
-      glUniformMatrix4fv(glGetUniformLocation(m_panel_program, "matrix"), 1, GL_FALSE,
-                         IDENTITY.data());
-      glUniform4fv(glGetUniformLocation(m_panel_program, "corners"), 1, WHOLE_VIEWPORT.data());
-      glBindVertexArray(m_empty_vao);
-      glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-      glEnable(GL_SCISSOR_TEST);
+
+    // Crosshair and laser shots at infinity, aligned with the front windshield
+    Matrix const overlay_matrix = to_float(vr::multiply(
+      vr::projection(eye, 0.05, 100.0), vr::pose(0, 0, 0, 1, {0, 0, -1.0})));
+    double const line = 1.0 / RIFT_FOCAL_LENGTH;
+    double const col = line * double(PIXEL_ASPECT);
+    std::array<float, 4> const view_corners = {
+      static_cast<float>(-(VIEW_WIDTH / 2.0) * col),
+      static_cast<float>(-(VIEW_HEIGHT / 2.0) * line),
+      static_cast<float>((VIEW_WIDTH / 2.0) * col),
+      static_cast<float>((VIEW_HEIGHT / 2.0) * line),
+    };
+    draw_overlay(machine, view->camera, overlay_matrix, view_corners);
+
+    if (m_cockpit) {
+      draw_cockpit_3d(machine, *view, time, eye, false);
     }
-    if (m_picture_size == PictureSize::FULL && m_cockpit) { // the landscape has covered it
-      for (Area const& area : COCKPIT_AREAS) {
-        set_area(area);
-        draw_picture(area, IDENTITY, WHOLE_VIEWPORT);
+  } else {
+    glUniform1i(glGetUniformLocation(m_picture_program, "smooth_edges"), 0);
+    Area const whole = {0, 0, picture_width, picture_height};
+    set_area(whole);
+    draw_picture(whole, IDENTITY, WHOLE_VIEWPORT);
+
+    if (view) {
+      // The projection is that of the cockpit's window, move it to where that is in
+      // the whole area
+      Area const world = world_area(place, width, height);
+      auto const world_width = static_cast<float>(world[2]);
+      auto const world_height = static_cast<float>(world[3]);
+      std::array<float, 4> const window = {
+        VIEW_WIDTH / world_width, VIEW_HEIGHT / world_height,
+        static_cast<float>(2 * VIEW_X + VIEW_WIDTH - 2 * world[0]) / world_width - 1,
+        1 - static_cast<float>(2 * VIEW_Y + VIEW_HEIGHT - 2 * world[1]) / world_height};
+      Matrix matrix{};
+      rift_matrix(view->camera, matrix.data());
+      for (size_t i = 0; i < matrix.size(); i += 4) {
+        matrix[i] = window[0] * matrix[i] + window[2] * matrix[i + 3];
+        matrix[i + 1] = window[1] * matrix[i + 1] + window[3] * matrix[i + 3];
       }
+      update_shadows(machine, *view, time);
+      int target = 0;
+      glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &target);
+      if (m_c64_style) {
+        resize_blocks(world[2] / BLOCK_WIDTH, world[3]);
+        glBindFramebuffer(GL_FRAMEBUFFER, m_block_framebuffer);
+        glViewport(0, 0, m_block_width, m_block_height);
+      } else {
+        set_area(world);
+        glEnable(GL_SCISSOR_TEST);
+      }
+      draw_landscape(machine, view->camera, time, matrix, false);
+      if (m_solid_objects) {
+        draw_models(machine, *view, time, matrix, false);
+      } else {
+        draw_objects(machine, *view, time, window);
+      }
+      if (m_c64_style) {
+        glBindFramebuffer(GL_FRAMEBUFFER, static_cast<unsigned>(target));
+        // Not glBlitFramebuffer(), that cannot scale into a multisampled window
+        set_area(world);
+        glUseProgram(m_panel_program);
+        glBindTexture(GL_TEXTURE_2D, m_block_color);
+        glUniform1i(glGetUniformLocation(m_panel_program, "panel"), 0);
+        glUniformMatrix4fv(glGetUniformLocation(m_panel_program, "matrix"), 1, GL_FALSE,
+                           IDENTITY.data());
+        glUniform4fv(glGetUniformLocation(m_panel_program, "corners"), 1, WHOLE_VIEWPORT.data());
+        glBindVertexArray(m_empty_vao);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        glEnable(GL_SCISSOR_TEST);
+      }
+      if (m_picture_size == PictureSize::FULL && m_cockpit) { // the landscape has covered it
+        for (Area const& area : COCKPIT_AREAS) {
+          set_area(area);
+          draw_picture(area, IDENTITY, WHOLE_VIEWPORT);
+        }
+      }
+      set_area({VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT});
+      draw_overlay(machine, view->camera, IDENTITY, WHOLE_VIEWPORT);
+      glDisable(GL_SCISSOR_TEST);
     }
-    set_area({VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT});
-    draw_overlay(machine, view->camera, IDENTITY, WHOLE_VIEWPORT);
-    glDisable(GL_SCISSOR_TEST);
   }
   if (m_minimap != Minimap::OFF && machine.in_rift()) {
     // In the space of the whole window, the border is outside of the area
@@ -2518,21 +3005,27 @@ void Renderer::draw_eye(Machine const& machine, std::optional<RiftView> const& v
     // head see them on the target
     draw_overlay(machine, view->camera, at_distance(vr::scale_distance(eye.view, 0), 1),
                  corners({VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT}, 1));
-    if (m_black_surroundings) {
-      unsigned const program = m_surroundings_program;
-      glUseProgram(program);
-      glUniformMatrix4fv(glGetUniformLocation(program, "matrix"), 1, GL_FALSE,
-                         picture_matrix.data());
-      glUniform4fv(glGetUniformLocation(program, "corners"), 1,
-                   corners({VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT}, scale).data());
-      for (int ring = 0; ring < 3; ++ring) {
-        glUniform1i(glGetUniformLocation(program, "ring"), ring);
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, 10);
+    if (m_picture_size == PictureSize::COCKPIT) {
+      if (m_cockpit) {
+        draw_cockpit_3d(machine, *view, time, eye, m_black_surroundings);
       }
-    }
-    if (m_cockpit) {
-      for (Area const& area : COCKPIT_AREAS) {
-        draw_picture(area, picture_matrix, corners(area, scale));
+    } else {
+      if (m_black_surroundings) {
+        unsigned const program = m_surroundings_program;
+        glUseProgram(program);
+        glUniformMatrix4fv(glGetUniformLocation(program, "matrix"), 1, GL_FALSE,
+                           picture_matrix.data());
+        glUniform4fv(glGetUniformLocation(program, "corners"), 1,
+                     corners({VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT}, scale).data());
+        for (int ring = 0; ring < 3; ++ring) {
+          glUniform1i(glGetUniformLocation(program, "ring"), ring);
+          glDrawArrays(GL_TRIANGLE_STRIP, 0, 10);
+        }
+      }
+      if (m_cockpit) {
+        for (Area const& area : COCKPIT_AREAS) {
+          draw_picture(area, picture_matrix, corners(area, scale));
+        }
       }
     }
   } else {

@@ -13,7 +13,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(koronis_core STATIC
-  src/ambience.cpp src/chips.c src/d64.cpp src/drive.cpp src/legend.cpp src/machine.cpp src/menu.cpp src/models.cpp
+  src/ambience.cpp src/chips.c src/cockpit.cpp src/d64.cpp src/drive.cpp src/legend.cpp src/machine.cpp src/menu.cpp src/models.cpp
   src/rift.cpp src/rift_controls.cpp src/savestates.cpp src/scenery.cpp
   src/shapes.cpp src/trace.cpp)
 target_include_directories(koronis_core PUBLIC src)
@@ -78,3 +78,6 @@ add_test(NAME menu COMMAND test_menu)
 add_executable(test_pad_labels tests/test_pad_labels.cpp)
 target_link_libraries(test_pad_labels PRIVATE koronis_gl)
 add_test(NAME pad_labels COMMAND test_pad_labels)
+add_executable(test_cockpit tests/test_cockpit.cpp)
+target_link_libraries(test_cockpit PRIVATE koronis_core)
+add_test(NAME cockpit COMMAND test_cockpit)

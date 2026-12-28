@@ -171,8 +171,10 @@ int main()
   press({RIGHT});
   CHECK(settings.picture_size == PictureSize::FULL && menu.items()[1] == "Picture: Full window");
   press({RIGHT});
+  CHECK(settings.picture_size == PictureSize::COCKPIT && menu.items()[1] == "Picture: 3D cockpit");
+  press({RIGHT});
   CHECK(settings.picture_size == PictureSize::INTEGER && menu.items()[1] == "Picture: Integer");
-  press({LEFT, LEFT});
+  press({LEFT, LEFT, LEFT});
   CHECK(settings.picture_size == PictureSize::ORIGINAL);
   CHECK(menu.items()[2] == "Minimap: Terrain");
   press({DOWN, RIGHT});
@@ -189,7 +191,8 @@ int main()
   press({LEFT});
   CHECK(settings.time_of_day == TimeOfDay::DAWN && menu.items()[4] == "Time of day: Dawn");
   CHECK(parse_minimap("objects") == Minimap::OBJECTS && !parse_minimap("x"));
-  CHECK(parse_picture_size("full") == PictureSize::FULL && !parse_picture_size("x"));
+  CHECK(parse_picture_size("full") == PictureSize::FULL &&
+        parse_picture_size("cockpit") == PictureSize::COCKPIT && !parse_picture_size("x"));
   press({BACK});
   CHECK(menu.page() == Menu::Page::MAIN && menu.selected() == 4);
 

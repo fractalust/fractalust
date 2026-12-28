@@ -56,9 +56,10 @@ constexpr char USAGE[] =
   "  -h, --help        Show this help\n"
   "\n"
   "Keys: Cursor keys and Ctrl are the joystick, Escape is RUN/STOP, other keys\n"
-  "are typed. F2: switch between new and original graphics, Tab: fast forward,\n"
-  "F9: swap joystick port, F10: menu, F11 or Alt-Enter: fullscreen,\n"
-  "F12: with --vr, look straight ahead, hold Y: photo of the rift from orbit\n"
+  "are typed. F2: switch between new and original graphics, F4: 3D cockpit,\n"
+  "Tab: fast forward, F9: swap joystick port, F10: menu,\n"
+  "F11 or Alt-Enter: fullscreen, F12: with --vr, look straight ahead,\n"
+  "hold Y: photo of the rift from orbit\n"
   "Gamepad: left stick drives, right stick aims, A shoots, D-pad and X use the\n"
   "buttons, hold Y: photo from orbit, RB: headlight, LB: hide or show the\n"
   "cockpit, Start: menu, Back: like F2,\n"
@@ -400,6 +401,7 @@ private:
   bool m_port2 = false;
   bool m_original;
   bool m_cockpit = true; // shown in the new graphics
+  PictureSize m_flat_picture = PictureSize::ORIGINAL; // restored by F4
   uint8_t m_keys = 0;
   double m_pending = 0;
 
@@ -450,6 +452,9 @@ App::App(Options const& opts, std::filesystem::path const& save_dir)
 {
   m_machine.set_verbose(opts.verbose);
   m_settings.fullscreen |= opts.fullscreen;
+  if (m_settings.picture_size != PictureSize::COCKPIT) {
+    m_flat_picture = m_settings.picture_size;
+  }
 
   if (opts.vr) {
     m_vr = std::make_unique<VrSession>();
@@ -642,6 +647,17 @@ void App::handle_event(SDL_Event const& event)
         m_warp = down;
       } else if (key == SDLK_F2) {
         m_original ^= down;
+      } else if (key == SDLK_F4) {
+        if (down) {
+          if (m_settings.picture_size == PictureSize::COCKPIT) {
+            m_settings.picture_size = m_flat_picture;
+          } else {
+            m_flat_picture = m_settings.picture_size;
+            m_settings.picture_size = PictureSize::COCKPIT;
+          }
+          m_menu.refresh();
+          save_settings(m_settings_path, m_settings);
+        }
       } else if (key == SDLK_F9) {
         m_port2 ^= down;
       } else if (key == SDLK_F10) {

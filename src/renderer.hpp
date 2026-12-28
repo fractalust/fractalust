@@ -6,6 +6,7 @@
 #include <optional>
 #include <vector>
 
+#include "cockpit.hpp"
 #include "machine.hpp"
 #include "minimap.hpp"
 #include "picture_size.hpp"
@@ -181,6 +182,9 @@ private:
                     std::array<float, 4> const& corners);
   void update_shapes(uint8_t const* ram);
   void update_models();
+  void init_cockpit();
+  void draw_cockpit_3d(Machine const& machine, RiftView const& view, double time,
+                       vr::Eye const& eye, bool shutters);
 
   unsigned m_picture_program = 0;
   unsigned m_landscape_program = 0;
@@ -189,6 +193,24 @@ private:
   unsigned m_billboard_program = 0;
   unsigned m_panel_program = 0;
   unsigned m_surroundings_program = 0;
+  unsigned m_cockpit_program = 0;
+  unsigned m_cockpit_screen_program = 0;
+  unsigned m_cockpit_glass_program = 0;
+  struct CockpitBuffer
+  {
+    unsigned vao = 0;
+    unsigned vbo = 0;
+    int count = 0;
+  };
+  CockpitBuffer m_cockpit_solid;
+  CockpitBuffer m_cockpit_glass;
+  CockpitBuffer m_cockpit_shutters;
+  CockpitBuffer m_cockpit_stick;
+  CockpitBuffer m_cockpit_throttle;
+  CockpitBuffer m_cockpit_screens;
+  std::array<float, 3> m_stick_pivot{};
+  std::array<float, 3> m_throttle_pivot{};
+  bool m_cockpit_ready = false;
   unsigned m_picture = 0;
   unsigned m_shape_texture = 0;
   unsigned m_empty_vao = 0;

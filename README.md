@@ -160,6 +160,11 @@ is about 4:3, fits into the window:
 - "Full window": the same size, but the rift continues left and right. The game does
   not change, crosshair and shots stay in the window of the cockpit. Everything
   outside of the rifts, and the original graphics, are still black there.
+- "3D cockpit": full-window view from inside a 3D Scavenger Mk IV Surface Rover
+  cockpit with armored windshield pillars, side windows, side consoles, animated
+  control stick and throttle. The six overhead monitors, option lights, message
+  display and six modular equipment bays remain live and interactive. Also works
+  in VR, where the cabin encloses the pilot all around. F4 toggles this mode.
 
 ## Sound
 
@@ -244,6 +249,7 @@ all options.
 | Escape           | RUN/STOP, quits the game when paused |
 | Y                | In a rift: photo from orbit while held |
 | F2               | New or original graphics             |
+| F4               | 3D cockpit view mode                 |
 | Tab              | Fast forward while held              |
 | F9               | Swap joystick port                   |
 | F10              | Menu                                 |
@@ -323,7 +329,8 @@ solid models after `objects:3d`. `style:c64`, `colors-smooth:on`, `grid:off`,
 `reverse:on` allows to drive backwards.
 `cockpit:off` hides the cockpit.
 `minimap:objects` shows the photo from orbit.
-`size:1920x1080 picture:full` is the full window in that size. `vr:0,0,64:FILE.ppm` shows both eyes of a headset.
+`size:1920x1080 picture:full` is the full window in that size, `picture:cockpit`
+shows the 3D cockpit. `vr:0,0,64:FILE.ppm` shows both eyes of a headset.
 `menu:KEYS` uses the menu: `menu:daa` makes a new savegame in `SAVE_DIR`, and
 `menu:ddaa` loads the newest one, which is faster than playing to that point.
 `padtype:ps5 menu::FILE.ppm` shows the menu with the buttons of that gamepad.

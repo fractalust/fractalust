@@ -13,6 +13,7 @@ enum class PictureSize {
   INTEGER,  // each pixel of the C64 is the same number of whole pixels
   ORIGINAL, // as large as possible without the border of the C64, black beside it
   FULL,     // the same, but the new landscape continues beside it
+  COCKPIT,  // full 3D interior of the Scavenger Mk IV Surface Rover
 };
 
 struct PictureSizeInfo
@@ -21,10 +22,11 @@ struct PictureSizeInfo
   std::string_view key; // in files and on the command line
 };
 
-inline constexpr std::array<PictureSizeInfo, 3> PICTURE_SIZES = {{
+inline constexpr std::array<PictureSizeInfo, 4> PICTURE_SIZES = {{
   {"Integer", "integer"},
   {"Original 4:3", "original"},
   {"Full window", "full"},
+  {"3D cockpit", "cockpit"},
 }};
 
 constexpr PictureSizeInfo const& info(PictureSize size)

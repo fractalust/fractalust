@@ -209,7 +209,8 @@ void Menu::back()
   } else {
     // Select the item that leads here
     auto const items = make_items(Page::MAIN);
-    auto const it = std::ranges::find(items, std::optional(m_page), &Item::page);
+    auto const it = std::find_if(items.begin(), items.end(),
+                                 [this](Item const& item) { return item.page == m_page; });
     show(Page::MAIN, static_cast<int>(it - items.begin()));
   }
 }

@@ -1,0 +1,233 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com> -->
+<!-- Emscripten shell. The C64 ROMs and game disk are not part of the page:
+     the player picks them and they are kept in this browser along with saves. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Koronis Rift</title>
+  <style>
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: #101218; color: #d5dce8;
+      font-family: system-ui, sans-serif;
+      overflow: hidden;
+    }
+    #wrap {
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      height: 100%; gap: 0.6rem;
+    }
+    #slot {
+      width: min(96vw, calc(78vh * 3 / 2));
+      height: min(78vh, calc(96vw * 2 / 3));
+      background: #000;
+    }
+    #wrap:fullscreen #slot, #wrap:-webkit-full-screen #slot {
+      width: min(100vw, calc(100vh * 3 / 2));
+      height: min(100vh, calc(100vw * 2 / 3));
+    }
+    #wrap:fullscreen > :not(#slot), #wrap:-webkit-full-screen > :not(#slot) { display: none; }
+    canvas.emscripten {
+      display: block; background: #000;
+      width: 100% !important; height: 100% !important;
+      outline: none;
+    }
+    #status { font-size: 0.9rem; opacity: 0.85; min-height: 1.2em; text-align: center; }
+    #progress {
+      width: min(320px, 80vw); height: 6px;
+      background: #1c202c; border-radius: 3px; overflow: hidden;
+    }
+    #progress > div { height: 100%; width: 0%; background: #6b8afd; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
+    .toolbar button, .toolbar label {
+      background: #222838; color: #d5dce8;
+      border: 1px solid #404a64; border-radius: 4px;
+      padding: 0.35rem 0.75rem; cursor: pointer; font-size: 0.85rem;
+    }
+    .toolbar button:hover, .toolbar label:hover { background: #2d354a; }
+    .toolbar input[type="file"] { display: none; }
+    #help { font-size: 0.75rem; opacity: 0.7; text-align: center; line-height: 1.5; max-width: 44rem; padding: 0 1rem; }
+    kbd {
+      font-family: inherit; font-size: 0.7rem;
+      border: 1px solid #404a64; border-radius: 3px; padding: 0 0.25rem;
+    }
+  </style>
+</head>
+<body>
+  <div id="wrap">
+    <div id="slot">
+      <canvas class="emscripten" id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+    </div>
+    <div id="status">Loading…</div>
+    <div id="progress"><div id="progress-bar"></div></div>
+    <div class="toolbar" id="picker" hidden>
+      <button type="button" id="btn-continue" hidden>Continue with saved files</button>
+      <label>Choose disk (.d64)<input type="file" id="file-disk" accept=".d64"></label>
+      <label>Choose C64 ROMs (3 .bin files)<input type="file" id="file-roms" accept=".bin" multiple></label>
+      <button type="button" id="btn-start" hidden>Start</button>
+      <button type="button" id="btn-fullscreen">Fullscreen</button>
+    </div>
+    <div id="help">
+      The original game disk (<kbd>KORONISR.D64</kbd>) and C64 ROMs
+      (<kbd>basic-901226-01.bin</kbd>, <kbd>kernal-901227-03.bin</kbd>,
+      <kbd>chargen-901225-01.bin</kbd>) are not included.
+      Cursor keys and <kbd>Ctrl</kbd> are the joystick;
+      <kbd>F2</kbd> switches new/original graphics, <kbd>F4</kbd> toggles the 3D cockpit,
+      <kbd>F10</kbd> opens the menu, <kbd>F11</kbd> fills the screen.
+    </div>
+  </div>
+  <script>
+    var statusElement = document.getElementById('status');
+    var progressBar = document.getElementById('progress-bar');
+    var REQUIRED_ROMS = [
+      { target: 'basic-901226-01.bin', key: 'basic', size: 8192 },
+      { target: 'kernal-901227-03.bin', key: 'kernal', size: 8192 },
+      { target: 'chargen-901225-01.bin', key: 'chargen', size: 4096 }
+    ];
+
+    function toggleFullscreen() {
+      var wrap = document.getElementById('wrap');
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      } else {
+        (wrap.requestFullscreen || wrap.webkitRequestFullscreen).call(wrap);
+      }
+    }
+
+    function fileExists(path) {
+      try {
+        FS.stat(path);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function missingFiles() {
+      var missing = [];
+      if (!fileExists('/data/disk.d64')) missing.push('disk (.d64)');
+      for (var i = 0; i < REQUIRED_ROMS.length; i++) {
+        if (!fileExists('/data/roms/' + REQUIRED_ROMS[i].target)) {
+          missing.push(REQUIRED_ROMS[i].target);
+        }
+      }
+      return missing;
+    }
+
+    function refreshPicker() {
+      var missing = missingFiles();
+      var ready = missing.length === 0;
+      document.getElementById('btn-continue').hidden = !ready;
+      document.getElementById('btn-start').hidden = true;
+      document.getElementById('picker').hidden = false;
+      document.getElementById('progress').style.display = 'none';
+      statusElement.textContent = ready
+        ? 'Saved disk and ROMs found in this browser. Ready to start.'
+        : 'Still needed: ' + missing.join(', ') + '.';
+    }
+
+    function launch() {
+      document.getElementById('picker').hidden = true;
+      document.getElementById('help').style.display = 'none';
+      statusElement.textContent = '';
+      Module.callMain(['--rom-dir', '/data/roms', '--save-dir', '/data', '/data/disk.d64']);
+      document.getElementById('canvas').focus();
+    }
+
+    function syncAndRefresh() {
+      statusElement.textContent = 'Saving files in this browser…';
+      FS.syncfs(false, function(err) {
+        if (err) console.warn('koronisrift: storing files failed', err);
+        refreshPicker();
+      });
+    }
+
+    function prepareEnv() {
+      ENV.XDG_CONFIG_HOME = '/data';
+      ENV.XDG_DATA_HOME = '/data';
+    }
+
+    function mountData() {
+      FS.mkdirTree('/data/roms');
+      FS.mount(FS.filesystems.IDBFS, {}, '/data');
+      Module.addRunDependency('koronisrift-data');
+      FS.syncfs(true, function(err) {
+        if (err) console.warn('koronisrift: loading saves failed', err);
+        FS.mkdirTree('/data/roms');
+        Module.removeRunDependency('koronisrift-data');
+        refreshPicker();
+      });
+    }
+
+    document.getElementById('btn-fullscreen').onclick = toggleFullscreen;
+    document.getElementById('btn-continue').onclick = function() { launch(); };
+    document.getElementById('file-disk').onchange = function(ev) {
+      var file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function() {
+        FS.writeFile('/data/disk.d64', new Uint8Array(reader.result));
+        syncAndRefresh();
+      };
+      reader.readAsArrayBuffer(file);
+    };
+    document.getElementById('file-roms').onchange = function(ev) {
+      var files = Array.prototype.slice.call(ev.target.files || []);
+      if (!files.length) return;
+      var remaining = files.length;
+      files.forEach(function(file) {
+        var reader = new FileReader();
+        reader.onload = function() {
+          var bytes = new Uint8Array(reader.result);
+          var lower = file.name.toLowerCase();
+          for (var i = 0; i < REQUIRED_ROMS.length; i++) {
+            var spec = REQUIRED_ROMS[i];
+            if ((lower === spec.target || lower.indexOf(spec.key) !== -1) && bytes.length === spec.size) {
+              FS.writeFile('/data/roms/' + spec.target, bytes);
+              break;
+            }
+          }
+          if (--remaining === 0) syncAndRefresh();
+        };
+        reader.readAsArrayBuffer(file);
+      });
+    };
+
+    var Module = {
+      preRun: [prepareEnv, mountData],
+      print: function(text) { console.log(text); },
+      printErr: function(text) { console.error(text); },
+      canvas: (function() {
+        var canvas = document.getElementById('canvas');
+        canvas.addEventListener('webglcontextlost', function(e) {
+          alert('WebGL was lost. Reload the page.');
+          e.preventDefault();
+        }, false);
+        return canvas;
+      })(),
+      setStatus: function(text) {
+        if (!text) return;
+        var m = text.match(/([^(]+)\((\d+(\.\d+)?)\/(\d+)\)/);
+        if (m) {
+          progressBar.style.width = (parseInt(m[2], 10) / parseInt(m[4], 10) * 100) + '%';
+          statusElement.textContent = m[1];
+        } else {
+          statusElement.textContent = text;
+        }
+      },
+      totalDependencies: 0,
+      monitorRunDependencies: function(left) {
+        this.totalDependencies = Math.max(this.totalDependencies, left);
+        Module.setStatus(left ? 'Preparing… (' + (this.totalDependencies - left) + '/' + this.totalDependencies + ')' : '');
+      }
+    };
+    Module.setStatus('Downloading…');
+    window.onerror = function() {
+      Module.setStatus('Something went wrong. See the JavaScript console.');
+    };
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

@@ -392,9 +392,9 @@ Bytes Machine::save_state() const
 {
   auto sys = std::make_unique<c64_t>();
   uint32_t const version = c64_save_snapshot(m_sys.get(), sys.get());
-  std::ranges::fill(sys->rom_char, uint8_t{0});
-  std::ranges::fill(sys->rom_basic, uint8_t{0});
-  std::ranges::fill(sys->rom_kernal, uint8_t{0});
+  std::fill(std::begin(sys->rom_char), std::end(sys->rom_char), uint8_t{0});
+  std::fill(std::begin(sys->rom_basic), std::end(sys->rom_basic), uint8_t{0});
+  std::fill(std::begin(sys->rom_kernal), std::end(sys->rom_kernal), uint8_t{0});
 
   StateData const state{m_controls, m_rift,           m_rift_pending, m_ticks,
                         m_drive.open_pos(), m_raster};
@@ -404,10 +404,10 @@ Bytes Machine::save_state() const
   uint8_t* const body = data.data() + sizeof(StateHeader);
   std::memcpy(body, &state, sizeof(state));
   std::memcpy(body + sizeof(state), sys.get(), sizeof(c64_t));
-  std::ranges::copy(file, body + STATE_DATA_SIZE);
+  std::copy(file.begin(), file.end(), body + STATE_DATA_SIZE);
 
   StateHeader header{};
-  std::ranges::copy(STATE_MAGIC, header.magic);
+  std::copy(std::begin(STATE_MAGIC), std::end(STATE_MAGIC), header.magic);
   header.version = version;
   header.data_size = STATE_DATA_SIZE;
   header.file_size = static_cast<uint32_t>(file.size());
@@ -424,7 +424,8 @@ std::optional<int> Machine::state_rift(Bytes const& data)
     return std::nullopt;
   }
   std::memcpy(&header, data.data(), sizeof(header));
-  if (!std::ranges::equal(header.magic, STATE_MAGIC) || header.version != C64_SNAPSHOT_VERSION ||
+  if (!std::equal(std::begin(header.magic), std::end(header.magic), std::begin(STATE_MAGIC)) ||
+      header.version != C64_SNAPSHOT_VERSION ||
       header.data_size != STATE_DATA_SIZE || header.rift > 20) {
     return std::nullopt;
   }
@@ -449,9 +450,9 @@ void Machine::load_state(Bytes const& data)
   std::memcpy(static_cast<void*>(&state), body, sizeof(state));
   auto sys = std::make_unique<c64_t>();
   std::memcpy(sys.get(), body + sizeof(state), sizeof(c64_t));
-  std::ranges::copy(m_sys->rom_char, sys->rom_char);
-  std::ranges::copy(m_sys->rom_basic, sys->rom_basic);
-  std::ranges::copy(m_sys->rom_kernal, sys->rom_kernal);
+  std::copy(std::begin(m_sys->rom_char), std::end(m_sys->rom_char), sys->rom_char);
+  std::copy(std::begin(m_sys->rom_basic), std::end(m_sys->rom_basic), sys->rom_basic);
+  std::copy(std::begin(m_sys->rom_kernal), std::end(m_sys->rom_kernal), sys->rom_kernal);
   // What was pressed back then is not now
   sys->kbd = m_sys->kbd;
   sys->joy_joy1_mask = sys->joy_joy2_mask = 0;

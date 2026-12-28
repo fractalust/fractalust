@@ -58,13 +58,13 @@ D64::D64(Bytes data)
     if (count > SECTORS) {
       throw std::runtime_error("directory loop in .d64 image");
     }
-    auto const block = sector(track, sec);
+    uint8_t const* const block = sector(track, sec);
     for (size_t i = 0; i < 8; ++i) {
-      auto const entry = block.subspan(i * 32, 32);
+      uint8_t const* const entry = block + i * 32;
       if ((entry[2] & 0x07) == 0) { // deleted
         continue;
       }
-      std::string name(entry.begin() + 5, entry.begin() + 21);
+      std::string name(entry + 5, entry + 21);
       name.erase(std::min(name.find('\xa0'), name.size()));
       m_entries.push_back({std::move(name), entry[3], entry[4]});
     }
@@ -73,7 +73,7 @@ D64::D64(Bytes data)
   }
 }
 
-std::span<uint8_t const> D64::sector(int track, int sector) const
+uint8_t const* D64::sector(int track, int sector) const
 {
   if (track < 1 || track > TRACKS || sector >= sectors_per_track(track)) {
     throw std::runtime_error("bad sector link in .d64 image");
@@ -82,7 +82,7 @@ std::span<uint8_t const> D64::sector(int track, int sector) const
   for (int t = 1; t < track; ++t) {
     offset += static_cast<size_t>(sectors_per_track(t));
   }
-  return std::span(m_data).subspan(offset * 256, 256);
+  return m_data.data() + offset * 256;
 }
 
 std::optional<Bytes> D64::read(std::string_view pattern) const
@@ -98,12 +98,12 @@ std::optional<Bytes> D64::read(std::string_view pattern) const
       if (count > SECTORS) {
         throw std::runtime_error("file loop in .d64 image");
       }
-      auto const block = sector(track, sec);
+      uint8_t const* const block = sector(track, sec);
       track = block[0];
       sec = block[1];
       // the last sector stores the index of its last byte instead of a link
       size_t const end = track != 0 ? 256 : std::max(sec + 1, 2);
-      result.insert(result.end(), block.begin() + 2, block.begin() + static_cast<long>(end));
+      result.insert(result.end(), block + 2, block + end);
     }
     return result;
   }

@@ -5,6 +5,9 @@
 #include <algorithm>
 #include <fstream>
 #include <system_error>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -58,7 +61,7 @@ std::vector<fs::path> find_saves(fs::path const& dir, std::string_view pattern)
       result.push_back(it->path());
     }
   }
-  std::ranges::sort(result);
+  std::sort(result.begin(), result.end());
   return result;
 }
 
@@ -120,6 +123,9 @@ void Drive::command(std::string_view cmd)
     std::error_code ec;
     fs::remove(path, ec);
   }
+#ifdef __EMSCRIPTEN__
+  EM_ASM({ FS.syncfs(false, function(err) { if (err) console.warn("koronisrift: saving failed", err); }); });
+#endif
 }
 
 bool Drive::save(std::string_view name, Bytes const& data)
@@ -132,5 +138,10 @@ bool Drive::save(std::string_view name, Bytes const& data)
   std::ofstream out(save_path(name), std::ios::binary);
   out.write(reinterpret_cast<char const*>(data.data()), static_cast<std::streamsize>(data.size()));
   out.close();
+#ifdef __EMSCRIPTEN__
+  if (!out.fail()) {
+    EM_ASM({ FS.syncfs(false, function(err) { if (err) console.warn("koronisrift: saving failed", err); }); });
+  }
+#endif
   return !out.fail();
 }

@@ -65,7 +65,7 @@ void Trace::tick(c64_t const& sys, uint64_t pins)
 
 void Trace::write(std::filesystem::path const& path) const
 {
-  FILE* out = fopen(path.c_str(), "w");
+  FILE* out = fopen(path.string().c_str(), "w");
   if (!out) {
     throw std::runtime_error("cannot write " + path.string());
   }

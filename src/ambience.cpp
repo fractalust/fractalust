@@ -6,14 +6,27 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <numbers>
-#include <span>
 
 #include "machine.hpp"
 
 namespace {
 
-constexpr float TAU = 2 * std::numbers::pi_v<float>;
+constexpr float TAU = 2 * 3.14159265358979323846f;
+
+template<typename T>
+struct Slice
+{
+  T const* ptr = nullptr;
+  size_t len = 0;
+
+  constexpr Slice() = default;
+  template<size_t N>
+  constexpr Slice(T const (&arr)[N]) : ptr(arr), len(N) {}
+  constexpr T const* begin() const { return ptr; }
+  constexpr T const* end() const { return ptr + len; }
+  constexpr size_t size() const { return len; }
+  constexpr T const& operator[](size_t i) const { return ptr[i]; }
+};
 // In the background, the sounds of the game have a peak of about 0.45
 constexpr float MUSIC_VOLUME = 0.65f;
 constexpr float ATMOSPHERE_VOLUME = 0.8f;
@@ -85,8 +98,8 @@ constexpr ThemeNote WANDERING_THEME[] = {
 
 struct Section
 {
-  std::span<Chord const> chords;
-  std::span<ThemeNote const> theme;
+  Slice<Chord> chords;
+  Slice<ThemeNote> theme;
   bool pad;
   bool heartbeat;
   float bells; // probability that a phrase starts at a beat
@@ -481,7 +494,9 @@ void Ambience::Synth::control()
       next_step += 1.0f / STEPS_PER_BEAT;
       step();
     }
-    std::erase_if(notes, [](Note const& note) { return note.age > note.length + 4; });
+    notes.erase(std::remove_if(notes.begin(), notes.end(),
+                               [](Note const& note) { return note.age > note.length + 4; }),
+                notes.end());
     drone_filter.set(190 + 110 * std::sin(TAU * time * 0.05f), 1.5f, rate);
     lead_filter.set(1100 + 300 * std::sin(TAU * time * 0.07f), 0.8f, rate);
     for (size_t i = 0; i < 2; ++i) {

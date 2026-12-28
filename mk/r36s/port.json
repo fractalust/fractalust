@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "name": "koronisrift.zip",
+  "items": ["KoronisRift.sh", "koronisrift"],
+  "items_opt": null,
+  "attr": {
+    "title": "Koronis Rift",
+    "desc": "Port of the 1985 C64 game Koronis Rift. The original disk and C64 ROMs are not included.",
+    "inst": "Copy KORONISR.D64 into ports/koronisrift/ and basic-901226-01.bin, kernal-901227-03.bin, chargen-901225-01.bin into ports/koronisrift/roms/, then start the port. Version @version@.",
+    "genres": ["action", "adventure"],
+    "porter": ["Ingo Ruhnke"],
+    "image": {},
+    "rtr": true,
+    "runtime": null,
+    "reqs": [],
+    "arch": ["aarch64"]
+  }
+}

@@ -13,15 +13,34 @@
 #include <string_view>
 #include <vector>
 
+#include "gl_api.hpp"
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
+#define NOMINMAX 1
+#endif
+#include <windows.h>
+#include <unknwn.h>
+#undef near
+#undef far
+#define XR_USE_PLATFORM_WIN32
+#define XR_USE_GRAPHICS_API_OPENGL
+#else
 #include <dlfcn.h>
-
-#include <epoxy/gl.h>
-#include <epoxy/egl.h>
-#include <epoxy/glx.h>
-
+struct _XDisplay;
+typedef struct _XDisplay Display;
+typedef struct __GLXFBConfigRec* GLXFBConfig;
+typedef unsigned long GLXDrawable;
+typedef struct __GLXcontextRec* GLXContext;
+typedef void* EGLDisplay;
+typedef void* EGLConfig;
+typedef void* EGLContext;
+typedef unsigned int EGLenum;
 #define XR_USE_PLATFORM_XLIB
 #define XR_USE_PLATFORM_EGL
 #define XR_USE_GRAPHICS_API_OPENGL
+#endif
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
 
@@ -30,6 +49,36 @@ namespace {
 constexpr int SAMPLES = 4;
 constexpr auto STEREO = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
 
+#if defined(_WIN32)
+// SDL loads opengl32.dll dynamically; read the current WGL context from it.
+template<typename F>
+F wgl_function(char const* name)
+{
+  if (HMODULE const mod = GetModuleHandleA("opengl32.dll")) {
+    return reinterpret_cast<F>(reinterpret_cast<void*>(GetProcAddress(mod, name)));
+  }
+  return nullptr;
+}
+
+std::optional<XrGraphicsBindingOpenGLWin32KHR> wgl_binding()
+{
+  auto const get_context = wgl_function<HGLRC(WINAPI*)()>("wglGetCurrentContext");
+  auto const get_dc = wgl_function<HDC(WINAPI*)()>("wglGetCurrentDC");
+  if (!get_context || !get_dc) {
+    return std::nullopt;
+  }
+  HGLRC const ctx = get_context();
+  HDC const dc = get_dc();
+  if (!ctx || !dc) {
+    return std::nullopt;
+  }
+  XrGraphicsBindingOpenGLWin32KHR binding{};
+  binding.type = XR_TYPE_GRAPHICS_BINDING_OPENGL_WIN32_KHR;
+  binding.hDC = dc;
+  binding.hGLRC = ctx;
+  return binding;
+}
+#else
 /** SteamVR needs these libraries but does not know where NixOS has them. It
     finds them by name if they are already loaded, the package has them in the
     RUNPATH of this program. Without libuuid there is no runtime, without the
@@ -41,52 +90,101 @@ void preload_libraries()
   }
 }
 
+template<typename F>
+F library_function(char const* name)
+{
+  void* p = dlsym(RTLD_DEFAULT, name);
+  for (char const* library : {"libGLX.so.0", "libGL.so.1", "libEGL.so.1", "libX11.so.6"}) {
+    if (p) {
+      break;
+    }
+    if (void* const h = dlopen(library, RTLD_LAZY | RTLD_NOLOAD)) {
+      p = dlsym(h, name);
+    }
+  }
+  return reinterpret_cast<F>(p);
+}
+
 std::optional<XrGraphicsBindingOpenGLXlibKHR> glx_binding()
 {
-  XrGraphicsBindingOpenGLXlibKHR binding{};
-  binding.type = XR_TYPE_GRAPHICS_BINDING_OPENGL_XLIB_KHR;
-  binding.glxContext = glXGetCurrentContext();
-  if (!binding.glxContext) {
+  auto const get_context = library_function<GLXContext (*)()>("glXGetCurrentContext");
+  auto const get_display = library_function<Display* (*)()>("glXGetCurrentDisplay");
+  auto const get_drawable = library_function<GLXDrawable (*)()>("glXGetCurrentDrawable");
+  if (!get_context || !get_display || !get_drawable) {
     return std::nullopt;
   }
-  binding.xDisplay = glXGetCurrentDisplay();
-  binding.glxDrawable = glXGetCurrentDrawable();
+  GLXContext const ctx = get_context();
+  if (!ctx) {
+    return std::nullopt;
+  }
+  XrGraphicsBindingOpenGLXlibKHR binding{};
+  binding.type = XR_TYPE_GRAPHICS_BINDING_OPENGL_XLIB_KHR;
+  binding.glxContext = ctx;
+  binding.xDisplay = get_display();
+  binding.glxDrawable = get_drawable();
+  auto const query = library_function<int (*)(Display*, GLXContext, int, int*)>("glXQueryContext");
+  auto const choose =
+    library_function<GLXFBConfig* (*)(Display*, int, int const*, int*)>("glXChooseFBConfig");
+  auto const attrib =
+    library_function<int (*)(Display*, GLXFBConfig, int, int*)>("glXGetFBConfigAttrib");
+  auto const xfree = library_function<int (*)(void*)>("XFree");
+  constexpr int GLX_FBCONFIG_ID = 0x8013;
+  constexpr int GLX_SCREEN = 0x800C;
+  constexpr int GLX_VISUAL_ID = 0x800B;
   int id = 0;
   int screen = 0;
-  glXQueryContext(binding.xDisplay, binding.glxContext, GLX_FBCONFIG_ID, &id);
-  glXQueryContext(binding.xDisplay, binding.glxContext, GLX_SCREEN, &screen);
-  int const attributes[] = {GLX_FBCONFIG_ID, id, None};
-  int count = 0;
-  if (GLXFBConfig* const configs =
-        glXChooseFBConfig(binding.xDisplay, screen, attributes, &count)) {
-    if (count > 0) {
-      int visual = 0;
-      binding.glxFBConfig = configs[0];
-      glXGetFBConfigAttrib(binding.xDisplay, configs[0], GLX_VISUAL_ID, &visual);
-      binding.visualid = static_cast<uint32_t>(visual);
+  if (query && choose && query(binding.xDisplay, binding.glxContext, GLX_FBCONFIG_ID, &id) == 0 &&
+      query(binding.xDisplay, binding.glxContext, GLX_SCREEN, &screen) == 0) {
+    int const attributes[] = {GLX_FBCONFIG_ID, id, 0};
+    int count = 0;
+    if (GLXFBConfig* const configs = choose(binding.xDisplay, screen, attributes, &count)) {
+      if (count > 0) {
+        int visual = 0;
+        binding.glxFBConfig = configs[0];
+        if (attrib && attrib(binding.xDisplay, configs[0], GLX_VISUAL_ID, &visual) == 0) {
+          binding.visualid = static_cast<uint32_t>(visual);
+        }
+      }
+      if (xfree) {
+        xfree(configs);
+      }
     }
-    XFree(configs);
   }
   return binding;
 }
 
 std::optional<XrGraphicsBindingEGLMNDX> egl_binding()
 {
-  XrGraphicsBindingEGLMNDX binding{};
-  binding.type = XR_TYPE_GRAPHICS_BINDING_EGL_MNDX;
-  binding.context = eglGetCurrentContext();
-  if (binding.context == EGL_NO_CONTEXT) {
+  auto const get_context = library_function<EGLContext (*)()>("eglGetCurrentContext");
+  auto const get_display = library_function<EGLDisplay (*)()>("eglGetCurrentDisplay");
+  auto const get_proc = library_function<PFN_xrEglGetProcAddressMNDX>("eglGetProcAddress");
+  if (!get_context || !get_display || !get_proc) {
     return std::nullopt;
   }
-  binding.display = eglGetCurrentDisplay();
-  binding.getProcAddress = reinterpret_cast<PFN_xrEglGetProcAddressMNDX>(eglGetProcAddress);
-  EGLint id = 0;
-  EGLint count = 0;
-  eglQueryContext(binding.display, binding.context, EGL_CONFIG_ID, &id);
-  EGLint const attributes[] = {EGL_CONFIG_ID, id, EGL_NONE};
-  eglChooseConfig(binding.display, attributes, &binding.config, 1, &count);
+  EGLContext const ctx = get_context();
+  if (!ctx) {
+    return std::nullopt;
+  }
+  XrGraphicsBindingEGLMNDX binding{};
+  binding.type = XR_TYPE_GRAPHICS_BINDING_EGL_MNDX;
+  binding.context = ctx;
+  binding.display = get_display();
+  binding.getProcAddress = get_proc;
+  auto const query =
+    library_function<unsigned (*)(EGLDisplay, EGLContext, int, int*)>("eglQueryContext");
+  auto const choose = library_function<unsigned (*)(EGLDisplay, int const*, EGLConfig*, int, int*)>(
+    "eglChooseConfig");
+  constexpr int EGL_CONFIG_ID = 0x3028;
+  constexpr int EGL_NONE = 0x3038;
+  int id = 0;
+  int count = 0;
+  if (query && choose && query(binding.display, binding.context, EGL_CONFIG_ID, &id)) {
+    int const attributes[] = {EGL_CONFIG_ID, id, EGL_NONE};
+    choose(binding.display, attributes, &binding.config, 1, &count);
+  }
   return binding;
 }
+#endif
 
 vr::Matrix to_matrix(XrPosef const& pose)
 {
@@ -183,11 +281,16 @@ void VrSession::Impl::create_instance(bool egl)
         "cannot list extensions");
 
   std::vector<char const*> extensions = {XR_KHR_OPENGL_ENABLE_EXTENSION_NAME};
+#if !defined(_WIN32)
   if (egl) {
     extensions.push_back(XR_MNDX_EGL_ENABLE_EXTENSION_NAME);
   }
+#else
+  (void)egl;
+#endif
   for (std::string_view const name : extensions) {
-    if (std::ranges::none_of(available, [&](auto const& e) { return name == e.extensionName; })) {
+    if (std::none_of(available.begin(), available.end(),
+                     [&](auto const& e) { return name == e.extensionName; })) {
       throw std::runtime_error("OpenXR: the runtime does not support " + std::string(name) +
                                (egl ? ", try SDL_VIDEO_DRIVER=x11" : ""));
     }
@@ -266,6 +369,13 @@ void VrSession::Impl::create_target(Target& target, XrViewConfigurationView cons
 
 void VrSession::Impl::init()
 {
+#if defined(_WIN32)
+  auto const wgl = wgl_binding();
+  if (!wgl) {
+    throw std::runtime_error("OpenXR: the window has no current OpenGL/WGL context");
+  }
+  create_instance(false);
+#else
   preload_libraries();
   auto const glx = glx_binding();
   auto const egl = glx ? std::nullopt : egl_binding();
@@ -273,6 +383,7 @@ void VrSession::Impl::init()
     throw std::runtime_error("OpenXR: the window uses neither GLX nor EGL");
   }
   create_instance(egl.has_value());
+#endif
   XrInstanceProperties runtime{};
   runtime.type = XR_TYPE_INSTANCE_PROPERTIES;
   check(xrGetInstanceProperties(instance, &runtime), "no runtime properties");
@@ -312,7 +423,11 @@ void VrSession::Impl::init()
 
   XrSessionCreateInfo session_info{};
   session_info.type = XR_TYPE_SESSION_CREATE_INFO;
+#if defined(_WIN32)
+  session_info.next = static_cast<void const*>(&*wgl);
+#else
   session_info.next = glx ? static_cast<void const*>(&*glx) : static_cast<void const*>(&*egl);
+#endif
   session_info.systemId = system;
   check(xrCreateSession(instance, &session_info, &session), "cannot create a session");
 
@@ -327,7 +442,7 @@ void VrSession::Impl::init()
   check(xrEnumerateSwapchainFormats(session, count, &count, formats.data()),
         "no swapchain formats");
   // Our colors are sRGB and are copied without conversion
-  if (std::ranges::find(formats, GL_SRGB8_ALPHA8) == formats.end()) {
+  if (std::find(formats.begin(), formats.end(), GL_SRGB8_ALPHA8) == formats.end()) {
     throw std::runtime_error("OpenXR: the runtime has no sRGB format");
   }
   for (size_t i = 0; i < 2; ++i) {
@@ -335,7 +450,12 @@ void VrSession::Impl::init()
   }
   description = std::string(runtime.runtimeName) + ", " + headset.systemName + ", " +
                 std::to_string(targets[0].width) + "x" + std::to_string(targets[0].height) +
-                " per eye, " + (glx ? "GLX" : "EGL");
+                " per eye, " +
+#if defined(_WIN32)
+                "WGL";
+#else
+                (glx ? "GLX" : "EGL");
+#endif
 }
 
 void VrSession::Impl::poll()

@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <string>
 
-#include <epoxy/gl.h>
+#include "gl_api.hpp"
 
 #include "renderer.hpp"
 
@@ -230,7 +230,7 @@ int Overlay::legend(std::vector<LegendEntry> const& entries, Panel const& panel,
     int const x = panel.x + (beside ? icon_size + size : 0);
     // Headings are in capital letters
     bool const heading =
-      entry.icons.empty() && std::ranges::none_of(entry.text, [](char c) {
+      entry.icons.empty() && std::none_of(entry.text.begin(), entry.text.end(), [](char c) {
         return c >= 'a' && c <= 'z';
       });
     if (heading && y != panel.y) {

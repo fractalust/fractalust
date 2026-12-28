@@ -5,11 +5,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <numbers>
 
 #include "rift.hpp"
 
 namespace {
+
+constexpr double PI = 3.14159265358979323846;
 
 using Vec3 = std::array<float, 3>;
 using Color = std::array<float, 3>;
@@ -86,8 +87,8 @@ struct Frame
     (positive tilts top edge toward -Z, facing upward toward the pilot). */
 Frame make_frame(Vec3 origin, float yaw_deg, float pitch_deg)
 {
-  float const y = yaw_deg * static_cast<float>(std::numbers::pi / 180.0);
-  float const p = pitch_deg * static_cast<float>(std::numbers::pi / 180.0);
+  float const y = yaw_deg * static_cast<float>(PI / 180.0);
+  float const p = pitch_deg * static_cast<float>(PI / 180.0);
   float const cy = std::cos(y);
   float const sy = std::sin(y);
   float const cp = std::cos(p);
@@ -198,7 +199,7 @@ public:
   void cylinder_y(Frame const& f, float cx, float cz, float y0, float y1, float r0, float r1,
                   int sides, Mat const& m, bool cap_top = true, bool cap_bot = true)
   {
-    float const step = 2.0f * static_cast<float>(std::numbers::pi) / static_cast<float>(sides);
+    float const step = 2.0f * static_cast<float>(PI) / static_cast<float>(sides);
     for (int i = 0; i < sides; ++i) {
       float const a0 = static_cast<float>(i) * step;
       float const a1 = static_cast<float>(i + 1) * step;
@@ -226,7 +227,7 @@ public:
   void cylinder_z(Frame const& f, float cx, float cy, float z0, float z1, float r, int sides,
                   Mat const& m)
   {
-    float const step = 2.0f * static_cast<float>(std::numbers::pi) / static_cast<float>(sides);
+    float const step = 2.0f * static_cast<float>(PI) / static_cast<float>(sides);
     for (int i = 0; i < sides; ++i) {
       float const a0 = static_cast<float>(i) * step;
       float const a1 = static_cast<float>(i + 1) * step;

@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -36,7 +35,7 @@ public:
   std::optional<Bytes> read(std::string_view pattern) const;
 
 private:
-  std::span<uint8_t const> sector(int track, int sector) const;
+  uint8_t const* sector(int track, int sector) const;
 
   Bytes m_data;
   std::vector<Entry> m_entries;

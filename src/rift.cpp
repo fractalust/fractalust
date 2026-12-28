@@ -5,11 +5,17 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
-#include <numbers>
 
 #include "shapes.hpp"
 
 namespace {
+
+constexpr double PI = 3.14159265358979323846;
+
+constexpr float lerp_f(float a, float b, float t)
+{
+  return a + t * (b - a);
+}
 
 constexpr double CELL_HEIGHT = 128; // height units in the size of a cell
 constexpr int HULK_HEIGHT = 32;
@@ -63,7 +69,7 @@ double mix(double a, double b, double t)
 
 double mix_angle(double a, double b, double t)
 {
-  return a + std::remainder(b - a, 2 * std::numbers::pi) * t;
+  return a + std::remainder(b - a, 2 * PI) * t;
 }
 
 RiftCamera mix(RiftCamera const& a, RiftCamera const& b, double t)
@@ -182,7 +188,7 @@ RiftFrame read_rift_frame(c64_t const& sys)
   RiftCamera& camera = frame.view.camera;
   camera.x = word(ram, CAMERA_X) / 256.0;
   camera.y = word(ram, CAMERA_Y) / 256.0;
-  camera.heading = ram[CAMERA_HEADING] * std::numbers::pi / 128;
+  camera.heading = ram[CAMERA_HEADING] * PI / 128;
   camera.height = ram[CAMERA_HEIGHT];
   camera.tilt = (static_cast<int8_t>(ram[TILT_TABLE + 15]) +
                  static_cast<int8_t>(ram[TILT_TABLE + 16])) /
@@ -364,7 +370,7 @@ bool rift_model(RiftCamera const& camera, RiftObject const& object, double time,
   case RiftObject::Kind::HULK:
     // Any direction, but always the same one. The first hulk of the game shows
     // its side.
-    angle = std::fmod(object.x * 2.399963 + object.y * 4.1 + 5.1, 2 * std::numbers::pi);
+    angle = std::fmod(object.x * 2.399963 + object.y * 4.1 + 5.1, 2 * PI);
     break;
   case RiftObject::Kind::SAUCER:
     angle = time * SPIN;
@@ -373,7 +379,7 @@ bool rift_model(RiftCamera const& camera, RiftObject const& object, double time,
     break;
   case RiftObject::Kind::ROBOT:
     // There are pictures for both directions, so it is always seen from the front
-    angle = std::atan2(dx, dy) + std::numbers::pi / 2;
+    angle = std::atan2(dx, dy) + PI / 2;
     break;
   }
   model.right_x = static_cast<float>(std::sin(angle));
@@ -434,7 +440,7 @@ double rift_wind_from(uint8_t const* ram)
   for (int i = 0; i < RIFT_MAP_SIZE; ++i) {
     hash = (hash ^ ram[RIFT_MAP + i]) * 16777619;
   }
-  return (hash >> 16) * 2 * std::numbers::pi / 65536;
+  return (hash >> 16) * 2 * PI / 65536;
 }
 
 double rift_wind_travel(double time)
@@ -443,7 +449,7 @@ double rift_wind_travel(double time)
   // The integral of 0.5 + gust
   double sum = time;
   for (GustWave const& wave : GUSTS) {
-    double const frequency = 2 * std::numbers::pi / wave.period;
+    double const frequency = 2 * PI / wave.period;
     sum -= wave.amount / frequency * std::cos(frequency * time + wave.phase);
   }
   return sum * SPEED;
@@ -482,7 +488,7 @@ RiftWind rift_wind(uint8_t const* ram, RiftCamera const& camera, double time)
   }
   double gust = 0.5;
   for (GustWave const& wave : GUSTS) {
-    gust += wave.amount * std::sin(2 * std::numbers::pi / wave.period * time + wave.phase);
+    gust += wave.amount * std::sin(2 * PI / wave.period * time + wave.phase);
   }
   RiftWind wind;
   wind.gust = static_cast<float>(gust);
@@ -578,15 +584,15 @@ void Landscape::build(uint8_t const* ram)
         for (int i = 0; i <= DETAIL; ++i) {
           float const u = static_cast<float>(i) / DETAIL;
           float const v = static_cast<float>(j) / DETAIL;
-          float const flat = std::lerp(std::lerp(float(corner(x, y)), float(corner(x + 1, y)), u),
-                                       std::lerp(float(corner(x, y + 1)),
-                                                 float(corner(x + 1, y + 1)), u),
-                                       v);
+          float const flat = lerp_f(lerp_f(float(corner(x, y)), float(corner(x + 1, y)), u),
+                                    lerp_f(float(corner(x, y + 1)),
+                                           float(corner(x + 1, y + 1)), u),
+                                    v);
           // The game has nothing between the edges, blend to the nearest ones
           auto const si = static_cast<size_t>(i);
           auto const sj = static_cast<size_t>(j);
-          float const along_x = std::lerp(south[si], north[si], v);
-          float const along_y = std::lerp(west[sj], east[sj], u);
+          float const along_x = lerp_f(south[si], north[si], v);
+          float const along_y = lerp_f(west[sj], east[sj], u);
           float const du = std::min(u, 1 - u);
           float const dv = std::min(v, 1 - v);
           float const offset = du + dv > 0 ? (along_x * du + along_y * dv) / (du + dv) : 0;

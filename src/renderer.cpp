@@ -10,7 +10,7 @@
 #include <string>
 #include <utility>
 
-#include <epoxy/gl.h>
+#include "gl_api.hpp"
 
 #include "models.hpp"
 
@@ -1019,7 +1019,7 @@ uniform vec3 ridge;
 in vec2 uv;
 out vec4 color;
 
-const vec3 SUN = normalize(vec3(-0.8, 0.6, 1.25)); // from the side of the landscape's light
+const vec3 SUN = vec3(-0.500856, 0.375642, 0.782587); // normalize(-0.8, 0.6, 1.25), from the side of the landscape's light
 
 float smooth_noise(vec2 pos)
 {
@@ -1455,8 +1455,10 @@ void main()
 
 unsigned compile(GLenum type, char const* source)
 {
+  std::string const converted = gl_api::glsl_source(source);
+  char const* ptr = converted.c_str();
   unsigned const shader = glCreateShader(type);
-  glShaderSource(shader, 1, &source, nullptr);
+  glShaderSource(shader, 1, &ptr, nullptr);
   glCompileShader(shader);
   int ok = 0;
   glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
@@ -1518,9 +1520,7 @@ unsigned link_program(char const* vertex_source, char const* fragment_source)
 
 Renderer::Renderer()
 {
-  if (epoxy_gl_version() < 33) {
-    throw std::runtime_error("OpenGL 3.3 is needed");
-  }
+  gl_api::check_version();
   m_picture_program = link_program(PICTURE_VERTEX, PICTURE_FRAGMENT);
   std::string const landscape_fragment = insert_source(with_ground_fog(LANDSCAPE_FRAGMENT), SKY);
   m_landscape_program = link_program(insert_source(LANDSCAPE_VERTEX, SURFACE).c_str(),
@@ -2446,8 +2446,9 @@ void Renderer::draw_rocks(RiftCamera const& camera, Matrix const& matrix, bool b
   unsigned const program = m_rock_program;
 
   // The level of detail that the landscape has nearby
-  Level const& level = *std::ranges::find_if(
-    LEVELS, [&](Level const& l) { return m_jagged != 0 || l.detail <= Landscape::DETAIL; });
+  Level const& level = *std::find_if(
+    LEVELS.begin(), LEVELS.end(),
+    [&](Level const& l) { return m_jagged != 0 || l.detail <= Landscape::DETAIL; });
   glUniform1i(glGetUniformLocation(program, "detail"), level.detail);
   glUniform2f(glGetUniformLocation(program, "morph"), level.start, level.end - 0.02f);
 

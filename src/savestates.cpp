@@ -13,6 +13,9 @@
 #include <tuple>
 
 #include <sys/stat.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -55,18 +58,28 @@ std::vector<SaveStates::Entry> SaveStates::list() const
     Bytes header(Machine::STATE_HEADER_SIZE);
     in.read(reinterpret_cast<char*>(header.data()), static_cast<std::streamsize>(header.size()));
     auto const rift = in ? Machine::state_rift(header) : std::nullopt;
-    struct stat info{};
+    std::time_t mtime = 0;
     std::tm local{};
+#if defined(_WIN32)
+    struct _stat64 info{};
+    if (!rift || _wstat64(path.c_str(), &info) != 0 || localtime_s(&local, &info.st_mtime) != 0) {
+      return;
+    }
+    mtime = info.st_mtime;
+#else
+    struct stat info{};
     if (!rift || stat(path.c_str(), &info) != 0 || !localtime_r(&info.st_mtime, &local)) {
       return;
     }
+    mtime = info.st_mtime;
+#endif
     std::array<char, 32> time{};
     std::strftime(time.data(), time.size(), "%Y-%m-%d %H:%M", &local);
     std::string const place = *rift ? "Rift " + std::to_string(*rift) : "Intro";
-    found.emplace_back(info.st_mtime, number,
+    found.emplace_back(mtime, number,
                        Entry{path, place + std::string(9 - place.size(), ' ') + time.data()});
   });
-  std::ranges::sort(found, [](auto const& a, auto const& b) {
+  std::sort(found.begin(), found.end(), [](auto const& a, auto const& b) {
     return std::tie(std::get<0>(a), std::get<1>(a)) > std::tie(std::get<0>(b), std::get<1>(b));
   });
   std::vector<Entry> result;
@@ -99,6 +112,9 @@ void SaveStates::overwrite(fs::path const& path, Machine const& machine) const
   if (!out.fail()) {
     fs::rename(temporary, path, ec);
     if (!ec) {
+#ifdef __EMSCRIPTEN__
+      EM_ASM({ FS.syncfs(false, function(err) { if (err) console.warn("koronisrift: saving failed", err); }); });
+#endif
       return;
     }
   }

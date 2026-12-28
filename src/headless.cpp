@@ -13,7 +13,7 @@
 #include <stdexcept>
 
 #include <SDL3/SDL.h>
-#include <epoxy/gl.h>
+#include "gl_api.hpp"
 
 #include "ambience.hpp"
 #include "gl_window.hpp"
@@ -259,8 +259,8 @@ size_t count_colors(Machine const& machine)
 {
   std::vector<uint32_t> pixels;
   machine.render(pixels);
-  std::ranges::sort(pixels);
-  return static_cast<size_t>(std::ranges::unique(pixels).begin() - pixels.begin());
+  std::sort(pixels.begin(), pixels.end());
+  return static_cast<size_t>(std::unique(pixels.begin(), pixels.end()) - pixels.begin());
 }
 
 void use_menu(Machine& machine, std::string const& save_dir, std::string const& arg)

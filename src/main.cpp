@@ -16,8 +16,12 @@
 #include <string>
 #include <string_view>
 
+#define SDL_MAIN_HANDLED
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 #include "ambience.hpp"
 #include "gl_window.hpp"
@@ -29,6 +33,14 @@
 #include "vr.hpp"
 
 namespace {
+
+// The web build keeps saves in IndexedDB (the page mounts it). No-op elsewhere.
+void persist_files()
+{
+#ifdef __EMSCRIPTEN__
+  EM_ASM({ FS.syncfs(false, function(err) { if (err) console.warn("koronisrift: saving failed", err); }); });
+#endif
+}
 
 constexpr int SAMPLE_RATE = 48000;
 constexpr double FRAME_TIME = 312.0 * 63.0 / C64_FREQUENCY; // PAL, ~50.12 Hz
@@ -367,7 +379,9 @@ void save_settings(std::filesystem::path const& path, Settings const& settings)
       << (settings.black_surroundings ? BLACK_SURROUNDINGS : "black_surroundings=0") << '\n'
       << (settings.head_aim ? HEAD_AIM : "head_aim=0") << '\n';
   if (!out.flush()) {
-    SDL_Log("Cannot write %s", path.c_str());
+    SDL_Log("Cannot write %s", path.string().c_str());
+  } else {
+    persist_files();
   }
 }
 
@@ -376,6 +390,7 @@ class App
 public:
   explicit App(Options const& opts);
   void run();
+  void tick(uint64_t& last);
 
 private:
   App(Options const& opts, std::filesystem::path const& save_dir);
@@ -673,7 +688,8 @@ void App::handle_event(SDL_Event const& event)
           m_machine.release_pad();
         }
       } else if (int const c64_key = translate_key(key)) {
-        std::erase(m_c64_keys, c64_key);
+        m_c64_keys.erase(std::remove(m_c64_keys.begin(), m_c64_keys.end(), c64_key),
+                         m_c64_keys.end());
         if (down) {
           m_c64_keys.push_back(c64_key);
           m_machine.key_down(c64_key);
@@ -716,9 +732,12 @@ void App::handle_event(SDL_Event const& event)
       break;
 
     case SDL_EVENT_GAMEPAD_REMOVED:
-      std::erase_if(m_gamepads, [&](auto const& pad) {
-        return SDL_GetGamepadID(pad.get()) == event.gdevice.which;
-      });
+      m_gamepads.erase(
+        std::remove_if(m_gamepads.begin(), m_gamepads.end(),
+                       [&](auto const& pad) {
+                         return SDL_GetGamepadID(pad.get()) == event.gdevice.which;
+                       }),
+        m_gamepads.end());
       break;
 
     default:
@@ -735,7 +754,7 @@ bool App::shows_minimap() const
   bool const* const keys = SDL_GetKeyboardState(&count);
   int const key = SDL_GetScancodeFromKey(MINIMAP_KEY, nullptr);
   return (key != SDL_SCANCODE_UNKNOWN && key < count && keys[key]) ||
-         std::ranges::any_of(m_gamepads, [](auto const& pad) {
+         std::any_of(m_gamepads.begin(), m_gamepads.end(), [](auto const& pad) {
            return SDL_GetGamepadButton(pad.get(), SDL_GAMEPAD_BUTTON_NORTH);
          });
 }
@@ -851,35 +870,61 @@ void App::draw(double elapsed, std::optional<vr::Eyes> const& eyes)
   SDL_GL_SwapWindow(m_window.get());
 }
 
+void App::tick(uint64_t& last)
+{
+  uint64_t const start = SDL_GetTicksNS();
+  double const elapsed = static_cast<double>(start - last) / 1e9;
+  last = start;
+  SDL_Event event;
+  while (SDL_PollEvent(&event)) {
+    handle_event(event);
+  }
+  update_cursor();
+  // Use the same predicted head orientation for input and for both eyes.
+  std::optional<vr::Eyes> eyes;
+  if (m_vr) {
+    eyes = m_vr->begin_frame();
+    m_quit |= m_vr->exit_requested();
+    m_machine.set_head_aim(eyes && m_settings.head_aim ? std::optional{head_aim(*eyes)}
+                                                     : std::nullopt);
+  }
+  update(elapsed);
+  draw(elapsed, eyes);
+#ifndef __EMSCRIPTEN__
+  // Without vsync, or while hidden, do not spin
+  uint64_t const used = SDL_GetTicksNS() - start;
+  constexpr uint64_t MIN_FRAME = 4'000'000;
+  if (!m_warp && used < MIN_FRAME) {
+    SDL_DelayNS(MIN_FRAME - used);
+  }
+#endif
+}
+
 void App::run()
 {
+#ifdef __EMSCRIPTEN__
+  struct LoopState
+  {
+    App* app;
+    uint64_t last;
+  };
+  LoopState state{this, SDL_GetTicksNS()};
+  // A blocking loop never returns to the browser, so input and WebGL stall.
+  emscripten_set_main_loop_arg(
+    [](void* p) {
+      auto* s = static_cast<LoopState*>(p);
+      s->app->tick(s->last);
+      if (s->app->m_quit) {
+        emscripten_cancel_main_loop();
+      }
+    },
+    &state, 0, 1);
+#else
   uint64_t last = SDL_GetTicksNS();
   while (!m_quit) {
-    uint64_t const start = SDL_GetTicksNS();
-    double const elapsed = static_cast<double>(start - last) / 1e9;
-    last = start;
-    SDL_Event event;
-    while (SDL_PollEvent(&event)) {
-      handle_event(event);
-    }
-    update_cursor();
-    // Use the same predicted head orientation for input and for both eyes.
-    std::optional<vr::Eyes> eyes;
-    if (m_vr) {
-      eyes = m_vr->begin_frame();
-      m_quit |= m_vr->exit_requested();
-      m_machine.set_head_aim(eyes && m_settings.head_aim ? std::optional{head_aim(*eyes)}
-                                                       : std::nullopt);
-    }
-    update(elapsed);
-    draw(elapsed, eyes);
-    // Without vsync, or while hidden, do not spin
-    uint64_t const used = SDL_GetTicksNS() - start;
-    constexpr uint64_t MIN_FRAME = 4'000'000;
-    if (!m_warp && used < MIN_FRAME) {
-      SDL_DelayNS(MIN_FRAME - used);
-    }
+    tick(last);
   }
+#endif
 }
 
 } // namespace
@@ -892,10 +937,12 @@ try {
     return EXIT_SUCCESS;
   }
   SDL_SetAppMetadata("Koronis Rift", "0.1.0", "koronisrift");
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
   if (opts->vr && !SDL_getenv("SDL_VIDEO_DRIVER") && !SDL_getenv("SDL_VIDEODRIVER")) {
     // SteamVR only supports GLX, that is X11
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
   }
+#endif
   check(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD));
   SdlQuit const quit;
   if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {

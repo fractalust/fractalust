@@ -1,0 +1,222 @@
+// SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+
+#pragma once
+
+#include <string>
+
+#ifdef KORONIS_GLES
+#include <GLES3/gl3.h>
+#define KORONIS_GL_PROCS_DIRECT 1
+#else
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX 1
+#endif
+#endif
+#include <SDL3/SDL_opengl.h>
+#include <SDL3/SDL_opengl_glext.h>
+#if defined(_WIN32)
+#undef near
+#undef far
+#undef NEAR
+#undef FAR
+#undef TRANSPARENT
+#endif
+#endif
+
+// On GLES (R36S), functions are also loaded through SDL_GL_GetProcAddress so
+// nothing links directly against libGLESv2.so instead of the device driver.
+#if defined(KORONIS_GLES) && !defined(EMSCRIPTEN)
+#define KORONIS_GL_DYNAMIC_GLES 1
+#endif
+
+#if defined(KORONIS_GLES) && defined(EMSCRIPTEN)
+
+namespace gl_api {
+
+inline void load() {}
+void check_version();
+std::string glsl_source(char const* source);
+
+} // namespace gl_api
+
+#else
+
+#ifdef KORONIS_GL_DYNAMIC_GLES
+#define KORONIS_GL_TYPE(proc, name) decltype(&::gl##name)
+#else
+#define KORONIS_GL_TYPE(proc, name) proc
+#endif
+
+#define KORONIS_GL_EXT_FUNCTIONS(X)                                                      \
+  X(KORONIS_GL_TYPE(PFNGLACTIVETEXTUREPROC, ActiveTexture), ActiveTexture)               \
+  X(KORONIS_GL_TYPE(PFNGLATTACHSHADERPROC, AttachShader), AttachShader)                  \
+  X(KORONIS_GL_TYPE(PFNGLBINDBUFFERPROC, BindBuffer), BindBuffer)                        \
+  X(KORONIS_GL_TYPE(PFNGLBINDFRAMEBUFFERPROC, BindFramebuffer), BindFramebuffer)         \
+  X(KORONIS_GL_TYPE(PFNGLBINDRENDERBUFFERPROC, BindRenderbuffer), BindRenderbuffer)      \
+  X(KORONIS_GL_TYPE(PFNGLBINDVERTEXARRAYPROC, BindVertexArray), BindVertexArray)         \
+  X(KORONIS_GL_TYPE(PFNGLBLENDFUNCSEPARATEPROC, BlendFuncSeparate), BlendFuncSeparate)   \
+  X(KORONIS_GL_TYPE(PFNGLBLITFRAMEBUFFERPROC, BlitFramebuffer), BlitFramebuffer)         \
+  X(KORONIS_GL_TYPE(PFNGLBUFFERDATAPROC, BufferData), BufferData)                        \
+  X(KORONIS_GL_TYPE(PFNGLCHECKFRAMEBUFFERSTATUSPROC, CheckFramebufferStatus), CheckFramebufferStatus) \
+  X(KORONIS_GL_TYPE(PFNGLCOMPILESHADERPROC, CompileShader), CompileShader)               \
+  X(KORONIS_GL_TYPE(PFNGLCREATEPROGRAMPROC, CreateProgram), CreateProgram)               \
+  X(KORONIS_GL_TYPE(PFNGLCREATESHADERPROC, CreateShader), CreateShader)                  \
+  X(KORONIS_GL_TYPE(PFNGLDELETEBUFFERSPROC, DeleteBuffers), DeleteBuffers)               \
+  X(KORONIS_GL_TYPE(PFNGLDELETEFRAMEBUFFERSPROC, DeleteFramebuffers), DeleteFramebuffers)\
+  X(KORONIS_GL_TYPE(PFNGLDELETEPROGRAMPROC, DeleteProgram), DeleteProgram)               \
+  X(KORONIS_GL_TYPE(PFNGLDELETERENDERBUFFERSPROC, DeleteRenderbuffers), DeleteRenderbuffers) \
+  X(KORONIS_GL_TYPE(PFNGLDELETESHADERPROC, DeleteShader), DeleteShader)                  \
+  X(KORONIS_GL_TYPE(PFNGLDELETEVERTEXARRAYSPROC, DeleteVertexArrays), DeleteVertexArrays)\
+  X(KORONIS_GL_TYPE(PFNGLDRAWELEMENTSINSTANCEDPROC, DrawElementsInstanced), DrawElementsInstanced) \
+  X(KORONIS_GL_TYPE(PFNGLENABLEVERTEXATTRIBARRAYPROC, EnableVertexAttribArray), EnableVertexAttribArray) \
+  X(KORONIS_GL_TYPE(PFNGLFRAMEBUFFERRENDERBUFFERPROC, FramebufferRenderbuffer), FramebufferRenderbuffer) \
+  X(KORONIS_GL_TYPE(PFNGLFRAMEBUFFERTEXTURE2DPROC, FramebufferTexture2D), FramebufferTexture2D) \
+  X(KORONIS_GL_TYPE(PFNGLFRAMEBUFFERTEXTURELAYERPROC, FramebufferTextureLayer), FramebufferTextureLayer) \
+  X(KORONIS_GL_TYPE(PFNGLGENBUFFERSPROC, GenBuffers), GenBuffers)                        \
+  X(KORONIS_GL_TYPE(PFNGLGENERATEMIPMAPPROC, GenerateMipmap), GenerateMipmap)            \
+  X(KORONIS_GL_TYPE(PFNGLGENFRAMEBUFFERSPROC, GenFramebuffers), GenFramebuffers)         \
+  X(KORONIS_GL_TYPE(PFNGLGENRENDERBUFFERSPROC, GenRenderbuffers), GenRenderbuffers)      \
+  X(KORONIS_GL_TYPE(PFNGLGENVERTEXARRAYSPROC, GenVertexArrays), GenVertexArrays)         \
+  X(KORONIS_GL_TYPE(PFNGLGETPROGRAMINFOLOGPROC, GetProgramInfoLog), GetProgramInfoLog)   \
+  X(KORONIS_GL_TYPE(PFNGLGETPROGRAMIVPROC, GetProgramiv), GetProgramiv)                  \
+  X(KORONIS_GL_TYPE(PFNGLGETSHADERINFOLOGPROC, GetShaderInfoLog), GetShaderInfoLog)      \
+  X(KORONIS_GL_TYPE(PFNGLGETSHADERIVPROC, GetShaderiv), GetShaderiv)                     \
+  X(KORONIS_GL_TYPE(PFNGLGETUNIFORMLOCATIONPROC, GetUniformLocation), GetUniformLocation)\
+  X(KORONIS_GL_TYPE(PFNGLLINKPROGRAMPROC, LinkProgram), LinkProgram)                     \
+  X(KORONIS_GL_TYPE(PFNGLRENDERBUFFERSTORAGEPROC, RenderbufferStorage), RenderbufferStorage) \
+  X(KORONIS_GL_TYPE(PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC, RenderbufferStorageMultisample), RenderbufferStorageMultisample) \
+  X(KORONIS_GL_TYPE(PFNGLSHADERSOURCEPROC, ShaderSource), ShaderSource)                  \
+  X(KORONIS_GL_TYPE(PFNGLTEXIMAGE3DPROC, TexImage3D), TexImage3D)                        \
+  X(KORONIS_GL_TYPE(PFNGLTEXSUBIMAGE3DPROC, TexSubImage3D), TexSubImage3D)               \
+  X(KORONIS_GL_TYPE(PFNGLUNIFORM1FPROC, Uniform1f), Uniform1f)                           \
+  X(KORONIS_GL_TYPE(PFNGLUNIFORM1FVPROC, Uniform1fv), Uniform1fv)                        \
+  X(KORONIS_GL_TYPE(PFNGLUNIFORM1IPROC, Uniform1i), Uniform1i)                           \
+  X(KORONIS_GL_TYPE(PFNGLUNIFORM2FPROC, Uniform2f), Uniform2f)                           \
+  X(KORONIS_GL_TYPE(PFNGLUNIFORM2IPROC, Uniform2i), Uniform2i)                           \
+  X(KORONIS_GL_TYPE(PFNGLUNIFORM3FPROC, Uniform3f), Uniform3f)                           \
+  X(KORONIS_GL_TYPE(PFNGLUNIFORM3FVPROC, Uniform3fv), Uniform3fv)                        \
+  X(KORONIS_GL_TYPE(PFNGLUNIFORM3IPROC, Uniform3i), Uniform3i)                           \
+  X(KORONIS_GL_TYPE(PFNGLUNIFORM3UIPROC, Uniform3ui), Uniform3ui)                        \
+  X(KORONIS_GL_TYPE(PFNGLUNIFORM4FPROC, Uniform4f), Uniform4f)                           \
+  X(KORONIS_GL_TYPE(PFNGLUNIFORM4FVPROC, Uniform4fv), Uniform4fv)                        \
+  X(KORONIS_GL_TYPE(PFNGLUNIFORMMATRIX4FVPROC, UniformMatrix4fv), UniformMatrix4fv)      \
+  X(KORONIS_GL_TYPE(PFNGLUSEPROGRAMPROC, UseProgram), UseProgram)                        \
+  X(KORONIS_GL_TYPE(PFNGLVERTEXATTRIBDIVISORPROC, VertexAttribDivisor), VertexAttribDivisor) \
+  X(KORONIS_GL_TYPE(PFNGLVERTEXATTRIBPOINTERPROC, VertexAttribPointer), VertexAttribPointer)
+
+#define KORONIS_GL_CORE_FUNCTIONS(X) \
+  X(BindTexture)                     \
+  X(BlendFunc)                       \
+  X(Clear)                           \
+  X(ClearColor)                      \
+  X(DeleteTextures)                  \
+  X(DepthMask)                       \
+  X(Disable)                         \
+  X(DrawArrays)                      \
+  X(Enable)                          \
+  X(GenTextures)                     \
+  X(GetIntegerv)                     \
+  X(IsEnabled)                       \
+  X(PixelStorei)                     \
+  X(ReadPixels)                      \
+  X(Scissor)                         \
+  X(TexImage2D)                      \
+  X(TexParameteri)                   \
+  X(Viewport)
+
+namespace gl_api {
+
+#define X(type, name) extern type name;
+KORONIS_GL_EXT_FUNCTIONS(X)
+#undef X
+#define X(name) extern decltype(&::gl##name) name;
+KORONIS_GL_CORE_FUNCTIONS(X)
+#undef X
+
+void load();
+void check_version();
+std::string glsl_source(char const* source);
+
+} // namespace gl_api
+
+#ifndef KORONIS_GL_API_IMPL
+#define glActiveTexture gl_api::ActiveTexture
+#define glAttachShader gl_api::AttachShader
+#define glBindBuffer gl_api::BindBuffer
+#define glBindFramebuffer gl_api::BindFramebuffer
+#define glBindRenderbuffer gl_api::BindRenderbuffer
+#define glBindTexture gl_api::BindTexture
+#define glBindVertexArray gl_api::BindVertexArray
+#define glBlendFunc gl_api::BlendFunc
+#define glBlendFuncSeparate gl_api::BlendFuncSeparate
+#define glBlitFramebuffer gl_api::BlitFramebuffer
+#define glBufferData gl_api::BufferData
+#define glCheckFramebufferStatus gl_api::CheckFramebufferStatus
+#define glClear gl_api::Clear
+#define glClearColor gl_api::ClearColor
+#define glCompileShader gl_api::CompileShader
+#define glCreateProgram gl_api::CreateProgram
+#define glCreateShader gl_api::CreateShader
+#define glDeleteBuffers gl_api::DeleteBuffers
+#define glDeleteFramebuffers gl_api::DeleteFramebuffers
+#define glDeleteProgram gl_api::DeleteProgram
+#define glDeleteRenderbuffers gl_api::DeleteRenderbuffers
+#define glDeleteShader gl_api::DeleteShader
+#define glDeleteTextures gl_api::DeleteTextures
+#define glDeleteVertexArrays gl_api::DeleteVertexArrays
+#define glDepthMask gl_api::DepthMask
+#define glDisable gl_api::Disable
+#define glDrawArrays gl_api::DrawArrays
+#define glDrawElementsInstanced gl_api::DrawElementsInstanced
+#define glEnable gl_api::Enable
+#define glEnableVertexAttribArray gl_api::EnableVertexAttribArray
+#define glFramebufferRenderbuffer gl_api::FramebufferRenderbuffer
+#define glFramebufferTexture2D gl_api::FramebufferTexture2D
+#define glFramebufferTextureLayer gl_api::FramebufferTextureLayer
+#define glGenBuffers gl_api::GenBuffers
+#define glGenerateMipmap gl_api::GenerateMipmap
+#define glGenFramebuffers gl_api::GenFramebuffers
+#define glGenRenderbuffers gl_api::GenRenderbuffers
+#define glGenTextures gl_api::GenTextures
+#define glGenVertexArrays gl_api::GenVertexArrays
+#define glGetIntegerv gl_api::GetIntegerv
+#define glGetProgramInfoLog gl_api::GetProgramInfoLog
+#define glGetProgramiv gl_api::GetProgramiv
+#define glGetShaderInfoLog gl_api::GetShaderInfoLog
+#define glGetShaderiv gl_api::GetShaderiv
+#define glGetUniformLocation gl_api::GetUniformLocation
+#define glIsEnabled gl_api::IsEnabled
+#define glLinkProgram gl_api::LinkProgram
+#define glPixelStorei gl_api::PixelStorei
+#define glReadPixels gl_api::ReadPixels
+#define glRenderbufferStorage gl_api::RenderbufferStorage
+#define glRenderbufferStorageMultisample gl_api::RenderbufferStorageMultisample
+#define glScissor gl_api::Scissor
+#define glShaderSource gl_api::ShaderSource
+#define glTexImage2D gl_api::TexImage2D
+#define glTexImage3D gl_api::TexImage3D
+#define glTexParameteri gl_api::TexParameteri
+#define glTexSubImage3D gl_api::TexSubImage3D
+#define glUniform1f gl_api::Uniform1f
+#define glUniform1fv gl_api::Uniform1fv
+#define glUniform1i gl_api::Uniform1i
+#define glUniform2f gl_api::Uniform2f
+#define glUniform2i gl_api::Uniform2i
+#define glUniform3f gl_api::Uniform3f
+#define glUniform3fv gl_api::Uniform3fv
+#define glUniform3i gl_api::Uniform3i
+#define glUniform3ui gl_api::Uniform3ui
+#define glUniform4f gl_api::Uniform4f
+#define glUniform4fv gl_api::Uniform4fv
+#define glUniformMatrix4fv gl_api::UniformMatrix4fv
+#define glUseProgram gl_api::UseProgram
+#define glVertexAttribDivisor gl_api::VertexAttribDivisor
+#define glVertexAttribPointer gl_api::VertexAttribPointer
+#define glViewport gl_api::Viewport
+#endif
+
+#endif // defined(KORONIS_GLES) && defined(EMSCRIPTEN)

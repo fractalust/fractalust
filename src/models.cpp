@@ -5,11 +5,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <numbers>
 #include <optional>
 #include <utility>
 
 namespace {
+
+constexpr float PI = 3.14159265358979323846f;
 
 constexpr int SIDES = 40; // of a section
 constexpr float CENTER = SHAPE_WIDTH / 2.0f;
@@ -143,7 +144,7 @@ std::vector<Part> find_parts(Mask const& mask)
       for (size_t i = 0; i < below.size(); ++i) {
         Run const& other = below[i];
         auto const count = [&](std::vector<Run> const& list, Run const& to) {
-          return std::ranges::count_if(list, [&](Run const& r) { return touches(r, to); });
+          return std::count_if(list.begin(), list.end(), [&](Run const& r) { return touches(r, to); });
         };
         if (touches(run, other) && count(below, run) == 1 && count(runs, other) == 1 &&
             std::abs(run.left - other.left) <= MAX_STEP &&
@@ -266,7 +267,7 @@ void add_part(std::vector<ModelVertex>& out, std::vector<Section> const& section
     Section const& s = sections[i];
     Section const& below = sections[i > 0 ? i - 1 : i];
     Section const& above = sections[std::min(i + 1, sections.size() - 1)];
-    float const angle = static_cast<float>(side % SIDES) * 2 * std::numbers::pi_v<float> / SIDES;
+    float const angle = static_cast<float>(side % SIDES) * 2 * PI / SIDES;
     float const c = std::cos(angle);
     float const n = std::sin(angle);
     float const half = (s.right - s.left) / 2;
@@ -322,7 +323,7 @@ std::vector<ModelVertex> build_model(Shape const& shape)
   constexpr float FOLD = 0.9f;
 
   Mask all{};
-  std::ranges::transform(shape, all.begin(), [](uint8_t color) { return color != 0; });
+  std::transform(shape.begin(), shape.end(), all.begin(), [](uint8_t color) { return color != 0; });
   int differences = 0;
   int rows = 0;
   for (int y = 0; y < SHAPE_HEIGHT; ++y) {

@@ -91,6 +91,9 @@
           fractalust-r36s-portmaster-zip = r36s.portmasterZip;
         } // site.packages);
 
+      # `nix flake check` only evaluates packages, but it builds checks
+      checks = self.packages;
+
       apps = forLinux (system:
         let
           inherit (buildsFor system) win wasm site;

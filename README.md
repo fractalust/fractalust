@@ -392,6 +392,7 @@ The other systems are built with Nix:
     nix build .#fractalust-r36s-portmaster-zip  # R36S, for PortMaster
     nix run .#fractalust-wasm                   # serve the web page locally
     nix run .#site-serve                        # the whole website, from this tree
+    nix flake check                             # build all of the above and run the tests
 
 GitHub Actions builds each of them on every push to `master`, and replaces its files on the
 release `continuous` if that was successful. The website has its sources in `website/`, the

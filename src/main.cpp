@@ -282,6 +282,7 @@ constexpr std::string_view ORIGINAL_DISTANCE = "original_distance=1"; // of olde
 constexpr std::string_view SOLID_OBJECTS = "solid_objects=1";
 constexpr std::string_view C64_STYLE = "c64_style=1";
 constexpr std::string_view SMOOTH_COLORS = "smooth_colors=1";
+constexpr std::string_view SMOOTH_SHADING = "smooth_shading=1";
 constexpr std::string_view NO_GRID_LINES = "grid_lines=0"; // the default is 1
 constexpr std::string_view GROUND_LIGHT = "ground_light=1";
 constexpr std::string_view HAZE = "haze=1";
@@ -327,6 +328,8 @@ Settings load_settings(std::filesystem::path const& path)
       settings.c64_style = true;
     } else if (line == SMOOTH_COLORS) {
       settings.smooth_colors = true;
+    } else if (line == SMOOTH_SHADING) {
+      settings.smooth_shading = true;
     } else if (line == NO_GRID_LINES) {
       settings.grid_lines = false;
     } else if (line == GROUND_LIGHT) {
@@ -374,6 +377,7 @@ void save_settings(std::filesystem::path const& path, Settings const& settings)
       << (settings.solid_objects ? SOLID_OBJECTS : "solid_objects=0") << '\n'
       << (settings.c64_style ? C64_STYLE : "c64_style=0") << '\n'
       << (settings.smooth_colors ? SMOOTH_COLORS : "smooth_colors=0") << '\n'
+      << (settings.smooth_shading ? SMOOTH_SHADING : "smooth_shading=0") << '\n'
       << (settings.grid_lines ? "grid_lines=1" : NO_GRID_LINES) << '\n'
       << (settings.ground_light ? GROUND_LIGHT : "ground_light=0") << '\n'
       << (settings.haze ? HAZE : "haze=0") << '\n'
@@ -868,6 +872,7 @@ void App::draw(double elapsed, std::optional<vr::Eyes> const& eyes)
   m_renderer.set_view_distance(m_settings.view_distance);
   m_renderer.set_c64_style(m_settings.c64_style);
   m_renderer.set_smooth_colors(m_settings.smooth_colors);
+  m_renderer.set_smooth_shading(m_settings.smooth_shading);
   m_renderer.set_grid_lines(m_settings.grid_lines);
   m_renderer.set_ground_light(m_settings.ground_light);
   m_renderer.set_haze(m_settings.haze);

@@ -76,6 +76,7 @@ public:
   /** Colors change gradually with the distance only, without light or steps, and
       everything fades into the sky at the end of the view distance */
   void set_smooth_colors(bool smooth) { m_smooth_colors = smooth; }
+  void set_smooth_shading(bool smooth) { m_smooth_shading = smooth; } // only The Eidolon
 
   /** Show the outlines of the cells */
   void set_grid_lines(bool lines) { m_grid_lines = lines; }
@@ -271,6 +272,7 @@ private:
   ViewDistance m_view_distance = ViewDistance::FAR;
   bool m_c64_style = false;
   bool m_smooth_colors = false;
+  bool m_smooth_shading = false;
   bool m_grid_lines = true;
   bool m_ground_light = false;
   bool m_haze = false;

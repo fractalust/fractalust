@@ -29,6 +29,7 @@ struct Settings
   bool solid_objects = false;     // models instead of pictures
   bool c64_style = false;         // flat colors and large pixels
   bool smooth_colors = false;     // landscape without light and steps
+  bool smooth_shading = false;    // of the caves, without edges of triangles
   bool grid_lines = true;         // outlines of the cells
   bool ground_light = false;      // subtle light on the landscape
   bool haze = false;              // larger range of colors from near to far

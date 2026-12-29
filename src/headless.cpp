@@ -56,6 +56,7 @@ constexpr char USAGE[] =
   "  objects:3d or objects:pictures  Saucers, hulks and robot of these screenshots\n"
   "  style:c64 or style:detailed  Style of these screenshots\n"
   "  colors-smooth:on or colors-smooth:off  Smooth colors of the landscape\n"
+  "  shading:smooth or shading:flat  Light on the caves of The Eidolon\n"
   "  grid:on or grid:off  Grid lines of the landscape\n"
   "  light:on or light:off  Subtle light on the landscape\n"
   "  haze:on or haze:off, headlight:on or headlight:off, fog:on or fog:off,\n"
@@ -160,6 +161,7 @@ GlOutput& gl_output()
   output.renderer.set_view_distance(g_settings.view_distance);
   output.renderer.set_c64_style(g_settings.c64_style);
   output.renderer.set_smooth_colors(g_settings.smooth_colors);
+  output.renderer.set_smooth_shading(g_settings.smooth_shading);
   output.renderer.set_grid_lines(g_settings.grid_lines);
   output.renderer.set_ground_light(g_settings.ground_light);
   output.renderer.set_haze(g_settings.haze);
@@ -425,6 +427,11 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
                                           : g_settings.smooth_colors;
     setting = arg == "on";
     machine.set_reverse(g_settings.reverse);
+  } else if (verb == "shading") {
+    if (arg != "smooth" && arg != "flat") {
+      throw std::runtime_error("bad value for shading: " + arg);
+    }
+    g_settings.smooth_shading = arg == "smooth";
   } else if (verb == "jagged") {
     if (arg != "0" && arg != "1" && arg != "2") {
       throw std::runtime_error("bad value for jagged: " + arg);

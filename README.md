@@ -116,7 +116,8 @@ but as the ceiling. Each of the eight levels ends with a dragon:
 There is no cockpit. The instruments are on a panel that floats at the bottom of the
 view, F4 or LB hides it. With `--vr` it is in front of you, below the line of sight, and
 the caves are all around. Fireballs light the rock, and flashes of the whole view are
-steady instead of flickering. [docs/eidolon.md](docs/eidolon.md) explains how the game works.
+steady instead of flickering. "Shading: Smooth" in the graphics menu hides the edges of the
+triangles, but keeps the light on the rock, unlike "Smooth colors". [docs/eidolon.md](docs/eidolon.md) explains how the game works.
 
 ## Graphics
 
@@ -401,7 +402,7 @@ repository:
 `gl:FILE.ppm` instead of `shot:` gives a screenshot of the new graphics, with
 solid models after `objects:3d`. `style:c64`, `colors-smooth:on`, `grid:off`,
 `light:on`, `haze:on`, `headlight:on` and `shadows:on` are the other settings.
-`planet:mars time:dusk` chooses planet and time of day.
+`shading:smooth` is for the caves of The Eidolon. `planet:mars time:dusk` chooses planet and time of day.
 `reverse:on` allows to drive backwards.
 `cockpit:off` hides the cockpit.
 `minimap:objects` shows the photo from orbit.

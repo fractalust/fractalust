@@ -120,6 +120,7 @@ std::vector<Menu::Item> Menu::make_items(Page page)
                    JAGGED_LABELS[static_cast<size_t>(s.jagged)]),
               toggle("Grid lines", s.grid_lines),
               toggle("Smooth colors", s.smooth_colors),
+              choice("Shading", s.smooth_shading, "Flat", "Smooth"),
               toggle("Headlight", s.headlight),
               toggle("Mist", s.ground_fog),
               toggle("Rock texture", s.ground_texture)};

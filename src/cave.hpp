@@ -23,6 +23,7 @@ public:
     bool c64 = false;       // colors of the C64 without light
     bool blocks = false;    // and with its pixels
     bool smooth = false;    // colors change only with the distance
+    bool smooth_shading = false; // light without the edges of the triangles
     bool lines = true;      // arches between the cells
     bool headlight = false;
     bool mist = false;      // on the floor

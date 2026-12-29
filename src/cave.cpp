@@ -64,9 +64,11 @@ uniform vec3 camera;        // cells, height units
 uniform int detail;         // quads per side of a cell
 uniform bool is_floor;
 uniform float bumps;        // height units
+uniform bool smooth_shading;
 uniform float square;       // height units that look like the width of a cell
 out vec3 position;          // cells from the camera, not distorted
 out vec2 slope;
+out vec3 bend;              // normal for smooth shading, not normalized
 out vec2 relief;            // positive on what sticks out of the rock, fine and wide
 
 vec3 texel(ivec2 pos)
@@ -92,6 +94,21 @@ float hanging(vec2 pos, float reach, float height)
          sqrt(1.0 + dot(slope, slope));
 }
 
+// Height with the bumps, base is the one without them
+float surface_at(vec2 place, float base)
+{
+  float rough = noise(vec3(place * 5.0, 0.0)) + 0.5 * noise(vec3(place * 13.0, 3.0)) - 0.75;
+  if (is_floor) {
+    return 0.25 * bumps * (rough - 0.6);
+  }
+  return max(base + bumps * rough * clamp(base / 80.0, 0.0, 1.0), 0.0);
+}
+
+float surface_at(vec2 place)
+{
+  return surface_at(place, terrain_at((place - vec2(map.yz)) * float(map.x)).x);
+}
+
 void main()
 {
   ivec2 index = ivec2(gl_VertexID % (detail + 1), gl_VertexID / (detail + 1));
@@ -100,14 +117,22 @@ void main()
   vec3 point = terrain_at(pos);
   float height = point.x;
   slope = point.yz * 128.0 / square;
-  float rough = noise(vec3(place * 5.0, 0.0)) + 0.5 * noise(vec3(place * 13.0, 3.0)) - 0.75;
   if (is_floor) {
-    height = 0.25 * bumps * (rough - 0.6);
     slope = vec2(0.0);
     relief = vec2(0.0);
   } else {
     relief = vec2(hanging(pos, 1.5, height), hanging(pos, 0.25 * float(map.x), height));
-    height = max(height + bumps * rough * clamp(height / 80.0, 0.0, 1.0), 0.0);
+  }
+  height = surface_at(place, height);
+  bend = vec3(0.0);
+  if (smooth_shading) {
+    vec2 next = vec2(1.0 / float(detail), 0.0);
+    bend = vec3(surface_at(place + next.xy) - surface_at(place - next.xy),
+                surface_at(place + next.yx) - surface_at(place - next.yx),
+                -2.0 * next.x * square);
+    if (is_floor) {
+      bend = -bend;
+    }
   }
   position = vec3(place - camera.xy, (height - camera.z) / square);
   gl_Position = matrix * vec4(place, height, 1.0);
@@ -121,6 +146,7 @@ uniform vec3 rock;
 uniform vec3 line_color;
 uniform bool c64_style;
 uniform bool smooth_colors;
+uniform bool smooth_shading;
 uniform bool lines;
 uniform bool headlight;
 uniform bool mist;
@@ -134,6 +160,7 @@ uniform vec3 light_places[MAX_LIGHTS]; // from the camera
 uniform vec3 light_colors[MAX_LIGHTS];
 in vec3 position;
 in vec2 slope;
+in vec3 bend;
 in vec2 relief;
 out vec4 color;
 
@@ -172,6 +199,9 @@ void main()
   vec3 facet = normalize(cross(dFdx(position), dFdy(position)));
   facet *= -sign(dot(facet, position)); // always seen from the inside
   vec3 normal = is_floor ? vec3(0.0, 0.0, 1.0) : normalize(vec3(slope, -1.0));
+  if (smooth_shading) {
+    facet = normalize(bend); // without the edges of the triangles
+  }
   normal = normalize(mix(facet, normal, 0.55));
 
   vec3 solid = vec3(place, position.z);
@@ -750,6 +780,7 @@ void CaveRenderer::draw_surface(Machine const& machine, RiftCamera const& camera
   glUniform3fv(uniform("line_color"), 1, line_color.data());
   glUniform1i(uniform("c64_style"), style.c64 && !style.smooth);
   glUniform1i(uniform("smooth_colors"), style.smooth);
+  glUniform1i(uniform("smooth_shading"), style.smooth_shading && !plain);
   glUniform1i(uniform("lines"), style.lines && !style.blocks);
   glUniform1i(uniform("headlight"), style.headlight);
   glUniform1i(uniform("mist"), style.mist);

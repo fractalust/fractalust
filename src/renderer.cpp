@@ -2890,6 +2890,7 @@ void Renderer::draw_cave(Machine const& machine, RiftView const& view, double ti
   style.c64 = m_c64_style;
   style.blocks = m_c64_style && !all_around;
   style.smooth = m_smooth_colors;
+  style.smooth_shading = m_smooth_shading;
   style.lines = m_grid_lines;
   style.headlight = m_headlight;
   style.mist = m_ground_fog;

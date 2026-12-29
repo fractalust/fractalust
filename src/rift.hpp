@@ -138,8 +138,10 @@ double rift_wind_from(GameMemory memory);
 double rift_wind_travel(double time);
 
 /** Column major matrix for (x, y, height, 1) that gives the picture the same
-    projection as the game in a view of that height */
-void rift_matrix(RiftCamera const& camera, float matrix[16], int view_height = VIEW_HEIGHT);
+    projection as the game in a view of that height. shear uses the C64's line
+    offsets for tilt and roll instead of a 3D rotation. */
+void rift_matrix(RiftCamera const& camera, float matrix[16], int view_height = VIEW_HEIGHT,
+                 bool shear = false);
 
 /** Column major matrix for (x, y, height, 1) that gives cells to the right, up and
     back from the camera. This is not distorted: seen from the camera, everything
@@ -156,7 +158,7 @@ struct RiftSprite
 
 /** Returns false if the object is not in front of the camera */
 bool rift_sprite(RiftCamera const& camera, RiftObject const& object, RiftSprite& sprite,
-                 int view_height = VIEW_HEIGHT);
+                 int view_height = VIEW_HEIGHT, bool shear = false);
 
 /** Where the solid model of an object is. It has the size of the picture. */
 struct RiftModel

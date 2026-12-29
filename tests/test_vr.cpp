@@ -127,6 +127,23 @@ int main()
     CHECK(near(transform(ours, point), transform(expected, point)));
   }
 
+  // The camera axes stay orthogonal when pitching and banking
+  camera.lines = 192;
+  camera.tilt = 40;
+  camera.roll = 60;
+  rift_scene_matrix(camera, scene.data());
+  double const z_scale = 128 * RIFT_FOCAL_LENGTH / camera.lines;
+  auto const axis = [&](size_t row) {
+    return std::array<double, 3>{scene[row], scene[4 + row], scene[8 + row] * z_scale};
+  };
+  auto const dot = [](std::array<double, 3> const& a, std::array<double, 3> const& b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  };
+  CHECK(near(dot(axis(0), axis(1)), 0) && near(dot(axis(0), axis(2)), 0) &&
+        near(dot(axis(1), axis(2)), 0));
+  CHECK(near(dot(axis(0), axis(0)), 1) && near(dot(axis(1), axis(1)), 1) &&
+        near(dot(axis(2), axis(2)), 1));
+
   // Models behind the camera are only there if the view is all around
   RiftObject const hulk{true, RiftObject::Kind::HULK, 70, 33, 0, 8, 2, 0};
   RiftModel model;

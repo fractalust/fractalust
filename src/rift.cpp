@@ -275,23 +275,73 @@ bool is_rift_sky_flash(GameMemory memory)
   return memory.is_fractalus() ? fractalus::is_flash(memory.ram) : memory.ram[FLASH_COUNT] != 0;
 }
 
-void rift_matrix(RiftCamera const& camera, float matrix[16], int view_height)
+namespace {
+
+/** World (x, y, height) to camera space (side, up, depth), with up scaled to
+    RIFT_FOCAL_LENGTH. With shear, tilt and roll are C64 line offsets; otherwise
+    they are pitch and roll rotations around the camera axes. */
+void camera_axes(RiftCamera const& camera, bool shear, double side[4], double up[4],
+                 double depth[4])
 {
   double const s = std::sin(camera.heading);
   double const c = std::cos(camera.heading);
+  double const raw_side[4] = {c, -s, 0, -camera.x * c + camera.y * s};
+  double const raw_depth[4] = {s, c, 0, -camera.x * s - camera.y * c};
+  double const up_scale = camera.lines / (CELL_HEIGHT * RIFT_FOCAL_LENGTH);
+  double const raw_up[4] = {0, 0, up_scale, -camera.height * up_scale};
 
-  // Rows of world to (side, up, depth) in cells
-  double const side[4] = {c, -s, 0, -camera.x * c + camera.y * s};
-  double const depth[4] = {s, c, 0, -camera.x * s - camera.y * c};
-  double const up[4] = {0, 0, 1 / CELL_HEIGHT, -camera.height / CELL_HEIGHT};
+  if (shear) {
+    double const tilt = camera.tilt / RIFT_FOCAL_LENGTH;
+    double const roll = camera.roll / RIFT_FOCAL_LENGTH;
+    for (int i = 0; i < 4; ++i) {
+      side[i] = raw_side[i];
+      up[i] = raw_up[i] + tilt * raw_depth[i] + roll * raw_side[i];
+      depth[i] = raw_depth[i];
+    }
+    return;
+  }
+
+  double const pitch = std::atan(camera.tilt / RIFT_FOCAL_LENGTH);
+  double const roll = std::atan(camera.roll / RIFT_FOCAL_LENGTH);
+  double const cp = std::cos(pitch);
+  double const sp = std::sin(pitch);
+  double const cr = std::cos(roll);
+  double const sr = std::sin(roll);
+  for (int i = 0; i < 4; ++i) {
+    double const pitched_up = cp * raw_up[i] + sp * raw_depth[i];
+    double const pitched_depth = -sp * raw_up[i] + cp * raw_depth[i];
+    side[i] = cr * raw_side[i] - sr * pitched_up;
+    up[i] = sr * raw_side[i] + cr * pitched_up;
+    depth[i] = pitched_depth;
+  }
+}
+
+void project_point(RiftCamera const& camera, bool shear, double x, double y, double height,
+                   double& out_side, double& out_up, double& out_depth)
+{
+  double side[4];
+  double up[4];
+  double depth[4];
+  camera_axes(camera, shear, side, up, depth);
+  out_side = side[0] * x + side[1] * y + side[2] * height + side[3];
+  out_up = up[0] * x + up[1] * y + up[2] * height + up[3];
+  out_depth = depth[0] * x + depth[1] * y + depth[2] * height + depth[3];
+}
+
+} // namespace
+
+void rift_matrix(RiftCamera const& camera, float matrix[16], int view_height, bool shear)
+{
+  double side[4];
+  double up[4];
+  double depth[4];
+  camera_axes(camera, shear, side, up, depth);
 
   // x = 48 * side / depth of 40 columns, y = 96 or 192 * up / depth of half the lines
   for (int i = 0; i < 4; ++i) {
     double const w = i == 3 ? 1 : 0;
     matrix[i * 4 + 0] = static_cast<float>(48.0 / 40.0 * side[i]);
-    matrix[i * 4 + 1] = static_cast<float>(
-      (camera.lines * up[i] + camera.tilt * depth[i] + camera.roll * side[i]) /
-      (view_height / 2.0));
+    matrix[i * 4 + 1] = static_cast<float>(up[i] * RIFT_FOCAL_LENGTH / (view_height / 2.0));
     matrix[i * 4 + 2] = static_cast<float>((FAR + NEAR) / (FAR - NEAR) * depth[i] -
                                            2 * FAR * NEAR / (FAR - NEAR) * w);
     matrix[i * 4 + 3] = static_cast<float>(depth[i]);
@@ -300,15 +350,13 @@ void rift_matrix(RiftCamera const& camera, float matrix[16], int view_height)
 
 void rift_scene_matrix(RiftCamera const& camera, double matrix[16])
 {
-  double const s = std::sin(camera.heading);
-  double const c = std::cos(camera.heading);
-  double const side[4] = {c, -s, 0, -camera.x * c + camera.y * s};
-  double const depth[4] = {s, c, 0, -camera.x * s - camera.y * c};
-  double const up[4] = {0, 0, 1 / CELL_HEIGHT, -camera.height / CELL_HEIGHT};
+  double side[4];
+  double up[4];
+  double depth[4];
+  camera_axes(camera, false, side, up, depth);
   for (int i = 0; i < 4; ++i) {
     matrix[i * 4 + 0] = side[i];
-    matrix[i * 4 + 1] =
-      (camera.lines * up[i] + camera.tilt * depth[i] + camera.roll * side[i]) / RIFT_FOCAL_LENGTH;
+    matrix[i * 4 + 1] = up[i];
     matrix[i * 4 + 2] = -depth[i];
     matrix[i * 4 + 3] = i == 3 ? 1 : 0;
   }
@@ -379,7 +427,7 @@ constexpr double FIXED_NEARER = 0.97;
 } // namespace
 
 bool rift_sprite(RiftCamera const& camera, RiftObject const& object, RiftSprite& sprite,
-                 int view_height)
+                 int view_height, bool shear)
 {
   double const WINDOW_LINES = view_height / 2.0;
   constexpr double WINDOW_COLUMNS = 40;
@@ -388,40 +436,60 @@ bool rift_sprite(RiftCamera const& camera, RiftObject const& object, RiftSprite&
   double const dy = object.y - camera.y;
   double const s = std::sin(camera.heading);
   double const c = std::cos(camera.heading);
-  double const depth = dx * s + dy * c;
-  if (depth < MIN_OBJECT_DEPTH) {
+  double const raw_depth = dx * s + dy * c;
+  if (raw_depth < MIN_OBJECT_DEPTH) {
     return false;
   }
-  double const ratio = (dx * c - dy * s) / depth;
+  double const raw_ratio = (dx * c - dy * s) / raw_depth;
   if (is_of_fractalus(object)) {
     double const scale = fixed_scale(object, std::hypot(dx, dy));
-    double const x = 48 * ratio / WINDOW_COLUMNS;
+    double proj_side = 0;
+    double proj_up = 0;
+    double proj_depth = 0;
+    project_point(camera, shear, object.x, object.y, object.lines, proj_side, proj_up, proj_depth);
+    if (proj_depth < MIN_OBJECT_DEPTH) {
+      return false;
+    }
+    double const x = 48 * (proj_side / proj_depth) / WINDOW_COLUMNS;
     double const half_width =
-      48 * scale * fractalus::SHAPE_COLUMN * SHAPE_WIDTH / 2 / depth / WINDOW_COLUMNS;
-    double const line = camera.lines / CELL_HEIGHT / depth;
-    double const bottom =
-      (object.lines - camera.height) * line + camera.tilt + camera.roll * ratio;
+      48 * scale * fractalus::SHAPE_COLUMN * SHAPE_WIDTH / 2 / proj_depth / WINDOW_COLUMNS;
+    double const line = camera.lines / CELL_HEIGHT / proj_depth;
+    double const bottom = proj_up * RIFT_FOCAL_LENGTH / proj_depth;
     sprite.left = static_cast<float>(x - half_width);
     sprite.right = static_cast<float>(x + half_width);
     sprite.bottom = static_cast<float>(bottom / WINDOW_LINES);
     sprite.top = static_cast<float>(
       (bottom + SHAPE_HEIGHT * scale * fractalus::SHAPE_ROW * line) / WINDOW_LINES);
     sprite.z = static_cast<float>((FAR + NEAR) / (FAR - NEAR) -
-                                  2 * FAR * NEAR / (FAR - NEAR) / (depth * FIXED_NEARER));
-    sprite.depth = static_cast<float>(depth);
+                                  2 * FAR * NEAR / (FAR - NEAR) / (proj_depth * FIXED_NEARER));
+    sprite.depth = static_cast<float>(proj_depth);
     return true;
   }
-  Placement const place = place_object(camera, object, std::hypot(dx, dy), depth);
-  double const lines = place.lines + camera.tilt + camera.roll * ratio;
-  double const x = 48 * ratio / WINDOW_COLUMNS;
+  Placement const place = place_object(camera, object, std::hypot(dx, dy), raw_depth);
+  double const world_height = camera.height + place.lines * CELL_HEIGHT * raw_depth / camera.lines;
+  double proj_side = 0;
+  double proj_up = 0;
+  double proj_depth = 0;
+  if (shear) {
+    proj_side = dx * c - dy * s;
+    proj_depth = raw_depth;
+    proj_up = (place.lines + camera.tilt + camera.roll * raw_ratio) * raw_depth / RIFT_FOCAL_LENGTH;
+  } else {
+    project_point(camera, false, object.x, object.y, world_height, proj_side, proj_up, proj_depth);
+    if (proj_depth < MIN_OBJECT_DEPTH) {
+      return false;
+    }
+  }
+  double const lines = proj_up * RIFT_FOCAL_LENGTH / proj_depth;
+  double const x = 48 * (proj_side / proj_depth) / WINDOW_COLUMNS;
   double const half_width = place.scale * SHAPE_WIDTH / 2 / WINDOW_COLUMNS;
   sprite.left = static_cast<float>(x - half_width);
   sprite.right = static_cast<float>(x + half_width);
   sprite.bottom = static_cast<float>(lines / WINDOW_LINES);
   sprite.top = static_cast<float>((lines + place.scale * SHAPE_HEIGHT) / WINDOW_LINES);
   sprite.z = static_cast<float>((FAR + NEAR) / (FAR - NEAR) -
-                                2 * FAR * NEAR / (FAR - NEAR) / (depth * place.nearer));
-  sprite.depth = static_cast<float>(depth);
+                                2 * FAR * NEAR / (FAR - NEAR) / (proj_depth * place.nearer));
+  sprite.depth = static_cast<float>(proj_depth);
   return true;
 }
 

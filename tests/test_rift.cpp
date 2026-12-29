@@ -32,10 +32,10 @@ struct Point
   double x, y; // in the game's units, 128/128 is the center
 };
 
-Point project(RiftCamera const& camera, double x, double y, double height)
+Point project(RiftCamera const& camera, double x, double y, double height, bool shear = false)
 {
   float m[16];
-  rift_matrix(camera, m);
+  rift_matrix(camera, m, VIEW_HEIGHT, shear);
   double out[4];
   for (int i = 0; i < 4; ++i) {
     out[i] = m[i] * x + m[4 + i] * y + m[8 + i] * height + m[12 + i];
@@ -60,11 +60,25 @@ int main()
   p = project(camera, 72, 34, 50);
   CHECK(near(p.x, 128 + 24) && near(p.y, 128));
 
-  // The horizon goes up by tilt, and by roll for each side/depth
+  // With shear, the horizon goes up by tilt, and by roll for each side/depth
   camera.tilt = 5;
   camera.roll = 8;
-  p = project(camera, 72, 34, 50);
+  p = project(camera, 72, 34, 50, true);
   CHECK(near(p.x, 128 + 24) && near(p.y, 128 + 5 + 4));
+
+  // Without shear, roll rotates both axes so vertical features tilt with the horizon
+  RiftCamera banked;
+  banked.lines = 192;
+  banked.roll = 60;
+  Point const h0 = project(banked, 0, 10, 0);
+  Point const h1 = project(banked, 1, 10, 0);
+  Point const v1 = project(banked, 0, 10, 128);
+  double const hx = (h1.x - h0.x) * 4 * 0.9365;
+  double const hy = h1.y - h0.y;
+  double const vx = (v1.x - h0.x) * 4 * 0.9365;
+  double const vy = v1.y - h0.y;
+  CHECK(hy > 0 && vx < 0);
+  CHECK(std::abs(hx * vx + hy * vy) < 1e-2);
 
   // Motion: starts at the first picture, then is continuous
   RiftMotion motion;

@@ -6,10 +6,11 @@
 ## Scene
 
 `rift_scene_matrix()` turns the game's projection into a real scene: one unit of
-side/depth is 192 pixels, each 0.9365 lines wide, but one of up/depth is only 96
-lines. So heights are 0.53 of what the cells suggest. Tilt and roll of the rover
-are moved lines in the game, and a shear here. Because of that a picture with
-the angles of the cockpit window is the same as that of `rift_matrix()`, which
+side/depth is 192 pixels, each 0.9365 lines wide, while one of up/depth is 96
+lines in Koronis Rift and 192 in Rescue on Fractalus!. Tilt and roll of the
+camera are rotated around the view axes instead of using the C64's line-offset
+shear, so vertical features stay perpendicular to the horizon while banking.
+A picture with the angles of the cockpit window matches `rift_matrix()`, which
 `tests/test_vr.cpp` checks.
 
 - A cell is 32 m, 200 m in Rescue on Fractalus! or 7.5 m in The Eidolon, the eyes are

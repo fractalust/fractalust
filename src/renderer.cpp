@@ -142,6 +142,11 @@ uniform uvec3 landscape;    // colors
 uniform bool robot;          // sprites 1 and 2 are the robot
 uniform float yaw;          // how far the camera has turned past the picture
 uniform vec2 tilt;          // lines, lines per side/depth
+uniform bool rotated_overlay;
+uniform float view_half_height;
+uniform vec2 old_tilt;      // tilt and roll of the C64 picture
+uniform vec2 new_pitch;     // cos, sin of current pitch
+uniform vec2 new_roll;      // cos, sin of current roll
 uniform bool fractalus;
 uniform bool beam;          // a gun of Fractalus fires
 uniform vec4 figure;        // left, top, right, bottom of a running pilot
@@ -180,8 +185,28 @@ float crosshair_distance(vec2 pos)
 // The picture is older than the view, turn it with the camera
 vec2 moved(vec2 pos)
 {
-  float ratio = tan(atan((pos.x - 160.0) / 192.0) + yaw);
-  return vec2(160.0 + ratio * 192.0, pos.y + tilt.x + tilt.y * ratio);
+  if (!rotated_overlay) {
+    float ratio = tan(atan((pos.x - 160.0) / 192.0) + yaw);
+    return vec2(160.0 + ratio * 192.0, pos.y + tilt.x + tilt.y * ratio);
+  }
+  // Un-project from the rigidly rotated view back into the C64's sheared picture
+  float focal = 192.0 * 0.9365;
+  float u = (pos.x - 160.0) / 192.0;
+  float v = (view_half_height - pos.y) / focal;
+  float xr = new_roll.x * u + new_roll.y * v;
+  float yr = -new_roll.y * u + new_roll.x * v;
+  float yp = new_pitch.x * yr - new_pitch.y;
+  float zp = new_pitch.y * yr + new_pitch.x;
+  float cy = cos(yaw);
+  float sy = sin(yaw);
+  float xo = cy * xr + sy * zp;
+  float zo = -sy * xr + cy * zp;
+  if (zo <= 0.01) {
+    return vec2(-1.0);
+  }
+  float ratio = xo / zo;
+  float yo = yp / zo * focal + old_tilt.x + old_tilt.y * ratio;
+  return vec2(160.0 + ratio * 192.0, view_half_height - yo);
 }
 
 void overlay_fractalus(vec2 pos)
@@ -2529,7 +2554,7 @@ void Renderer::draw_objects(Machine const& machine, RiftView const& view, double
     RiftObject const& object = view.objects[i];
     RiftSprite sprite;
     if (object.visible && haze(view.camera, object).opacity > 0 &&
-        rift_sprite(view.camera, object, sprite, m_view.height)) {
+        rift_sprite(view.camera, object, sprite, m_view.height, m_c64_style)) {
       sprites.emplace_back(sprite, &object);
     }
   }
@@ -2870,6 +2895,18 @@ void Renderer::draw_overlay(Machine const& machine, RiftCamera const& camera, Ma
   glUniform2f(glGetUniformLocation(program, "tilt"),
               static_cast<float>(camera.tilt - picture_camera.tilt),
               static_cast<float>(camera.roll - picture_camera.roll));
+  glUniform1i(glGetUniformLocation(program, "rotated_overlay"),
+              !(m_c64_style && m_picture_size != PictureSize::COCKPIT) ||
+                struts == Struts::NONE);
+  glUniform1f(glGetUniformLocation(program, "view_half_height"), m_view.height / 2.0f);
+  glUniform2f(glGetUniformLocation(program, "old_tilt"), static_cast<float>(picture_camera.tilt),
+              static_cast<float>(picture_camera.roll));
+  double const pitch = std::atan(camera.tilt / RIFT_FOCAL_LENGTH);
+  double const roll = std::atan(camera.roll / RIFT_FOCAL_LENGTH);
+  glUniform2f(glGetUniformLocation(program, "new_pitch"), static_cast<float>(std::cos(pitch)),
+              static_cast<float>(std::sin(pitch)));
+  glUniform2f(glGetUniformLocation(program, "new_roll"), static_cast<float>(std::cos(roll)),
+              static_cast<float>(std::sin(roll)));
   glBindVertexArray(m_empty_vao);
   glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
@@ -3324,7 +3361,7 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& game_
         static_cast<float>(2 * m_view.x + m_view.width - 2 * world[0]) / world_width - 1,
         1 - static_cast<float>(2 * m_view.y + m_view.height - 2 * world[1]) / world_height};
       Matrix matrix{};
-      rift_matrix(view->camera, matrix.data(), m_view.height);
+      rift_matrix(view->camera, matrix.data(), m_view.height, m_c64_style);
       for (size_t i = 0; i < matrix.size(); i += 4) {
         matrix[i] = window[0] * matrix[i] + window[2] * matrix[i + 3];
         matrix[i + 1] = window[1] * matrix[i + 1] + window[3] * matrix[i + 3];
@@ -3350,6 +3387,8 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& game_
       if (eidolon) { // has drawn them already
       } else if (m_solid_objects) {
         draw_models(machine, *view, time, matrix, false);
+      } else if (m_game == Game::FRACTALUS && !m_c64_style) {
+        draw_billboards(machine, *view, time, matrix);
       } else {
         draw_objects(machine, *view, time, window);
       }

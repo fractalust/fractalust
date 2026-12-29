@@ -67,10 +67,29 @@ uniform float bumps;        // height units
 uniform float square;       // height units that look like the width of a cell
 out vec3 position;          // cells from the camera, not distorted
 out vec2 slope;
+out vec2 relief;            // positive on what sticks out of the rock, fine and wide
 
 vec3 texel(ivec2 pos)
 {
   return texelFetch(terrain, clamp(pos, ivec2(0), textureSize(terrain, 0) - 1), 0).xyz;
+}
+
+vec3 terrain_at(vec2 pos)
+{
+  ivec2 corner = ivec2(floor(pos));
+  vec2 part = pos - vec2(corner);
+  return mix(mix(texel(corner), texel(corner + ivec2(1, 0)), part.x),
+             mix(texel(corner + ivec2(0, 1)), texel(corner + 1), part.x), part.y);
+}
+
+// How much lower the ceiling is than around it, for the shape and not for the steepness
+float hanging(vec2 pos, float reach, float height)
+{
+  float around =
+    terrain_at(pos + vec2(reach, 0.0)).x + terrain_at(pos - vec2(reach, 0.0)).x +
+    terrain_at(pos + vec2(0.0, reach)).x + terrain_at(pos - vec2(0.0, reach)).x;
+  return (0.25 * around - height) / square * float(map.x) / reach /
+         sqrt(1.0 + dot(slope, slope));
 }
 
 void main()
@@ -78,17 +97,16 @@ void main()
   ivec2 index = ivec2(gl_VertexID % (detail + 1), gl_VertexID / (detail + 1));
   vec2 place = cell + vec2(index) / float(detail);
   vec2 pos = (place - vec2(map.yz)) * float(map.x);
-  ivec2 corner = ivec2(floor(pos));
-  vec2 part = pos - vec2(corner);
-  vec3 point = mix(mix(texel(corner), texel(corner + ivec2(1, 0)), part.x),
-                   mix(texel(corner + ivec2(0, 1)), texel(corner + 1), part.x), part.y);
+  vec3 point = terrain_at(pos);
   float height = point.x;
   slope = point.yz * 128.0 / square;
   float rough = noise(vec3(place * 5.0, 0.0)) + 0.5 * noise(vec3(place * 13.0, 3.0)) - 0.75;
   if (is_floor) {
     height = 0.25 * bumps * (rough - 0.6);
     slope = vec2(0.0);
+    relief = vec2(0.0);
   } else {
+    relief = vec2(hanging(pos, 1.5, height), hanging(pos, 0.25 * float(map.x), height));
     height = max(height + bumps * rough * clamp(height / 80.0, 0.0, 1.0), 0.0);
   }
   position = vec3(place - camera.xy, (height - camera.z) / square);
@@ -116,6 +134,7 @@ uniform vec3 light_places[MAX_LIGHTS]; // from the camera
 uniform vec3 light_colors[MAX_LIGHTS];
 in vec3 position;
 in vec2 slope;
+in vec2 relief;
 out vec4 color;
 
 void main()
@@ -206,6 +225,21 @@ void main()
              (1.0 - smoothstep(1.2, 2.2, sqrt(square)));
   }
   vec3 shade = base * light;
+
+  if (!is_floor) {
+    // Hollows are darker, edges that stick out are worn and catch the light
+    float hollow = clamp(-1.3 * relief.y - 0.8 * relief.x, 0.0, 1.0);
+    float ridge = smoothstep(0.12, 0.7, relief.x + 0.4 * relief.y);
+    shade *= (0.88 - 0.6 * hollow) * (1.0 + 0.9 * ridge);
+    // Light from the caves behind it, on the last bit before the rock turns away
+    vec3 shape = normalize(vec3(slope, -1.0));
+    float turned = abs(dot(shape, to_eye));
+    float pixels = turned / max(fwidth(turned), 1e-4);
+    float edge = 1.0 - smoothstep(0.08, 0.3, abs(dot(facet, to_eye)));
+    float rim = 0.55 * pow(1.0 - turned, 4.0) + 0.7 * exp(-0.35 * pixels) * edge;
+    rim *= smoothstep(-0.3, 0.3, relief.y) * smoothstep(0.0, 0.25, position.z + eye_height);
+    shade += (0.6 * rock + 0.1) * vec3(0.78, 0.9, 1.06) * rim * 1.3 / (1.0 + 0.1 * range * range);
+  }
 
   if (mist) {
     // Near the floor, on the way from the eyes

@@ -77,6 +77,29 @@ int main()
   CHECK(near(camera.x, -0.5) && near(camera.y, 3.25) && near(camera.height, 80.5));
   CHECK(near(camera.heading, std::acos(-1) / 2) && camera.lines == 192);
   CHECK(near(camera.tilt, 2 * (6 - 0.5) - 3) && near(camera.roll, 24));
+
+  // Live 25 Hz flight state matches the ship coordinates and attitude
+  ram[0xc7] = 0;
+  ram[0x3b] = 0;
+  ram[0x3c] = 0;
+  ram[0x41] = 0;
+  ram[0x48] = 2;
+  CHECK(fractalus::is_live_flight(ram));
+  set_word(ram, 0x998, 0xf800); // 15.5 cells
+  set_word(ram, 0x99a, 0x3400); // 3.25 cells
+  set_word(ram, 0x31, 0x1420);  // 80.5 height units
+  set_word(ram, 0x996, 0x1000); // 90 degrees
+  set_word(ram, 0x25, 0x0200);  // roll +2.0
+  set_word(ram, 0x28, 0xfe00);  // pitch -2.0
+  RiftCamera const live = fractalus::read_live_camera(ram, camera);
+  CHECK(near(live.x, -0.5) && near(live.y, 3.25) && near(live.height, 80.5));
+  CHECK(near(live.heading, std::acos(-1) / 2) && live.lines == 192);
+  CHECK(near(live.roll, 24) && near(live.tilt, 2 * (6 - 4 * -2) - 3));
+  set_word(ram, 0x31, 0x4500);
+  CHECK(near(fractalus::read_live_camera(ram, camera).height, 255.996));
+  ram[0x3b] = 2;
+  CHECK(!fractalus::is_live_flight(ram));
+  ram[0x3b] = 0;
   using Kind = RiftObject::Kind;
   auto const& objects = frame.view.objects;
   // The closest first, all in the copy of the world around the camera

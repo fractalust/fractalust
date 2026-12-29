@@ -75,8 +75,9 @@ that jumps at the window is a large sprite, `$C777`.
 
 - The landscape, guns, wrecks and explosions are redrawn with OpenGL. Struts,
   crosshair, saucers, shots and the pilots come from the picture of the C64.
-- The game takes the camera for a new frame before it draws it. The port moves
-  smoothly between the last two, as in Koronis Rift.
+- The flight model updates the ship at 25 Hz inside the interrupt. During active
+  flight the port follows that live state instead of waiting for the 3.3 Hz picture
+  snapshots, while keeping the snapshot camera to align the C64 sprite overlay.
 - Close to the ground the smooth landscape can be above the camera, as the game only
   tests a few points. The port then keeps the camera a bit above it.
 - The Valkyrie cockpit is `src/cockpit_valkyrie.cpp`. Its instruments are cut out

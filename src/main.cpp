@@ -989,7 +989,7 @@ void App::draw(double elapsed, std::optional<vr::Eyes> const& eyes)
 
   std::optional<RiftView> view;
   if (m_machine.in_rift()) {
-    RiftView const smooth = m_motion.update(m_machine.rift_frame(), m_clock);
+    RiftView const smooth = m_motion.update(m_machine.flight_frame(), m_clock);
     if (!m_original) {
       view = smooth;
     }

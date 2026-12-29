@@ -17,10 +17,17 @@ constexpr double PI = 3.14159265358979323846;
 constexpr uint16_t MAIN_LOOP = 0x1bce;
 constexpr uint16_t CONTENTS = 0x0400; // for each of the heights, what is in the cell
 
+constexpr uint16_t ROLL = 0x25;          // 8.8 signed, -5 to 5
+constexpr uint16_t PITCH = 0x28;         // 8.8 signed, -12 to 12
+constexpr uint16_t ALTITUDE = 0x31;      // 16 bits, << 2 for 8.8 height units
 constexpr uint16_t PILOT = 0x3b;
 constexpr uint16_t SYSTEMS_OFF = 0x3c;
 constexpr uint16_t FLASH = 0x3f;
 constexpr uint16_t PAUSED = 0x41;
+constexpr uint16_t FLIGHT_MODE = 0x48;   // 2 while flying
+constexpr uint16_t SHIP_HEADING = 0x996; // 14 bits
+constexpr uint16_t SHIP_X = 0x998;       // 16 bits, 4096 per cell
+constexpr uint16_t SHIP_Y = 0x99a;
 constexpr uint16_t NORMAL_BACKGROUND = 0xd7; // by altitude, without a flash
 constexpr uint16_t NORMAL_SCREEN = 0xd8;
 constexpr uint16_t VISIBLE_BUFFER = 0xfa; // for $D018
@@ -92,6 +99,11 @@ bool is_waiting(uint8_t const* ram)
 {
   return ram[PILOT] >= static_cast<uint8_t>(PilotState::RUNNING) || ram[SYSTEMS_OFF] != 0 ||
          ram[PAUSED] != 0;
+}
+
+bool is_live_flight(uint8_t const* ram)
+{
+  return is_flight(ram) && !is_waiting(ram) && ram[PILOT] == 0 && ram[FLIGHT_MODE] == 2;
 }
 
 std::array<float, 4> pilot_area(uint8_t const* ram)
@@ -216,6 +228,21 @@ RiftFrame read_frame(c64_t const& sys, RiftFrame const& previous)
     frame.view.objects[i] = found[i].second;
   }
   return frame;
+}
+
+RiftCamera read_live_camera(uint8_t const* ram, RiftCamera const& reference)
+{
+  RiftCamera camera;
+  camera.x = closest(word(ram, SHIP_X) / 4096.0, reference.x);
+  camera.y = closest(word(ram, SHIP_Y) / 4096.0, reference.y);
+  camera.heading = (word(ram, SHIP_HEADING) & 0x3fff) * (2 * PI / 16384.0);
+  camera.height = std::min(word(ram, ALTITUDE) / 64.0, 255.996);
+  double const roll = signed_word(ram, ROLL) / 256.0;
+  double const pitch = signed_word(ram, PITCH) / 256.0;
+  camera.tilt = 2 * (6 - 4 * pitch) - CENTER_LINES;
+  camera.roll = roll * 12;
+  camera.lines = 192;
+  return camera;
 }
 
 Shape read_shape(uint8_t const* ram, int number)

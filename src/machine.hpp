@@ -53,6 +53,9 @@ public:
   /** What the visible picture of a rift shows, serial 0 if there was none yet */
   RiftFrame const& rift_frame() const { return m_rift; }
 
+  /** Frame for camera motion: uses the 25 Hz flight state in Rescue on Fractalus! */
+  RiftFrame const& flight_frame() const;
+
   /** Creatures and effects of The Eidolon in the visible picture */
   eidolon::Drawing const& drawing() const { return m_artist.drawing(); }
 
@@ -157,6 +160,8 @@ private:
   bool m_reverse = false;
   RiftFrame m_rift;
   RiftFrame m_rift_pending;
+  RiftFrame m_fractalus_live;
+  unsigned m_live_serial = 0;
   int m_rift_number = 0; // last one loaded, 1 to 20
   uint64_t m_ticks = 0;
   uint16_t m_raster = 0;

@@ -272,7 +272,22 @@ void Machine::on_rift_instruction(uint16_t addr)
       m_rift = m_rift_pending;
       m_rift.time = time();
     }
+  } else if (is_fractalus && addr == fractalus::FLY_DONE && m_rift.serial != 0 &&
+             is_rift_code(memory()) && fractalus::is_live_flight(m_sys->ram)) {
+    m_fractalus_live = m_rift;
+    m_fractalus_live.view.camera = fractalus::read_live_camera(m_sys->ram, m_rift.view.camera);
+    m_fractalus_live.serial = 0x80000000u | ++m_live_serial;
+    m_fractalus_live.time = time();
   }
+}
+
+RiftFrame const& Machine::flight_frame() const
+{
+  if (m_game == Game::FRACTALUS && m_fractalus_live.serial != 0 &&
+      fractalus::is_live_flight(m_sys->ram)) {
+    return m_fractalus_live;
+  }
+  return m_rift;
 }
 
 void Machine::on_eidolon_instruction(uint16_t addr)
@@ -667,6 +682,7 @@ void Machine::load_state(Bytes const& data)
   m_controls = state.controls;
   m_rift = from_saved(state.rift, m_game);
   m_rift_pending = from_saved(state.rift_pending, m_game);
+  m_fractalus_live = {};
   m_rift_number = *rift;
   m_artist.reset();
   m_previous_rock.reset();

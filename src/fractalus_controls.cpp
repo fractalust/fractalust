@@ -6,9 +6,11 @@
 
 int FractalusControls::pulse(float value) const
 {
-  // 0 to all of the period
+  // Spread 2-frame pairs across the period to match the 25 Hz flight interrupt
+  // without pulsing in long chunks or aliasing against alternating frames.
+  static constexpr int ORDER[PERIOD] = {0, 1, 4, 5, 2, 3, 6, 7};
   int const pressed = static_cast<int>(std::lround(std::abs(value) * PERIOD));
-  return static_cast<int>(m_count % PERIOD) >= pressed ? 0 : value > 0 ? 1 : -1;
+  return ORDER[m_count % PERIOD] >= pressed ? 0 : value > 0 ? 1 : -1;
 }
 
 PadInput FractalusControls::update(PadState const& pad, bool in_flight)

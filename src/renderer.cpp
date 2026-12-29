@@ -1219,7 +1219,7 @@ layout(location = 0) in vec3 pos;
 layout(location = 1) in vec3 norm;
 layout(location = 2) in vec3 albedo;
 layout(location = 3) in vec4 material; // rough, metal, ao, emissive
-layout(location = 4) in vec2 panel_uv;
+layout(location = 4) in vec4 panel; // position and size in metres
 uniform mat4 vp;
 uniform mat4 model;
 out vec3 seat_pos;
@@ -1227,6 +1227,7 @@ out vec3 seat_normal;
 out vec3 base_color;
 out vec4 mat;
 out vec2 uv;
+out vec2 panel_size;
 void main()
 {
   vec4 world = model * vec4(pos, 1.0);
@@ -1235,16 +1236,20 @@ void main()
   seat_normal = normalize(mat3(model) * norm);
   base_color = albedo;
   mat = material;
-  uv = panel_uv;
+  uv = panel.xy;
+  panel_size = panel.zw;
 }
 )";
 
 constexpr char COCKPIT_FRAGMENT[] = R"(#version 330 core
 uniform vec3 sun_dir;       // toward the sun/moon in seat space
 uniform vec3 sunlight;
-uniform vec3 sky_color;
-uniform vec3 ground_color;
-uniform vec3 flash_color;
+uniform vec3 sky_color;     // at the horizon, as seen outside
+uniform vec3 zenith_color;
+uniform vec3 ground_color;  // with the light on it
+uniform vec3 lamp_color;    // of the ground in the headlight
+uniform vec3 bounce_light;  // light from outside that the cabin scatters
+uniform float side_windows; // 0 if shutters cover them
 uniform vec3 eye_pos;       // in seat space
 uniform float attack;
 uniform float headlight;
@@ -1254,6 +1259,7 @@ in vec3 seat_normal;
 in vec3 base_color;
 in vec4 mat;
 in vec2 uv;
+in vec2 panel_size;
 out vec4 color;
 
 float hash21(vec2 p)
@@ -1270,6 +1276,57 @@ float value_noise(vec2 p)
   f *= f * (3.0 - 2.0 * f);
   return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
              mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// The windows as planes, see build_canopy_and_hull(): dot(xyz, place) = w. The left one
+// is the right one with x mirrored.
+const vec4 WINDSHIELD = vec4(0.0, 0.0805, -1.0, 0.8505);
+const vec4 SIDE_WINDOW = vec4(1.0, 0.1, -0.146, 0.922);
+
+// Inside of a range, with a soft border
+float inside(float x, float low, float high, float soft)
+{
+  return smoothstep(low - soft, low + soft, x) * (1.0 - smoothstep(high - soft, high + soft, x));
+}
+
+// How much of the sun is visible from a place in the cabin through a window
+float sun_through(vec4 plane, vec3 place, vec3 direction, bool side)
+{
+  float before = plane.w - dot(plane.xyz, place);
+  if (before <= 0.0) { // the coaming continues in front of the windshield, the rest is in the hull
+    return side ? 0.0 : inside(place.y, -0.27, 0.2, 0.01);
+  }
+  float toward = dot(plane.xyz, direction);
+  if (toward < 1e-3) {
+    return 0.0;
+  }
+  float range = before / toward;
+  vec3 hit = place + range * direction;
+  float soft = 0.003 + 0.012 * range;
+  if (side) {
+    return inside(hit.z, -0.75, -0.15, soft) * inside(hit.y, -0.16, 0.345 + 0.11 * hit.z, soft);
+  }
+  return inside(hit.x, -0.745, 0.745, soft) * inside(hit.y, -0.238, 0.245, soft);
+}
+
+// What is outside in a direction
+vec3 outside(vec3 direction)
+{
+  vec3 sky = mix(sky_color, zenith_color, clamp(direction.y * 1.5, 0.0, 1.0));
+  sky += sunlight * 0.8 * pow(max(dot(direction, sun_dir), 0.0), 6.0);
+  vec3 ground = ground_color + lamp_color * smoothstep(0.3, 0.9, -direction.z);
+  return mix(ground, sky, smoothstep(-0.10, 0.10, direction.y));
+}
+
+// Light from a part of a window on a surface
+vec3 window_light(vec3 window, vec3 window_normal, float area, vec3 place, vec3 n)
+{
+  vec3 to_window = window - place;
+  float square = dot(to_window, to_window);
+  vec3 direction = to_window / sqrt(square + 1e-5);
+  float facing = max(dot(n, direction), 0.0) * max(dot(window_normal, direction), 0.0);
+  return facing == 0.0 ? vec3(0.0)
+                       : outside(direction) * (facing * area / (3.14159 * (square + 0.04)));
 }
 
 void main()
@@ -1302,22 +1359,59 @@ void main()
   float metal = mat.y;
   float ao = mat.z;
 
-  // How much external light reaches this spot through the front & side windows
-  float window_reach = smoothstep(0.65, -0.55, seat_pos.z) * 0.75 + 0.25;
+  // Worn edges, and seams with rivets on large panels
+  if (panel_size.x > 0.0 && mat.w == 0.0) {
+    vec2 to_edge = min(uv, panel_size - uv);
+    float edge = min(to_edge.x, to_edge.y);
+    float pixel = max(max(fwidth(uv.x), fwidth(uv.y)), 1e-5);
+    float smallest = min(panel_size.x, panel_size.y);
+    float width = min(0.0022, 0.12 * smallest);
+    float wear = (1.0 - smoothstep(width - 0.5 * pixel, width + pixel, edge)) *
+                 min(1.0, 2.0 * width / pixel) * (0.35 + 0.65 * grain) * (1.0 - rough * 0.6);
+    albedo += wear * (albedo * 0.9 + 0.05);
+    if (smallest > 0.25) {
+      ao *= mix(0.72, 1.0, smoothstep(0.0, 0.07, edge));
+      if (mat.x < 0.84) {
+        vec2 tile = panel_size / max(round(panel_size / 0.32), vec2(1.0));
+        vec2 to_seam = abs(fract(uv / tile + 0.5) - 0.5) * tile;
+        float seam = min(to_seam.x, to_seam.y);
+        float line = 1.0 - smoothstep(0.0012, 0.0012 + 1.5 * pixel, seam);
+        float lip = (1.0 - smoothstep(0.0032, 0.0032 + 1.5 * pixel, seam)) - line;
+        float rivet = distance(to_seam, vec2(0.018));
+        float head = 1.0 - smoothstep(0.0040, 0.0040 + 1.5 * pixel, rivet);
+        float around = (1.0 - smoothstep(0.0040, 0.0085, rivet)) * (1.0 - head);
+        float visible = min(1.0, 0.004 / pixel);
+        ao *= 1.0 - visible * (0.65 * line + 0.35 * around);
+        albedo *= 1.0 + visible * (0.25 * lip + 0.45 * head);
+      }
+    }
+  }
 
-  // External hemisphere ambient from planet sky and ground
-  vec3 hemi = mix(ground_color * 0.45, sky_color * 0.75, 0.5 + 0.5 * n.y);
-  vec3 ambient = albedo * (hemi * sunlight * window_reach * 0.55 + vec3(0.032, 0.038, 0.048));
+  // Light of sky and ground through the windows, and what the cabin scatters of it
+  vec3 daylight = vec3(0.0);
+  for (int i = 0; i < 4; ++i) {
+    vec3 window = vec3(i % 2 == 0 ? -0.37 : 0.37, i < 2 ? -0.12 : 0.13, -0.85);
+    daylight += window_light(window, vec3(0.0, 0.0, -1.0), 0.18, seat_pos, n);
+  }
+  for (int i = 0; i < 4; ++i) {
+    float side = i % 2 == 0 ? -1.0 : 1.0;
+    vec3 window = vec3(side * 0.87, 0.06, i < 2 ? -0.60 : -0.30);
+    daylight += side_windows * window_light(window, vec3(side, 0.0, 0.0), 0.15, seat_pos, n);
+  }
+  float window_reach = smoothstep(0.80, -0.70, seat_pos.z) * 0.75 + 0.25;
+  vec3 ambient = albedo * (daylight * 3.6 + bounce_light * window_reach * (1.35 + 0.35 * n.y) +
+                           vec3(0.032, 0.038, 0.048));
 
-  // Directional sunlight / moonlight sweeping across the cockpit as the rover turns
+  // Sun or moon shines through the windows, the patches of light move as the rover turns
+  float entry = sun_through(WINDSHIELD, seat_pos, sun_dir, false);
+  vec3 mirror = vec3(sun_dir.x < 0.0 ? -1.0 : 1.0, 1.0, 1.0);
+  entry = max(entry, side_windows * sun_through(SIDE_WINDOW, seat_pos * mirror, sun_dir * mirror, true));
   float ndl = max(dot(n, sun_dir), 0.0);
-  // Windows admit sun mostly from front & sides
-  float sun_entry = smoothstep(-0.35, 0.55, -sun_dir.z + 0.35 * abs(sun_dir.x) + 0.35 * sun_dir.y);
   vec3 h_sun = normalize(sun_dir + v);
   float spec_pow = mix(96.0, 10.0, rough);
-  float sun_spec = pow(max(dot(n, h_sun), 0.0), spec_pow) * mix(0.18, 0.65, metal);
-  vec3 direct = (albedo * (1.0 - 0.45 * metal) * ndl + mix(vec3(1.0), albedo, metal) * sun_spec) *
-                sunlight * sun_entry * window_reach * 0.85;
+  float sun_spec = ndl > 0.0 ? pow(max(dot(n, h_sun), 0.0), spec_pow) * mix(0.10, 0.45, metal) : 0.0;
+  vec3 direct = (albedo * (1.0 - 0.35 * metal) * ndl * 2.6 + mix(vec3(1.0), albedo, metal) * sun_spec) *
+                sunlight * entry;
 
   // Soft interior glow from the 6 overhead CRT monitors & lower backlit console
   vec3 to_crt = vec3(clamp(seat_pos.x, -0.55, 0.55), 0.31, -0.78) - seat_pos;
@@ -1339,13 +1433,12 @@ void main()
 
   // Subtle rim highlight from windshield skylight for crisp silhouette edges
   float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-  vec3 rim = sky_color * sunlight * fresnel * window_reach * mix(0.08, 0.24, metal);
+  vec3 rim = bounce_light * fresnel * window_reach * mix(0.10, 0.30, metal);
 
-  // Explosion / weapon sky flash spilling into the cockpit
-  float front_facing = max(dot(n, vec3(0.0, 0.0, 1.0)), 0.0) * 0.5 + 0.5;
-  vec3 flash = albedo * flash_color * front_facing * window_reach * 0.65;
-
-  vec3 shade = (ambient + direct + albedo * (crt_glow + dash_glow + dome_glow) * 0.58 + rim + flash) * ao;
+  vec3 shade = (ambient + direct + albedo * (crt_glow + dash_glow + dome_glow) * 0.45 + rim) * ao;
+  // Bright parts keep their color
+  vec3 high = max(shade - 0.6, 0.0);
+  shade = min(shade, 0.6) + 0.4 * high / (high + 0.4);
   if (mat.w > 0.0) {
     shade = mix(shade, base_color * 1.15, clamp(mat.w, 0.0, 1.0));
   }
@@ -2628,7 +2721,7 @@ void Renderer::init_cockpit()
     attr(1, 3, offsetof(CockpitVertex, nx));
     attr(2, 3, offsetof(CockpitVertex, r));
     attr(3, 4, offsetof(CockpitVertex, rough));
-    attr(4, 2, offsetof(CockpitVertex, u));
+    attr(4, 4, offsetof(CockpitVertex, u));
   };
 
   upload_solid(m_cockpit_solid, mesh.solid);
@@ -2700,6 +2793,23 @@ void Renderer::draw_cockpit_3d(Machine const& machine, RiftView const& view, dou
     flash_color = to_rgb(machine.palette()[rift_sky_color(ram)]);
   }
 
+  // Light from outside. A flash is already the color of the horizon.
+  auto const zenith = m_scenery.flat_sky ? m_scenery.horizon : m_scenery.zenith;
+  float const front = std::max(-sun_dir[2], 0.0f);
+  float const sides = shutters ? 0.0f : std::abs(sun_dir[0]);
+  float const open = shutters ? 0.6f : 1.0f; // part of the windows
+  std::array<float, 3> ground{};
+  std::array<float, 3> lamp{};
+  std::array<float, 3> bounce{};
+  for (size_t i = 0; i < 3; ++i) {
+    constexpr std::array<float, 3> LAMP = {1.0f, 0.87f, 0.65f};
+    ground[i] = m_scenery.ground[i] * m_scenery.light[i] + 0.3f * m_scenery.lava[i];
+    lamp[i] = state.headlight ? 2.2f * m_scenery.lamp * LAMP[i] * m_scenery.ground[i] : 0.0f;
+    float const sky = 0.5f * (m_scenery.horizon[i] + zenith[i]);
+    bounce[i] = open * (0.55f * sky + 0.25f * ground[i]) + 0.25f * lamp[i] +
+                m_scenery.light[i] * (0.45f * front + 0.30f * sides) + 0.5f * flash_color[i];
+  }
+
   glClear(GL_DEPTH_BUFFER_BIT);
   glEnable(GL_DEPTH_TEST);
   glDepthMask(GL_TRUE);
@@ -2713,8 +2823,11 @@ void Renderer::draw_cockpit_3d(Machine const& machine, RiftView const& view, dou
   glUniform3fv(u("sun_dir"), 1, sun_dir.data());
   glUniform3fv(u("sunlight"), 1, m_scenery.light.data());
   glUniform3fv(u("sky_color"), 1, m_scenery.horizon.data());
-  glUniform3fv(u("ground_color"), 1, m_scenery.ground.data());
-  glUniform3fv(u("flash_color"), 1, flash_color.data());
+  glUniform3fv(u("zenith_color"), 1, zenith.data());
+  glUniform3fv(u("ground_color"), 1, ground.data());
+  glUniform3fv(u("lamp_color"), 1, lamp.data());
+  glUniform3fv(u("bounce_light"), 1, bounce.data());
+  glUniform1f(u("side_windows"), shutters ? 0.0f : 1.0f);
   glUniform3fv(u("eye_pos"), 1, eye_pos.data());
   glUniform1f(u("attack"), state.attack ? 1.0f : 0.0f);
   glUniform1f(u("headlight"), state.headlight ? 1.0f : 0.0f);

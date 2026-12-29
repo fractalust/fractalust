@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <vector>
 
 #include "cockpit.hpp"
 #include "rift.hpp"
@@ -17,6 +18,87 @@
       return EXIT_FAILURE;                                               \
     }                                                                    \
   } while (false)
+
+namespace {
+
+using Vec3 = std::array<double, 3>;
+
+Vec3 sub(Vec3 const& a, Vec3 const& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+double dot(Vec3 const& a, Vec3 const& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+Vec3 cross(Vec3 const& a, Vec3 const& b)
+{
+  return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+}
+
+struct Triangle
+{
+  Vec3 corner, side1, side2;
+};
+
+bool hits(Triangle const& t, Vec3 const& from, Vec3 const& direction)
+{
+  constexpr double EDGE = 1e-6; // do not slip through between two triangles
+  Vec3 const p = cross(direction, t.side2);
+  double const det = dot(t.side1, p);
+  if (std::abs(det) < 1e-14) {
+    return false;
+  }
+  Vec3 const s = sub(from, t.corner);
+  double const u = dot(s, p) / det;
+  if (u < -EDGE || u > 1 + EDGE) {
+    return false;
+  }
+  Vec3 const q = cross(s, t.side1);
+  double const v = dot(direction, q) / det;
+  return v >= -EDGE && u + v <= 1 + EDGE && dot(t.side2, q) / det > 0;
+}
+
+/** Look from places in the cabin in all directions, count where neither hull nor window is */
+int count_leaks(CockpitMesh const& mesh)
+{
+  std::vector<Triangle> triangles;
+  for (auto const* vertices : {&mesh.solid, &mesh.glass}) {
+    for (size_t i = 0; i + 2 < vertices->size(); i += 3) {
+      auto const corner = [&](size_t k) {
+        CockpitVertex const& v = (*vertices)[i + k];
+        return Vec3{v.x, v.y, v.z};
+      };
+      triangles.push_back({corner(0), sub(corner(1), corner(0)), sub(corner(2), corner(0))});
+    }
+  }
+
+  constexpr int DIRECTIONS = 6000;
+  int leaks = 0;
+  for (double x : {-0.4, 0.0, 0.4}) {
+    for (double y : {-0.2, 0.0, 0.35}) {
+      for (double z : {-0.4, 0.0, 0.3}) {
+        for (int i = 0; i < DIRECTIONS; ++i) { // spiral on a sphere
+          double const up = 1 - 2 * (i + 0.5) / DIRECTIONS;
+          double const flat = std::sqrt(1 - up * up);
+          double const angle = i * 2.399963229728653;
+          Vec3 const direction = {flat * std::cos(angle), up, flat * std::sin(angle)};
+          bool closed = false;
+          for (Triangle const& t : triangles) {
+            if (hits(t, {x, y, z}, direction)) {
+              closed = true;
+              break;
+            }
+          }
+          if (!closed) {
+            if (leaks < 10) {
+              fprintf(stderr, "leak from %g %g %g to %g %g %g\n", x, y, z, direction[0],
+                      direction[1], direction[2]);
+            }
+            ++leaks;
+          }
+        }
+      }
+    }
+  }
+  return leaks;
+}
+
+} // namespace
 
 int main()
 {
@@ -50,6 +132,9 @@ int main()
   CHECK(check_solid(mesh.shutters));
   CHECK(check_solid(mesh.stick));
   CHECK(check_solid(mesh.throttle));
+
+  // The outside is visible only through the windows
+  CHECK(count_leaks(mesh) == 0);
 
   // Verify every live display quad maps inside the valid C64 cockpit area, never overlaps
   // the front aiming viewport, and stays completely inside the desktop frustum at all

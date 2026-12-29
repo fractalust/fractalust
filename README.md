@@ -165,6 +165,9 @@ is about 4:3, fits into the window:
   control stick and throttle. The six overhead monitors, option lights, message
   display and six modular equipment bays remain live and interactive. Also works
   in VR, where the cabin encloses the pilot all around. F4 toggles this mode.
+  Light from outside reaches the cabin through its windows: sun or moon cast patches
+  that move as the rover turns, and planet, time of day, headlight and explosions
+  change its color and brightness.
 
 ## Sound
 

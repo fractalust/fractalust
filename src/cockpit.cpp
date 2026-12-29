@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
+#include <utility>
 
 #include "rift.hpp"
 
@@ -107,11 +109,11 @@ public:
 
   void tri(Vec3 a, Vec3 b, Vec3 c, Vec3 n, Mat const& m, std::array<float, 2> ua,
            std::array<float, 2> ub, std::array<float, 2> uc, float ao_a = 1, float ao_b = 1,
-           float ao_c = 1)
+           float ao_c = 1, std::array<float, 2> size = {0, 0})
   {
     auto const push = [&](Vec3 p, std::array<float, 2> uv, float ao) {
       m_out.push_back({p[0], p[1], p[2], n[0], n[1], n[2], m.color[0], m.color[1], m.color[2],
-                       m.rough, m.metal, m.ao * ao, m.emissive, uv[0], uv[1]});
+                       m.rough, m.metal, m.ao * ao, m.emissive, uv[0], uv[1], size[0], size[1]});
     };
     push(a, ua, ao_a);
     push(b, ub, ao_b);
@@ -124,8 +126,23 @@ public:
     Vec3 const n = normalize(cross(p10 - p00, p01 - p00));
     float const w = std::sqrt(dot(p10 - p00, p10 - p00));
     float const h = std::sqrt(dot(p01 - p00, p01 - p00));
-    tri(p00, p10, p11, n, m, {0, 0}, {w, 0}, {w, h}, ao_bot, ao_bot, ao_top);
-    tri(p00, p11, p01, n, m, {0, 0}, {w, h}, {0, h}, ao_bot, ao_top, ao_top);
+    tri(p00, p10, p11, n, m, {0, 0}, {w, 0}, {w, h}, ao_bot, ao_bot, ao_top, {w, h});
+    tri(p00, p11, p01, n, m, {0, 0}, {w, h}, {0, h}, ao_bot, ao_top, ao_top, {w, h});
+  }
+
+  /** Quad of a round surface, n0 is the normal at p00 and p01, n1 at the others */
+  void round_quad(Vec3 p00, Vec3 p10, Vec3 p11, Vec3 p01, Vec3 n0, Vec3 n1, Mat const& m)
+  {
+    size_t const first = m_out.size();
+    quad(p00, p10, p11, p01, m);
+    std::array<Vec3, 6> const normals = {n0, n1, n1, n0, n1, n0};
+    for (size_t i = 0; i < normals.size(); ++i) {
+      CockpitVertex& v = m_out[first + i];
+      v.nx = normals[i][0];
+      v.ny = normals[i][1];
+      v.nz = normals[i][2];
+      v.width = v.height = 0;
+    }
   }
 
   /** Axis-aligned box in a local frame: [x0..x1] x [y0..y1] x [z0..z1] */
@@ -209,7 +226,8 @@ public:
       Vec3 const p10 = f.point(cx + r0 * c1, y0, cz + r0 * s1);
       Vec3 const p11 = f.point(cx + r1 * c1, y1, cz + r1 * s1);
       Vec3 const p01 = f.point(cx + r1 * c0, y1, cz + r1 * s0);
-      quad(p00, p01, p11, p10, m);
+      float const slope = (r0 - r1) / (y1 - y0);
+      round_quad(p10, p00, p01, p11, f.dir(c1, slope, s1), f.dir(c0, slope, s0), m);
       if (cap_top && r1 > 1e-4f) {
         Vec3 const top_c = f.point(cx, y1, cz);
         Vec3 const n = f.dir(0, 1, 0);
@@ -237,7 +255,7 @@ public:
       Vec3 const p10 = f.point(cx + r * c1, cy + r * s1, z0);
       Vec3 const p11 = f.point(cx + r * c1, cy + r * s1, z1);
       Vec3 const p01 = f.point(cx + r * c0, cy + r * s0, z1);
-      quad(p00, p10, p11, p01, m);
+      round_quad(p00, p10, p11, p01, f.dir(c0, s0, 0), f.dir(c1, s1, 0), m);
     }
   }
 
@@ -309,8 +327,8 @@ void build_overhead_console(Builder& b, std::vector<CockpitScreenVertex>& screen
 
   // Iconic central vertical ribbed cable spine (between left 3 and right 3 CRTs)
   b.box(brow, -0.036f, 0.036f, -0.092f, 0.098f, -0.015f, 0.010f, MAT_HULL_DARK, 2u);
-  b.cylinder_y(brow, -0.014f, 0.006f, -0.085f, 0.094f, 0.008f, 0.008f, 8, MAT_STEEL, false, false);
-  b.cylinder_y(brow, +0.014f, 0.006f, -0.085f, 0.094f, 0.008f, 0.008f, 8, MAT_STEEL, false, false);
+  b.cylinder_y(brow, -0.014f, 0.006f, -0.085f, 0.094f, 0.008f, 0.008f, 12, MAT_STEEL, false, false);
+  b.cylinder_y(brow, +0.014f, 0.006f, -0.085f, 0.094f, 0.008f, 0.008f, 12, MAT_STEEL, false, false);
   for (int i = 0; i < 6; ++i) {
     float const y = -0.068f + static_cast<float>(i) * 0.027f;
     b.box(brow, -0.026f, 0.026f, y - 0.004f, y + 0.004f, 0.004f, 0.016f, MAT_FRAME, 2u);
@@ -415,7 +433,7 @@ void build_lower_console(Builder& b, std::vector<CockpitScreenVertex>& screens)
   // Pedestal mount for the joystick emerging cleanly from the central tunnel
   b.frustum(deck_base, -0.095f, 0.095f, -0.200f, -0.010f, -0.065f,
             -0.072f, 0.072f, -0.200f, 0.000f, 0.180f, MAT_ARMOR);
-  b.cylinder_y(deck_base, 0.0f, 0.160f, -0.005f, 0.022f, 0.050f, 0.032f, 12, MAT_COAMING);
+  b.cylinder_y(deck_base, 0.0f, 0.160f, -0.005f, 0.022f, 0.050f, 0.032f, 20, MAT_COAMING);
 
   // Six-slot stepped wraparound Modular Equipment Deck (Scavenger Mk IV Module Area)
   struct ModuleSlot
@@ -511,7 +529,7 @@ void build_canopy_and_hull(Builder& b, Builder& glass, Builder& shutters)
 
     // Interior structural grab handle mounted along each A-pillar
     Frame const grip_f = make_frame({sx(0.758f), 0.01f, -0.750f}, side * (-28.0f), 0.0f);
-    b.cylinder_y(grip_f, 0.0f, 0.022f, -0.105f, 0.105f, 0.011f, 0.011f, 8, MAT_STEEL);
+    b.cylinder_y(grip_f, 0.0f, 0.022f, -0.105f, 0.105f, 0.011f, 0.011f, 14, MAT_STEEL);
     b.box(grip_f, -0.014f, 0.014f, 0.095f, 0.118f, -0.015f, 0.026f, MAT_ARMOR);
     b.box(grip_f, -0.014f, 0.014f, -0.118f, -0.095f, -0.015f, 0.026f, MAT_ARMOR);
 
@@ -658,19 +676,91 @@ void build_canopy_and_hull(Builder& b, Builder& glass, Builder& shutters)
     }
     // Overhead longitudinal cable conduit running back to the rear bulkhead
     b.cylinder_z(make_frame({sx(0.680f), 0.475f, 0.0f}, 0.0f, 0.0f), 0.0f, 0.0f, -0.76f, 0.72f,
-                 0.018f, 8, MAT_STEEL);
+                 0.018f, 14, MAT_STEEL);
+    // Clamps that hold it below the roof
+    for (float cz : {-0.70f, -0.34f, 0.06f, 0.44f}) {
+      Frame const clamp = make_frame({sx(0.680f), 0.475f, cz}, 0.0f, 0.0f);
+      b.box(clamp, -0.024f, 0.024f, -0.024f, 0.070f, -0.014f, 0.014f, MAT_FRAME);
+    }
+
+    // Sloped cove between side walls and roof. All its edges are inside of the canopy
+    // rail, the walls and the roof, so that nothing of the outside is visible there.
+    Vec3 const c_a[4] = {
+      {sx(0.800f), 0.430f, -0.880f},
+      {sx(0.960f), 0.430f, -0.880f},
+      {sx(0.960f), 0.570f, -0.880f},
+      {sx(0.700f), 0.570f, -0.880f},
+    };
+    std::array<Vec3, 4> c_b{};
+    std::transform(std::begin(c_a), std::end(c_a), c_b.begin(),
+                   [](Vec3 p) { return Vec3{p[0], p[1], 0.760f}; });
+    if (side > 0) {
+      b.beam(c_a[0], c_a[1], c_a[2], c_a[3], c_b[0], c_b[1], c_b[2], c_b[3], MAT_HULL_BLUE);
+    } else {
+      b.beam(c_a[3], c_a[2], c_a[1], c_a[0], c_b[3], c_b[2], c_b[1], c_b[0], MAT_HULL_BLUE);
+    }
+
+    // Wall below the B-pillar, closes the hull between side console and rear wall
+    Frame const kick = make_frame({sx(0.920f), 0.0f, 0.0f}, 0.0f, 0.0f);
+    b.box(kick, -0.056f, 0.056f, -0.740f, -0.170f, -0.170f, 0.030f, MAT_HULL_DARK);
+    // and between side console and window sill
+    b.box(kick, -0.035f, 0.060f, -0.420f, -0.190f, -0.500f, -0.100f, MAT_HULL_DARK);
+
+    // Rubber seal around the side window
+    std::array<Vec3, 4> const pane = {{{sx(0.822f), -0.172f, -0.770f},
+                                       {sx(0.916f), -0.172f, -0.120f},
+                                       {sx(0.862f), 0.342f, -0.120f},
+                                       {sx(0.788f), 0.268f, -0.745f}}};
+    for (size_t i = 0; i < pane.size(); ++i) {
+      Vec3 const from = pane[i];
+      Vec3 const to = pane[(i + 1) % pane.size()];
+      Vec3 const middle = (pane[0] + pane[1] + pane[2] + pane[3]) * 0.25f;
+      Vec3 const inward = {sx(-0.012f), 0, 0};
+      // Wider at the B-pillar, which covers a part of it
+      auto const width = [](Vec3 p) { return p[2] > -0.5f ? 0.055f : 0.020f; };
+      Vec3 const from_in = normalize(middle - from) * width(from);
+      Vec3 const to_in = normalize(middle - to) * width(to);
+      b.beam(from, from + from_in, from + from_in + inward, from + inward,
+             to, to + to_in, to + to_in + inward, to + inward, MAT_COAMING);
+    }
   }
 
   // --- Front Armored Windshield Glass Pane (subtle tint & specular reflection) ---
-  glass.quad({-0.755f, -0.242f, -0.870f}, {0.755f, -0.242f, -0.870f},
-             {0.735f, 0.255f, -0.830f}, {-0.735f, 0.255f, -0.830f}, MAT_GLASS);
+  // Larger than the opening, its edges are behind the frame.
+  glass.quad({-0.800f, -0.250f, -0.871f}, {0.800f, -0.250f, -0.871f},
+             {0.790f, 0.275f, -0.829f}, {-0.790f, 0.275f, -0.829f}, MAT_GLASS);
 
   // --- Overhead Canopy Roof & Structural Ribs ---
   Frame const roof = make_frame({0.0f, 0.540f, -0.020f}, 0.0f, 0.0f);
   b.box(roof, -0.860f, 0.860f, 0.000f, 0.070f, -0.800f, 0.760f, MAT_HULL_DARK, 4u);
   // Sloped transition panel from overhead monitor brow up to roof ceiling
-  b.quad({-0.760f, 0.440f, -0.800f}, {0.760f, 0.440f, -0.800f},
-         {0.820f, 0.540f, -0.580f}, {-0.820f, 0.540f, -0.580f}, MAT_ARMOR, 0.8f, 0.9f);
+  b.quad({-0.860f, 0.440f, -0.800f}, {0.860f, 0.440f, -0.800f},
+         {0.860f, 0.545f, -0.569f}, {-0.860f, 0.545f, -0.569f}, MAT_ARMOR, 0.8f, 0.9f);
+  // Insulation pads between the ribs
+  for (auto const& [z0, z1] : {std::pair{-0.49f, -0.19f}, {-0.09f, 0.21f}, {0.31f, 0.57f}}) {
+    for (float x : {-0.42f, 0.0f, 0.42f}) {
+      b.frustum(make_frame({x, 0.540f, 0.5f * (z0 + z1)}, 0.0f, 90.0f),
+                -0.195f, 0.195f, -0.5f * (z1 - z0), 0.5f * (z1 - z0), 0.0f,
+                -0.180f, 0.180f, 0.015f - 0.5f * (z1 - z0), 0.5f * (z1 - z0) - 0.015f, -0.018f,
+                MAT_SEAT, 2u);
+    }
+  }
+  // Overhead switch panel in front of the pilot
+  Frame const overhead = make_frame({0.0f, 0.492f, -0.685f}, 0.0f, -65.4f);
+  b.box(overhead, -0.200f, 0.200f, -0.075f, 0.075f, -0.010f, 0.012f, MAT_FRAME);
+  for (int row = 0; row < 2; ++row) {
+    float const y = row == 0 ? -0.036f : 0.036f;
+    for (int k = 0; k < 8; ++k) {
+      float const x = -0.161f + static_cast<float>(k) * 0.046f;
+      b.box(overhead, x - 0.014f, x + 0.014f, y - 0.022f, y + 0.022f, 0.010f, 0.015f,
+            MAT_COAMING);
+      b.box(overhead, x - 0.005f, x + 0.005f, y - 0.012f, y + 0.004f, 0.014f, 0.030f, MAT_STEEL);
+      b.box(overhead, x - 0.004f, x + 0.004f, y + 0.011f, y + 0.017f, 0.014f, 0.018f,
+            (k * 3 + row) % 5 == 0 ? MAT_LED_AMBER
+            : (k + row) % 3 == 0   ? MAT_LED_GREEN
+                                   : MAT_COAMING);
+    }
+  }
   // Transverse structural steel roof ribs
   for (float rz : {-0.54f, -0.14f, 0.26f, 0.62f}) {
     b.box(roof, -0.840f, 0.840f, -0.042f, 0.005f, rz - 0.032f, rz + 0.032f, MAT_FRAME, 4u);
@@ -712,7 +802,7 @@ void build_canopy_and_hull(Builder& b, Builder& glass, Builder& shutters)
   b.box(rear, -0.270f, 0.270f, 0.155f, 0.195f, 0.034f, 0.040f, MAT_CAUTION, 2u);
   b.box(rear, -0.270f, 0.270f, -0.495f, -0.455f, 0.034f, 0.040f, MAT_CAUTION, 2u);
   // Locking wheel/latch on RT-Robot hatch
-  b.cylinder_z(rear, 0.0f, -0.150f, 0.015f, 0.055f, 0.075f, 10, MAT_STEEL);
+  b.cylinder_z(rear, 0.0f, -0.150f, 0.015f, 0.055f, 0.075f, 20, MAT_STEEL);
   b.box(rear, -0.090f, 0.090f, -0.165f, -0.135f, 0.045f, 0.062f, MAT_FRAME, 2u);
   // Status beacon above the hatch
   b.box(rear, -0.110f, 0.110f, 0.280f, 0.330f, 0.000f, 0.025f, MAT_FRAME, 2u);
@@ -728,9 +818,9 @@ void build_joystick(Builder& b)
   // Built around local origin (0, 0, 0) = pivot point inside central footwell boot
   Frame const f{};
   // Shaft emerging from rubber boot
-  b.cylinder_y(f, 0.0f, 0.0f, -0.015f, 0.058f, 0.014f, 0.013f, 10, MAT_STEEL);
+  b.cylinder_y(f, 0.0f, 0.0f, -0.015f, 0.058f, 0.014f, 0.013f, 16, MAT_STEEL);
   // Lower collar & contoured grip body
-  b.cylinder_y(f, 0.0f, 0.0f, 0.052f, 0.118f, 0.022f, 0.019f, 10, MAT_GRIP);
+  b.cylinder_y(f, 0.0f, 0.0f, 0.052f, 0.118f, 0.022f, 0.019f, 16, MAT_GRIP);
   // Sculpted upper head with thumb rest & forward laser trigger
   b.frustum(f, -0.022f, 0.022f, 0.105f, 0.136f, -0.024f,
             -0.024f, 0.024f, 0.110f, 0.142f, 0.022f, MAT_ARMOR);

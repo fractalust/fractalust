@@ -17,7 +17,8 @@ struct CockpitVertex
   float nx, ny, nz;
   float r, g, b;
   float rough, metal, ao, emissive;
-  float u, v;
+  float u, v;          // metres on the panel
+  float width, height; // of the panel, 0 without edges
 };
 
 /** A live display quad sampled directly from the C64 framebuffer texture */

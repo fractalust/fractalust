@@ -29,7 +29,8 @@ bool is_code(uint8_t const* ram);
 /** Flying or landed over the planet, not in one of the scenes with the mother ship */
 bool is_flight(uint8_t const* ram);
 
-/** The game waits and does not draw the landscape: a pilot is outside of the ship */
+/** The game waits and does not draw the landscape: landed with systems off,
+    paused, or a pilot outside of the ship */
 bool is_waiting(uint8_t const* ram);
 
 /** Left, top, right, bottom of the running pilot in pixels of the view, or all 0. Like

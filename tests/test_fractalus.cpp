@@ -136,8 +136,17 @@ int main()
   CHECK(fractalus::read_shape(ram, fractalus::SHAPE_WRECK_MIRRORED)[SHAPE_WIDTH - 1] == 2);
   CHECK(fractalus::read_shape(ram, 100) == Shape{});
 
-  // A pilot runs to the ship
+  // Landed with systems off, or paused, stops the main loop without a pilot outside
   CHECK(!is_rift_paused(memory) && fractalus::pilot_area(ram)[2] == 0);
+  ram[0x3b] = 2;
+  ram[0x3c] = 1;
+  CHECK(is_rift_paused(memory) && fractalus::pilot_area(ram)[2] == 0);
+  ram[0x3c] = 0;
+  ram[0x41] = 1;
+  CHECK(is_rift_paused(memory) && fractalus::pilot_area(ram)[2] == 0);
+  ram[0x41] = 0;
+
+  // A pilot runs to the ship
   ram[0x3b] = 3;
   ram[0x3d] = 0x80;
   ram[0x3e] = 0x82;

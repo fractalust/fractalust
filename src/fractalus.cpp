@@ -18,7 +18,9 @@ constexpr uint16_t MAIN_LOOP = 0x1bce;
 constexpr uint16_t CONTENTS = 0x0400; // for each of the heights, what is in the cell
 
 constexpr uint16_t PILOT = 0x3b;
+constexpr uint16_t SYSTEMS_OFF = 0x3c;
 constexpr uint16_t FLASH = 0x3f;
+constexpr uint16_t PAUSED = 0x41;
 constexpr uint16_t NORMAL_BACKGROUND = 0xd7; // by altitude, without a flash
 constexpr uint16_t NORMAL_SCREEN = 0xd8;
 constexpr uint16_t VISIBLE_BUFFER = 0xfa; // for $D018
@@ -88,7 +90,8 @@ bool is_flight(uint8_t const* ram)
 
 bool is_waiting(uint8_t const* ram)
 {
-  return ram[PILOT] >= static_cast<uint8_t>(PilotState::RUNNING);
+  return ram[PILOT] >= static_cast<uint8_t>(PilotState::RUNNING) || ram[SYSTEMS_OFF] != 0 ||
+         ram[PAUSED] != 0;
 }
 
 std::array<float, 4> pilot_area(uint8_t const* ram)
@@ -100,7 +103,7 @@ std::array<float, 4> pilot_area(uint8_t const* ram)
   constexpr float TOP = 0x97;
   constexpr float COLUMNS = 12;
   constexpr float ROWS = 18;
-  if (!is_waiting(ram)) {
+  if (ram[PILOT] < static_cast<uint8_t>(PilotState::RUNNING)) {
     return {};
   }
   float const scale = 256.0f / static_cast<float>(std::max(word(ram, STEP), 0x40));

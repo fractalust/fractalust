@@ -30,7 +30,9 @@ It is at `$1BCE`. There are two screens, `$12` tells which one is drawn.
 4. The screen is done at `$1C1B` or `$1CEB`, and visible after `$37D6`.
 
 The flight model at `$3DB2` belongs to the interrupt, so it does not depend on the
-frame rate. `$48` is 2 while flying, `$C7` is 0 over the planet.
+frame rate. `$48` is 2 while flying, `$C7` is 0 over the planet. When landed with
+systems off (`$3C` is 1) or paused (`$41` is 1), the main loop stops drawing new
+frames until the player resumes.
 
 ## World
 

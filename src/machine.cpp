@@ -6,7 +6,10 @@
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
+#include <utility>
 #include <type_traits>
+
+#include "fractalus.hpp"
 
 namespace {
 
@@ -37,6 +40,7 @@ constexpr uint8_t STATUS_TIMEOUT = 0x02;
 
 // Longest time between two pictures of a rift
 constexpr double RIFT_TIMEOUT = 0.6;
+constexpr double FRACTALUS_TIMEOUT = 1.0;
 
 constexpr uint8_t OPCODE_RTS = 0x60;
 constexpr uint8_t ERROR_FILE_NOT_FOUND = 4;
@@ -77,15 +81,53 @@ struct StateHeader
   uint32_t file_size;
   uint32_t checksum; // of all that follows
   uint32_t rift;
-  uint32_t reserved;
+  uint32_t game; // was always 0 before there was a second one
 };
 static_assert(sizeof(StateHeader) == Machine::STATE_HEADER_SIZE);
+
+/** RiftFrame as it is in saved states. It must stay as it is, or old ones are lost. */
+struct SavedFrame
+{
+  uint32_t serial;
+  double time;
+  double x, y, heading, height, tilt, roll;
+  std::array<RiftObject, std::tuple_size_v<decltype(RiftView::objects)>> objects;
+  bool robot_sprites;
+  uint8_t ground_color;
+  uint8_t ridge_color;
+  bool beam;
+};
+static_assert(sizeof(RiftObject) == 48 && sizeof(SavedFrame) == 648);
+
+SavedFrame to_saved(RiftFrame const& frame)
+{
+  RiftCamera const& camera = frame.view.camera;
+  return {frame.serial,        frame.time,         camera.x,          camera.y,
+          camera.heading,      camera.height,      camera.tilt,       camera.roll,
+          frame.view.objects,  frame.robot_sprites, frame.ground_color, frame.ridge_color,
+          frame.beam};
+}
+
+RiftFrame from_saved(SavedFrame const& saved, Game game)
+{
+  RiftFrame frame;
+  frame.serial = saved.serial;
+  frame.time = saved.time;
+  frame.view.camera = {saved.x,    saved.y,    saved.heading,
+                       saved.height, saved.tilt, saved.roll, view_window(game).lines};
+  frame.view.objects = saved.objects;
+  frame.robot_sprites = saved.robot_sprites;
+  frame.ground_color = saved.ground_color;
+  frame.ridge_color = saved.ridge_color;
+  frame.beam = game == Game::FRACTALUS && saved.beam;
+  return frame;
+}
 
 struct StateData
 {
   RiftControls controls;
-  RiftFrame rift;
-  RiftFrame rift_pending;
+  SavedFrame rift;
+  SavedFrame rift_pending;
   uint64_t ticks;
   uint64_t file_pos;
   uint16_t raster;
@@ -125,7 +167,7 @@ Roms Roms::load(std::filesystem::path const& dir)
 }
 
 Machine::Machine(Roms const& roms, Drive drive, int sample_rate, AudioCallback audio)
-  : m_drive(std::move(drive)), m_audio(std::move(audio)), m_sys(std::make_unique<c64_t>())
+  : m_drive(std::move(drive)), m_game(m_drive.game()), m_audio(std::move(audio)), m_sys(std::make_unique<c64_t>())
 {
   c64_desc_t desc{};
   desc.debug.callback.func = &Machine::on_tick;
@@ -167,17 +209,7 @@ void Machine::on_tick(void* user_data, uint64_t pins)
     return;
   }
   uint16_t const addr = M6502_GET_ADDR(pins);
-  if (addr == RIFT_FRAME_DONE) {
-    if (is_rift_code(sys.ram)) {
-      self.m_rift_pending = read_rift_frame(sys);
-      self.m_rift_pending.serial = self.m_rift.serial + 1;
-    }
-  } else if (addr == RIFT_FRAME_SHOWN) {
-    if (self.m_rift_pending.serial > self.m_rift.serial && is_rift_code(sys.ram)) {
-      self.m_rift = self.m_rift_pending;
-      self.m_rift.time = self.time();
-    }
-  }
+  self.on_rift_instruction(addr);
   if (addr == self.m_break) {
     self.m_break_hit = true;
     self.m_stopped = true;
@@ -188,7 +220,9 @@ void Machine::on_tick(void* user_data, uint64_t pins)
   if ((sys.cpu.irq_pip & 0x400) || (sys.cpu.nmi_pip & 0xfc00)) {
     return;
   }
-  self.m_controls.on_instruction(addr, sys, self.m_head_aim, self.m_reverse);
+  if (self.m_game == Game::KORONIS_RIFT) {
+    self.m_controls.on_instruction(addr, sys, self.m_head_aim, self.m_reverse);
+  }
   if (addr < 0xe000 || !is_trap(addr)) {
     return;
   }
@@ -198,6 +232,23 @@ void Machine::on_tick(void* user_data, uint64_t pins)
   self.m_trap = addr;
   self.m_trapped = true;
   self.m_stopped = true;
+}
+
+void Machine::on_rift_instruction(uint16_t addr)
+{
+  bool const is_fractalus = m_game == Game::FRACTALUS;
+  bool const done = is_fractalus
+                      ? addr == fractalus::FRAME_DONE_1 || addr == fractalus::FRAME_DONE_2
+                      : addr == RIFT_FRAME_DONE;
+  if (done && is_rift_code(memory())) {
+    m_rift_pending = is_fractalus ? fractalus::read_frame(*m_sys, m_rift) : read_rift_frame(*m_sys);
+    m_rift_pending.serial = m_rift.serial + 1;
+  } else if (addr == (is_fractalus ? fractalus::FRAME_SHOWN : RIFT_FRAME_SHOWN)) {
+    if (m_rift_pending.serial > m_rift.serial && is_rift_code(memory())) {
+      m_rift = m_rift_pending;
+      m_rift.time = time();
+    }
+  }
 }
 
 std::string Machine::file_name() const
@@ -338,10 +389,26 @@ void Machine::run_frame()
   m_debt_us = 0;
 }
 
+// Fractalus changes them at any time, also in the middle of a flash
+uint8_t Machine::ground_color() const
+{
+  return m_game == Game::FRACTALUS ? fractalus::ground_color(m_sys->ram) : m_rift.ground_color;
+}
+
+uint8_t Machine::ridge_color() const
+{
+  return m_game == Game::FRACTALUS ? fractalus::ridge_color(m_sys->ram) : m_rift.ridge_color;
+}
+
 bool Machine::in_rift() const
 {
-  return m_rift.serial != 0 && is_rift_code(m_sys->ram) &&
-         (time() - m_rift.time < RIFT_TIMEOUT || is_rift_paused(m_sys->ram));
+  bool const is_fractalus = m_game == Game::FRACTALUS;
+  if (is_fractalus && !fractalus::is_flight(m_sys->ram)) {
+    return false;
+  }
+  double const timeout = is_fractalus ? FRACTALUS_TIMEOUT : RIFT_TIMEOUT;
+  return m_rift.serial != 0 && is_rift_code(memory()) &&
+         (time() - m_rift.time < timeout || is_rift_paused(memory()));
 }
 
 bool Machine::run_until(uint16_t addr, double seconds)
@@ -356,16 +423,43 @@ bool Machine::run_until(uint16_t addr, double seconds)
   return hit;
 }
 
-void Machine::autostart(std::string_view name)
+void Machine::autostart()
 {
-  auto prg = m_drive.load(name);
+  auto prg = m_drive.load(info(m_game).program);
   if (!prg) {
-    throw std::runtime_error("program not found on disk: " + std::string(name));
+    throw std::runtime_error("program not found: " + std::string(info(m_game).program));
   }
   run(3.0);
   c64_quickload(m_sys.get(), {prg->data(), prg->size()});
   m_sys->ram[ZP_DEVICE] = 8;
   c64_basic_run(m_sys.get());
+}
+
+uint8_t Machine::set_pad(PadState const& pad)
+{
+  if (m_game != Game::FRACTALUS) {
+    return m_controls.set_pad(pad, m_sys->ram);
+  }
+  auto const input = m_fractalus_controls.update(pad, in_rift());
+  for (int const key : m_pad_keys) {
+    if (std::find(input.keys.begin(), input.keys.end(), key) == input.keys.end()) {
+      key_up(key);
+    }
+  }
+  for (int const key : input.keys) {
+    if (std::find(m_pad_keys.begin(), m_pad_keys.end(), key) == m_pad_keys.end()) {
+      key_down(key);
+    }
+  }
+  m_pad_keys = input.keys;
+  return input.joystick;
+}
+
+void Machine::release_pad_keys()
+{
+  for (int const key : std::exchange(m_pad_keys, {})) {
+    key_up(key);
+  }
 }
 
 void Machine::tap_key(int key)
@@ -377,6 +471,10 @@ void Machine::tap_key(int key)
 
 void Machine::skip_intro()
 {
+  if (m_game == Game::FRACTALUS) { // there is only the loading picture
+    run(18);
+    return;
+  }
   run(14);
   tap_key(C64_KEY_SPACE); // crack intro
   run(7);
@@ -396,7 +494,7 @@ Bytes Machine::save_state() const
   std::fill(std::begin(sys->rom_basic), std::end(sys->rom_basic), uint8_t{0});
   std::fill(std::begin(sys->rom_kernal), std::end(sys->rom_kernal), uint8_t{0});
 
-  StateData const state{m_controls, m_rift,           m_rift_pending, m_ticks,
+  StateData const state{m_controls, to_saved(m_rift), to_saved(m_rift_pending), m_ticks,
                         m_drive.open_pos(), m_raster};
   Bytes const& file = m_drive.open_file();
 
@@ -412,7 +510,9 @@ Bytes Machine::save_state() const
   header.data_size = STATE_DATA_SIZE;
   header.file_size = static_cast<uint32_t>(file.size());
   header.checksum = checksum(body, data.size() - sizeof(StateHeader));
-  header.rift = static_cast<uint32_t>(m_rift_number);
+  header.rift = static_cast<uint32_t>(
+    m_game == Game::FRACTALUS ? fractalus::level(m_sys->ram) : m_rift_number);
+  header.game = static_cast<uint32_t>(m_game);
   std::memcpy(data.data(), &header, sizeof(header));
   return data;
 }
@@ -426,10 +526,18 @@ std::optional<int> Machine::state_rift(Bytes const& data)
   std::memcpy(&header, data.data(), sizeof(header));
   if (!std::equal(std::begin(header.magic), std::end(header.magic), std::begin(STATE_MAGIC)) ||
       header.version != C64_SNAPSHOT_VERSION ||
-      header.data_size != STATE_DATA_SIZE || header.rift > 20) {
+      header.data_size != STATE_DATA_SIZE || header.game > static_cast<uint32_t>(Game::FRACTALUS) ||
+      header.rift > (header.game == 0 ? 20u : 255u)) {
     return std::nullopt;
   }
   return static_cast<int>(header.rift);
+}
+
+Game Machine::state_game(Bytes const& data)
+{
+  StateHeader header{};
+  std::memcpy(&header, data.data(), std::min(data.size(), sizeof(header)));
+  return static_cast<Game>(header.game);
 }
 
 void Machine::load_state(Bytes const& data)
@@ -437,6 +545,9 @@ void Machine::load_state(Bytes const& data)
   auto const rift = state_rift(data);
   if (!rift) {
     throw std::runtime_error("This savegame is from another version");
+  }
+  if (state_game(data) != m_game) {
+    throw std::runtime_error("This savegame is from another game");
   }
   StateHeader header;
   std::memcpy(&header, data.data(), sizeof(header));
@@ -461,8 +572,8 @@ void Machine::load_state(Bytes const& data)
   }
 
   m_controls = state.controls;
-  m_rift = state.rift;
-  m_rift_pending = state.rift_pending;
+  m_rift = from_saved(state.rift, m_game);
+  m_rift_pending = from_saved(state.rift_pending, m_game);
   m_rift_number = *rift;
   m_ticks = state.ticks;
   m_raster = state.raster;

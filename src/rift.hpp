@@ -9,15 +9,42 @@
 #include <vector>
 
 #include "chips.h"
+#include "game.hpp"
 
 constexpr uint16_t RIFT_FRAME_DONE = 0x08ce;  // main loop asks to show the picture
 constexpr uint16_t RIFT_FRAME_SHOWN = 0x2267; // interrupt has done so
 
-/** Window of the 3D view in the picture */
+/** Window of the 3D view in the picture of Koronis Rift */
 constexpr int VIEW_X = 32;
 constexpr int VIEW_Y = 84;
 constexpr int VIEW_WIDTH = 320;
 constexpr int VIEW_HEIGHT = 96;
+
+struct ViewWindow
+{
+  int x, y, width, height;
+  int block_width, block_height; // of the pixels the game draws with
+  double lines;                  // per up/depth, see RiftCamera
+
+  constexpr int bottom() const { return y + height; }
+};
+
+constexpr ViewWindow view_window(Game game)
+{
+  return game == Game::FRACTALUS
+           ? ViewWindow{VIEW_X, 60, VIEW_WIDTH, 88, 2, 2, 192}
+           : ViewWindow{VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT, 4, 1, 96};
+}
+
+/** The RAM of one of the games */
+struct GameMemory
+{
+  uint8_t const* ram;
+  Game game = Game::KORONIS_RIFT;
+
+  GameMemory(uint8_t const* ram_, Game game_ = Game::KORONIS_RIFT) : ram(ram_), game(game_) {}
+  bool is_fractalus() const { return game == Game::FRACTALUS; }
+};
 
 /** Depth range in cells of all projections */
 constexpr double RIFT_NEAR = 0.03;
@@ -36,21 +63,25 @@ struct RiftCamera
   double height = 0;  // height units, 128 are the size of a cell
   double tilt = 0;    // lines the horizon is moved up
   double roll = 0;    // additional lines per side/depth
+  double lines = 96;  // per up/depth, it is different in the two games
 };
 
-/** Robot, saucer or hulk */
+/** Robot, saucer or hulk. Fractalus has guns, wrecks of ships, and explosions. */
 struct RiftObject
 {
-  enum class Kind { ROBOT, SAUCER, HULK };
+  enum class Kind { ROBOT, SAUCER, HULK, GUN, WRECK, BLAST };
 
   bool visible = false;
   Kind kind = Kind::HULK;
   double x = 0; // cells
   double y = 0;
-  double lines = 0; // moved up on the screen
+  double lines = 0; // moved up on the screen. Height of its place in Fractalus.
   int shape = 0;
   uint8_t color = 0; // C64 color
   double dissolved = 0; // part of the pixels lost in an explosion
+
+  /** Stands on the landscape and does not move */
+  bool is_fixed() const { return kind >= Kind::HULK; }
 };
 
 /** What there is to see */
@@ -70,16 +101,17 @@ struct RiftFrame
   bool robot_sprites = false; // sprites 1 and 2 are the robot, not shots
   uint8_t ground_color = 0; // C64 colors
   uint8_t ridge_color = 0;  // also distant mountains
+  bool beam = false;        // a gun of Fractalus fires
 };
 
 /** The main loop of a rift is in memory */
-bool is_rift_code(uint8_t const* ram);
-bool is_rift_paused(uint8_t const* ram);
-bool is_rift_attack(uint8_t const* ram); // by saucers
+bool is_rift_code(GameMemory memory);
+bool is_rift_paused(GameMemory memory);
+bool is_rift_attack(GameMemory memory); // by saucers or guns
 
 RiftFrame read_rift_frame(c64_t const& sys);
-uint8_t rift_sky_color(uint8_t const* ram);
-bool is_rift_sky_flash(uint8_t const* ram); // the sky has another color for a moment
+uint8_t rift_sky_color(GameMemory memory);
+bool is_rift_sky_flash(GameMemory memory); // the sky has another color for a moment
 
 /** Wind as it reaches the rover. The game has none, this is for sounds and fog. */
 struct RiftWind
@@ -92,17 +124,17 @@ struct RiftWind
 };
 
 /** Each rift has its own direction of the wind. time is that of the machine. */
-RiftWind rift_wind(uint8_t const* ram, RiftCamera const& camera, double time);
+RiftWind rift_wind(GameMemory memory, RiftCamera const& camera, double time);
 
 /** Heading the wind comes from */
-double rift_wind_from(uint8_t const* ram);
+double rift_wind_from(GameMemory memory);
 
 /** Cells the air has moved since the time 0, faster in gusts */
 double rift_wind_travel(double time);
 
 /** Column major matrix for (x, y, height, 1) that gives the picture the same
-    projection as the game */
-void rift_matrix(RiftCamera const& camera, float matrix[16]);
+    projection as the game in a view of that height */
+void rift_matrix(RiftCamera const& camera, float matrix[16], int view_height = VIEW_HEIGHT);
 
 /** Column major matrix for (x, y, height, 1) that gives cells to the right, up and
     back from the camera. This is not distorted: seen from the camera, everything
@@ -118,7 +150,8 @@ struct RiftSprite
 };
 
 /** Returns false if the object is not in front of the camera */
-bool rift_sprite(RiftCamera const& camera, RiftObject const& object, RiftSprite& sprite);
+bool rift_sprite(RiftCamera const& camera, RiftObject const& object, RiftSprite& sprite,
+                 int view_height = VIEW_HEIGHT);
 
 /** Where the solid model of an object is. It has the size of the picture. */
 struct RiftModel
@@ -155,7 +188,7 @@ private:
   RiftView m_shown;
 };
 
-/** Mesh of a whole rift */
+/** Mesh of a whole rift, or of the world of Fractalus that repeats in all directions */
 class Landscape
 {
 public:
@@ -165,13 +198,24 @@ public:
   static constexpr int MIN_Y = -9;      // the map is -1 to 46
   static constexpr int CHUNKS_X = 10;
   static constexpr int CHUNKS_Y = 8;
-  static constexpr int WIDTH = CHUNKS_X * CHUNK * DETAIL + 1;
+  static constexpr int WIDTH = CHUNKS_X * CHUNK * DETAIL + 1; // of a rift
   static constexpr int HEIGHT = CHUNKS_Y * CHUNK * DETAIL + 1;
 
   /** Rebuild if map or hulks are different, returns true if so */
-  bool update(uint8_t const* ram);
+  bool update(GameMemory memory);
 
-  /** WIDTH * HEIGHT heights, row by row */
+  /** Vertices in a row, and rows. Those at the other side of a cell are not there
+      twice if the world repeats. */
+  int width() const { return m_periodic ? m_cells_x * DETAIL : m_cells_x * DETAIL + 1; }
+  int height() const { return m_periodic ? m_cells_y * DETAIL : m_cells_y * DETAIL + 1; }
+  int min_x() const { return m_periodic ? 0 : MIN_X; }
+  int min_y() const { return m_periodic ? 0 : MIN_Y; }
+  bool periodic() const { return m_periodic; }
+
+  /** Height at any place, between the vertices as well */
+  double height_at(double x, double y) const;
+
+  /** width() * height() heights, row by row */
   std::vector<float> const& heights() const { return m_heights; }
 
   /** For each height how steep it is towards +x and +y, 1 is 45 degrees. Averaged
@@ -179,13 +223,16 @@ public:
   std::vector<std::array<float, 2>> const& slopes() const { return m_slopes; }
 
 private:
-  void build(uint8_t const* ram);
+  void build(GameMemory memory);
   void build_slopes();
 
+  int m_cells_x = CHUNKS_X * CHUNK;
+  int m_cells_y = CHUNKS_Y * CHUNK;
+  bool m_periodic = false;
   std::vector<uint8_t> m_source;
   std::vector<float> m_heights;
   std::vector<std::array<float, 2>> m_slopes;
 };
 
 /** Height of a map cell as used by the game */
-int rift_cell_height(uint8_t const* ram, int x, int y);
+int rift_cell_height(GameMemory memory, int x, int y);

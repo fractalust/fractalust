@@ -10,6 +10,7 @@
 #include <string>
 #include <utility>
 
+#include "fractalus.hpp"
 #include "gl_api.hpp"
 
 #include "models.hpp"
@@ -23,7 +24,6 @@ constexpr int MAX_SHADOWS = 12;       // SHADOW_COUNT in the shader
 static_assert(MAX_SHADOWS == std::tuple_size_v<decltype(RiftView::objects)>);
 constexpr int SHADOW_SIZE = 256;      // pixels per side of an outline
 constexpr int SHADOW_LEVELS = 9;
-constexpr int BLOCK_WIDTH = 4; // the game draws the view with pixels this wide
 
 // What the game shows on the screen in a rift: a row above the view and one below
 constexpr int SCREEN_TOP = 36;
@@ -32,14 +32,21 @@ constexpr int SCREEN_BOTTOM = 236;
 // map of 64 to 127 and -1 to 46 and a bit around it, in the same 4:3.
 constexpr std::array<int, 4> MINIMAP_AREA = {78, 54, 228, 160}; // in the picture
 constexpr std::array<float, 4> PHOTO_CELLS = {62, -2.5f, 130, 48.5f}; // left, bottom, right, top
+// The world of Fractalus and a part of its repetition
+constexpr std::array<float, 4> PHOTO_CELLS_FRACTALUS = {-4, -1, 20, 17};
 constexpr int PHOTO_WIDTH = 2048;
 constexpr int PHOTO_HEIGHT = 1536;
 constexpr float PHOTO_BORDER = 0.012f; // part of the height
-constexpr int VIEW_BOTTOM = VIEW_Y + VIEW_HEIGHT;
-constexpr std::array<std::array<int, 4>, 2> COCKPIT_AREAS = {{
-  {VIEW_X, SCREEN_TOP, VIEW_WIDTH, VIEW_Y - SCREEN_TOP},
-  {VIEW_X, VIEW_BOTTOM, VIEW_WIDTH, SCREEN_BOTTOM - VIEW_BOTTOM},
-}};
+std::array<std::array<int, 4>, 2> cockpit_areas(ViewWindow const& view)
+{
+  return {{{view.x, SCREEN_TOP, view.width, view.y - SCREEN_TOP},
+           {view.x, view.bottom(), view.width, SCREEN_BOTTOM - view.bottom()}}};
+}
+
+std::array<float, 4> const& photo_cells(Game game)
+{
+  return game == Game::FRACTALUS ? PHOTO_CELLS_FRACTALUS : PHOTO_CELLS;
+}
 
 // Height of the largest bumps of "Jagged lines" for each step, 128 are a cell
 constexpr float GROUND_BUMPS = 1.0f;
@@ -128,11 +135,17 @@ uniform uvec3 landscape;    // colors
 uniform bool robot;          // sprites 1 and 2 are the robot
 uniform float yaw;          // how far the camera has turned past the picture
 uniform vec2 tilt;          // lines, lines per side/depth
+uniform bool fractalus;
+uniform bool beam;          // a gun of Fractalus fires
+uniform vec4 figure;        // left, top, right, bottom of a running pilot
+uniform int struts;         // of the window: 0 not visible, 1 with the rest, 2 only them
 in vec2 uv;
 out vec4 color;
 
 // Tags: 0 no sprite, 1 crosshair, 2 and 3 shots or robot, others saucers and hulks
 const uint SHOT = 3u;
+// Those of Fractalus: 1 to 4 struts, 5 crosshair, others shots, explosions and saucers
+const uint LAST_STRUT = 4u;
 
 uint fetch(vec2 pos)
 {
@@ -149,12 +162,52 @@ float crosshair_distance(vec2 pos)
   for (int y = -1; y <= 1; ++y) {
     for (int x = -1; x <= 1; ++x) {
       vec2 corner = floor(pos) + vec2(x, y);
-      if (fetch(corner + 0.5) >> 4 == 1u) {
+      if (fetch(corner + 0.5) >> 4 == (fractalus ? LAST_STRUT + 1u : 1u)) {
         result = min(result, length(max(abs(pos - corner - 0.5) - 0.5, 0.0)));
       }
     }
   }
   return result;
+}
+
+// The picture is older than the view, turn it with the camera
+vec2 moved(vec2 pos)
+{
+  float ratio = tan(atan((pos.x - 160.0) / 192.0) + yaw);
+  return vec2(160.0 + ratio * 192.0, pos.y + tilt.x + tilt.y * ratio);
+}
+
+void overlay_fractalus(vec2 pos)
+{
+  uint pixel = fetch(pos);
+  uint tag = pixel >> 4;
+  bool strut = tag >= 1u && tag <= LAST_STRUT;
+  if (struts == 2 || (strut && struts == 1)) {
+    if (!strut) {
+      discard;
+    }
+    color = vec4(palette[pixel & 15u], 1.0);
+    return;
+  }
+  if (tag == LAST_STRUT + 1u) {
+    color = vec4(min(palette[pixel & 15u] * 1.6, vec3(1.0)), 1.0);
+    return;
+  }
+  if (crosshair_distance(pos) < 0.8) {
+    color = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
+  pos = moved(pos);
+  pixel = fetch(pos);
+  tag = pixel >> 4;
+  bool in_figure = all(greaterThanEqual(pos, figure.xy)) && all(lessThan(pos, figure.zw));
+  bool visible = tag > LAST_STRUT + 1u ||
+                 (tag == 0u && in_figure && pixel != landscape.y) ||
+                 (tag == 0u && beam && all(notEqual(uvec3(pixel), landscape)));
+  if (!visible) {
+    discard;
+  }
+  color = vec4(palette[pixel & 15u], 1.0);
 }
 
 void main()
@@ -174,6 +227,11 @@ void main()
   }
   if (!overlay) {
     color = vec4(palette[fetch(pos) & 15u], 1.0);
+    return;
+  }
+
+  if (fractalus) {
+    overlay_fractalus(pos);
     return;
   }
 
@@ -199,9 +257,7 @@ void main()
     return;
   }
 
-  // This shot is as old as the picture, turn it with the camera
-  float ratio = tan(atan((pos.x - 160.0) / 192.0) + yaw);
-  pixel = fetch(vec2(160.0 + ratio * 192.0, pos.y + tilt.x + tilt.y * ratio));
+  pixel = fetch(moved(pos));
   if (robot || pixel >> 4 != SHOT) {
     discard;
   }
@@ -275,11 +331,11 @@ uniform vec3 zenith;
 uniform vec3 halo;
 uniform vec3 sun;           // direction, or that of the moon
 uniform bool flat_sky;
+uniform float height_scale; // heights of the landscape can look half as high as they are
 
-// Heights of the landscape look half as high as they are
 vec3 sky_direction(vec3 offset)
 {
-  return normalize(offset * vec3(1.0, 1.0, 0.5));
+  return normalize(offset * vec3(1.0, 1.0, height_scale));
 }
 
 vec3 sky_at(vec3 offset)
@@ -361,20 +417,24 @@ uniform int detail;         // quads per side of a cell
 uniform vec2 morph;         // distances where vertices move to those of the next level
 uniform vec2 roughness;     // height of additional bumps on ground and mountains
 uniform vec2 origin;        // camera
+uniform bool periodic;      // the texture is a world that repeats, its size a power of two
 out vec2 slope;
 out vec3 position;          // cells, relative to the camera to keep precision
 out float depth;
+
+vec3 terrain_texel(ivec2 texel)
+{
+  ivec2 last = textureSize(terrain, 0) - 1;
+  return texelFetch(terrain, periodic ? texel & last : min(texel, last), 0).xyz;
+}
 
 vec3 terrain_at(vec2 place)
 {
   vec2 pos = (place - vec2(map.yz)) * float(map.x);
   ivec2 texel = ivec2(floor(pos));
-  ivec2 last = textureSize(terrain, 0) - 1;
   vec2 part = pos - vec2(texel);
-  return mix(mix(texelFetch(terrain, min(texel, last), 0).xyz,
-                 texelFetch(terrain, min(texel + ivec2(1, 0), last), 0).xyz, part.x),
-             mix(texelFetch(terrain, min(texel + ivec2(0, 1), last), 0).xyz,
-                 texelFetch(terrain, min(texel + ivec2(1, 1), last), 0).xyz, part.x), part.y);
+  return mix(mix(terrain_texel(texel), terrain_texel(texel + ivec2(1, 0)), part.x),
+             mix(terrain_texel(texel + ivec2(0, 1)), terrain_texel(texel + 1), part.x), part.y);
 }
 
 // -1 to 1
@@ -546,6 +606,7 @@ void main()
 constexpr char LANDSCAPE_FRAGMENT[] = R"(#version 330 core
 uniform vec3 ground;
 uniform vec3 ridge;
+uniform vec3 distant;       // ground further away
 uniform float view_distance;
 uniform float fog_start;
 uniform vec2 origin;
@@ -684,9 +745,9 @@ void main()
   // to look the same
   vec3 shade;
   if (!smooth_colors && (original_distance || c64_style)) {
-    shade = ring > 2.0 ? ridge : ground;
+    shade = ring > 2.0 ? distant : ground;
   } else {
-    shade = mix(ground, ridge, smoothstep(min(2.5, 0.25 * view_distance),
+    shade = mix(ground, distant, smoothstep(min(2.5, 0.25 * view_distance),
                                           min(6.5, 0.875 * view_distance), depth));
   }
 
@@ -858,6 +919,7 @@ uniform float opacity;
 uniform float dissolved;
 uniform vec3 light;         // 1 by day
 uniform bool c64_style;
+uniform bool small_dots;    // things of Fractalus, they have only one color
 uniform vec4 fog_place;     // cells from the camera to the bottom, height
 uniform float fog_limit;
 in vec2 uv;
@@ -869,7 +931,14 @@ void main()
     discard;
   }
   vec4 part;
-  if (c64_style) { // one color for each pixel of the original
+  if (c64_style && small_dots && max(fwidth(pixel.x), fwidth(pixel.y)) >= 1.0) {
+    // Smaller than the pixels of the screen, those of the original would have gaps
+    part = texture(shapes, vec3(uv, shape));
+    if (part.a < 0.2) {
+      discard;
+    }
+    part = vec4(0.0, 1.0, 0.0, 1.0);
+  } else if (c64_style) { // one color for each pixel of the original
     part = textureLod(shapes, vec3((pixel + 0.5) / vec2(24.0, 42.0), shape), 0.0);
     if (part.a < 0.5) {
       discard;
@@ -899,6 +968,7 @@ uniform vec2 right;
 uniform vec2 lean;
 uniform float nearer;
 uniform vec3 camera;
+uniform float height_scale; // one unit up can be half as long on the screen as one to the side
 out vec3 shape_position;
 out vec3 world_normal;
 out vec3 to_camera;
@@ -915,8 +985,7 @@ void main()
   gl_Position.z -= nearer;
   shape_position = position;
   world_normal = vec3(right * normal.x + front * normal.z, normal.y);
-  // One unit up is half as long on the screen as one to the side
-  to_camera = (camera - world) * vec3(1.0, 1.0, 0.5 / 128.0);
+  to_camera = (camera - world) * vec3(1.0, 1.0, height_scale / 128.0);
   around = section;
   area = texture_area.xyz;
   fold = texture_area.w;
@@ -936,6 +1005,7 @@ uniform float dissolved;
 uniform vec3 light;         // 1 by day
 uniform float fog_limit;
 uniform vec3 sun;           // direction
+uniform vec3 camera_scale;
 in vec3 shape_position;
 in vec3 world_normal;
 in vec3 to_camera;
@@ -971,7 +1041,7 @@ void main()
   float shine = pow(max(dot(normal, normalize(to_light + eye)), 0.0), 40.0);
   vec3 shade = base * (0.35 + 0.8 * diffuse) + sky * 0.18 * rim + vec3(0.22 * shine);
   shade *= light;
-  vec3 offset = -to_camera * vec3(1.0, 1.0, 2.0); // the same unit in all directions
+  vec3 offset = -to_camera * camera_scale; // the same unit in all directions
   shade = mix(shade, fog_color, min(fog_amount(offset), fog_limit));
   color = vec4(mix(shade, sky, fog), 1.0) * opacity;
 }
@@ -1014,6 +1084,7 @@ constexpr char PHOTO_FRAGMENT[] = R"(#version 330 core
 uniform sampler2D terrain;
 uniform ivec3 map;          // as for the landscape
 uniform vec4 view;          // left, bottom, right, top in cells
+uniform bool periodic;
 uniform vec3 ground;
 uniform vec3 ridge;
 in vec2 uv;
@@ -1033,16 +1104,22 @@ float smooth_noise(vec2 pos)
   return sum;               // about 0 to 1
 }
 
+float height_texel(ivec2 texel)
+{
+  return texelFetch(terrain, texel & (periodic ? textureSize(terrain, 0) - 1 : ivec2(-1)), 0).x;
+}
+
 float height_at(vec2 place)
 {
-  vec2 pos = clamp((place - vec2(map.yz)) * float(map.x), vec2(0.0),
-                   vec2(textureSize(terrain, 0) - 2));
-  ivec2 texel = ivec2(pos);
+  vec2 pos = (place - vec2(map.yz)) * float(map.x);
+  if (!periodic) {
+    pos = clamp(pos, vec2(0.0), vec2(textureSize(terrain, 0) - 2));
+  }
+  ivec2 texel = ivec2(floor(pos));
   vec2 part = pos - vec2(texel);
-  return mix(mix(texelFetch(terrain, texel, 0).x, texelFetch(terrain, texel + ivec2(1, 0), 0).x,
-                 part.x),
-             mix(texelFetch(terrain, texel + ivec2(0, 1), 0).x,
-                 texelFetch(terrain, texel + 1, 0).x, part.x), part.y) / 128.0;
+  return mix(mix(height_texel(texel), height_texel(texel + ivec2(1, 0)), part.x),
+             mix(height_texel(texel + ivec2(0, 1)), height_texel(texel + 1), part.x),
+             part.y) / 128.0;
 }
 
 // The landscape with the erosion that is too large to be seen from the rover, but is
@@ -1250,6 +1327,7 @@ uniform vec3 ground_color;  // with the light on it
 uniform vec3 lamp_color;    // of the ground in the headlight
 uniform vec3 bounce_light;  // light from outside that the cabin scatters
 uniform float side_windows; // 0 if shutters cover them
+uniform bool canopy;        // glass on all sides, of a fighter
 uniform vec3 eye_pos;       // in seat space
 uniform float attack;
 uniform float headlight;
@@ -1307,6 +1385,22 @@ float sun_through(vec4 plane, vec3 place, vec3 direction, bool side)
     return inside(hit.z, -0.75, -0.15, soft) * inside(hit.y, -0.16, 0.345 + 0.11 * hit.z, soft);
   }
   return inside(hit.x, -0.745, 0.745, soft) * inside(hit.y, -0.238, 0.245, soft);
+}
+
+// The same for the canopy: all that comes from above the sill, except from behind
+float sun_through_canopy(vec3 place, vec3 direction)
+{
+  if (direction.y < 1e-3) {
+    return 0.0;
+  }
+  float range = max((-0.22 - place.y) / direction.y, 0.0);
+  float soft = 0.004 + 0.012 * range;
+  vec3 hit = place + range * direction;
+  vec3 top = place + max((0.5 - place.y) / direction.y, 0.0) * direction;
+  float open = inside(hit.x, -0.86, 0.86, soft) * inside(hit.z, -0.86, 0.50, soft) *
+               (1.0 - smoothstep(0.46, 0.60, top.z));
+  // Only the front is open with the shutters
+  return side_windows > 0.5 ? open : open * step(0.8, -direction.z);
 }
 
 // What is outside in a direction
@@ -1398,6 +1492,9 @@ void main()
     vec3 window = vec3(side * 0.87, 0.06, i < 2 ? -0.60 : -0.30);
     daylight += side_windows * window_light(window, vec3(side, 0.0, 0.0), 0.15, seat_pos, n);
   }
+  if (canopy) {
+    daylight += side_windows * window_light(vec3(0.0, 0.52, -0.25), vec3(0.0, 1.0, 0.0), 0.45, seat_pos, n);
+  }
   float window_reach = smoothstep(0.80, -0.70, seat_pos.z) * 0.75 + 0.25;
   vec3 ambient = albedo * (daylight * 3.6 + bounce_light * window_reach * (1.35 + 0.35 * n.y) +
                            vec3(0.032, 0.038, 0.048));
@@ -1406,6 +1503,9 @@ void main()
   float entry = sun_through(WINDSHIELD, seat_pos, sun_dir, false);
   vec3 mirror = vec3(sun_dir.x < 0.0 ? -1.0 : 1.0, 1.0, 1.0);
   entry = max(entry, side_windows * sun_through(SIDE_WINDOW, seat_pos * mirror, sun_dir * mirror, true));
+  if (canopy) {
+    entry = sun_through_canopy(seat_pos, sun_dir);
+  }
   float ndl = max(dot(n, sun_dir), 0.0);
   vec3 h_sun = normalize(sun_dir + v);
   float spec_pow = mix(96.0, 10.0, rough);
@@ -1418,6 +1518,9 @@ void main()
   float d_crt = length(to_crt) + 0.18;
   float crt_diff = max(dot(n, to_crt / length(to_crt + 1e-4)), 0.0);
   vec3 crt_glow = vec3(0.28, 0.48, 0.62) * (0.22 + 0.42 * crt_diff) / (d_crt * d_crt + 0.12);
+  if (canopy) { // no monitors above
+    crt_glow = vec3(0.0);
+  }
 
   vec3 to_dash = vec3(clamp(seat_pos.x, -0.55, 0.55), -0.32, -0.78) - seat_pos;
   float d_dash = length(to_dash) + 0.18;
@@ -1481,6 +1584,15 @@ uint fetch(vec2 pos)
   return texelFetch(picture, ivec2(area.xy + clamped), 0).r & 15u;
 }
 
+vec3 color_at(vec2 pos)
+{
+  uint index = fetch(pos);
+  if (kind > 3.5 && kind < 5.5 && (index == 11u || index == 12u)) { // the panel
+    return vec3(0.03, 0.032, 0.036);
+  }
+  return palette[index];
+}
+
 void main()
 {
   vec2 pos = clamp(uv * area.zw, vec2(0.0), area.zw - 0.01);
@@ -1488,8 +1600,8 @@ void main()
   vec2 part = clamp((fract(pos - 0.5) - 0.5) / max(fwidth(pos), 1e-5) + 0.5, 0.0, 1.0);
   vec2 first = clamp(floor(pos - 0.5) + 0.5, vec2(0.5), area.zw - 0.5);
   vec2 second = clamp(floor(pos - 0.5) + 1.5, vec2(0.5), area.zw - 0.5);
-  vec3 above = mix(palette[fetch(first)], palette[fetch(vec2(second.x, first.y))], part.x);
-  vec3 below = mix(palette[fetch(vec2(first.x, second.y))], palette[fetch(second)], part.x);
+  vec3 above = mix(color_at(first), color_at(vec2(second.x, first.y)), part.x);
+  vec3 below = mix(color_at(vec2(first.x, second.y)), color_at(second), part.x);
   vec3 shade = mix(above, below, part.y);
 
   vec2 edge = abs(uv * 2.0 - 1.0);
@@ -1507,6 +1619,21 @@ void main()
     // Modular equipment bay icons: crisp backlit cartridges
     float vig = 1.0 - 0.12 * max(edge.x * edge.x, edge.y * edge.y);
     shade = shade * vig + vec3(0.01, 0.015, 0.02);
+  } else if (kind > 6.5) {
+    // Lamps that are brown when they are off
+    float lit = smoothstep(0.55, 0.8, max(shade.r, max(shade.g, shade.b)));
+    float center = 1.0 - 0.35 * dot(edge, edge);
+    shade = mix(vec3(0.06, 0.045, 0.03) * (0.6 + 0.6 * center), shade * (0.75 + 0.45 * center), lit);
+  } else if (kind > 5.5) {
+    shade *= 0.92;
+  } else if (kind > 3.5) {
+    // Instruments, their surroundings on the panel of the picture are dark here
+    float outside_scope = kind < 4.5 ? smoothstep(0.92, 0.96, length(uv * 2.0 - 1.0)) : 0.0;
+    if (kind < 4.5 && length(uv * 2.0 - 1.0) > 1.02) {
+      discard;
+    }
+    vec3 glass_glint = sky_color * sunlight * (0.02 + 0.03 * (1.0 - uv.y));
+    shade = mix(shade * (0.95 + 0.05 * cos(pos.y * 6.2831853)), vec3(0.03), outside_scope) + glass_glint;
   } else {
     // Option & module selection indicator lamps: dark smoked lens when off, bright amber glow on
     float lit = max(shade.r, max(shade.g, shade.b));
@@ -1588,6 +1715,12 @@ std::array<float, 3> to_rgb(uint32_t rgba)
           static_cast<float>(rgba >> 16 & 0xff) / 255.0f};
 }
 
+/** Wrecks have the color of the outlines */
+int object_color(Machine const& machine, RiftObject const& object)
+{
+  return object.kind == RiftObject::Kind::WRECK ? machine.ridge_color() : object.color;
+}
+
 } // namespace
 
 unsigned link_program(char const* vertex_source, char const* fragment_source)
@@ -1657,7 +1790,7 @@ Renderer::Renderer()
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
   glGenRenderbuffers(1, &m_block_depth);
-  resize_blocks(VIEW_WIDTH / BLOCK_WIDTH, VIEW_HEIGHT);
+  resize_blocks(m_view.width / m_view.block_width, m_view.height / m_view.block_height);
   int previous = 0;
   glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previous);
   glGenFramebuffers(1, &m_block_framebuffer);
@@ -1800,7 +1933,7 @@ Renderer::Haze Renderer::haze(RiftCamera const& camera, RiftObject const& object
   bool const has_fog = m_smooth_colors || !(original || m_c64_style);
   // The same as in the shader of the landscape
   float const fog = has_fog ? smoothstep(FOG_START * end, end, distance) : 0;
-  if (object.kind != RiftObject::Kind::HULK) {
+  if (!object.is_fixed()) {
     // Saucers shoot from any distance, do not hide them
     return {std::min(fog, MAX_ENEMY_FOG), 1};
   }
@@ -1811,9 +1944,9 @@ Renderer::Haze Renderer::haze(RiftCamera const& camera, RiftObject const& object
   return {fog, 1 - smoothstep(0.6f * end, end, distance)};
 }
 
-void Renderer::update_mesh(uint8_t const* ram)
+void Renderer::update_mesh(GameMemory memory)
 {
-  if (m_landscape.update(ram)) {
+  if (m_landscape.update(memory)) {
     auto const& heights = m_landscape.heights();
     auto const& slopes = m_landscape.slopes();
     std::vector<std::array<float, 3>> texels(heights.size());
@@ -1821,17 +1954,30 @@ void Renderer::update_mesh(uint8_t const* ram)
       texels[i] = {heights[i], slopes[i][0], slopes[i][1]};
     }
     glBindTexture(GL_TEXTURE_2D, m_terrain);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB32F, Landscape::WIDTH, Landscape::HEIGHT, 0, GL_RGB,
-                 GL_FLOAT, texels.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB32F, m_landscape.width(), m_landscape.height(), 0,
+                 GL_RGB, GL_FLOAT, texels.data());
     m_photo_colors.fill(-1);
   }
 }
 
+RiftView Renderer::above_ground(Machine const& machine, RiftView view)
+{
+  constexpr double MIN_HEIGHT = 5;
+  // Bumps are smaller near the eyes, see SURFACE
+  double const bumps = m_jagged * double(GROUND_BUMPS);
+  if (machine.game() == Game::FRACTALUS) {
+    update_mesh(machine.memory());
+    RiftCamera& camera = view.camera;
+    camera.height =
+      std::max(camera.height, m_landscape.height_at(camera.x, camera.y) + MIN_HEIGHT + bumps);
+  }
+  return view;
+}
+
 void Renderer::update_photo(Machine const& machine)
 {
-  update_mesh(machine.sys().ram);
-  RiftFrame const& frame = machine.rift_frame();
-  std::array<int, 3> const colors = {frame.ground_color, frame.ridge_color,
+  update_mesh(machine.memory());
+  std::array<int, 3> const colors = {machine.ground_color(), machine.ridge_color(),
                                      static_cast<int>(m_planet)};
   if (colors == m_photo_colors) {
     return;
@@ -1863,8 +2009,9 @@ void Renderer::update_photo(Machine const& machine)
   glUseProgram(program);
   glBindTexture(GL_TEXTURE_2D, m_terrain);
   glUniform1i(uniform("terrain"), 0);
-  glUniform3i(uniform("map"), Landscape::DETAIL, Landscape::MIN_X, Landscape::MIN_Y);
-  glUniform4fv(uniform("view"), 1, PHOTO_CELLS.data());
+  glUniform3i(uniform("map"), Landscape::DETAIL, m_landscape.min_x(), m_landscape.min_y());
+  glUniform1i(uniform("periodic"), m_landscape.periodic());
+  glUniform4fv(uniform("view"), 1, photo_cells(machine.game()).data());
   glUniform3fv(uniform("ground"), 1, m_scenery.ground.data());
   glUniform3fv(uniform("ridge"), 1, m_scenery.ridge.data());
   glUniformMatrix4fv(uniform("matrix"), 1, GL_FALSE, IDENTITY.data());
@@ -1884,7 +2031,7 @@ void Renderer::draw_minimap(Machine const& machine, RiftView const& view, Matrix
 {
   update_photo(machine);
   auto const [left, bottom, right, top] = corners;
-  auto const [west, south, east, north] = PHOTO_CELLS;
+  auto const [west, south, east, north] = photo_cells(machine.game());
   float const cell_x = (right - left) / (east - west);
   float const cell_y = (top - bottom) / (north - south);
   auto const use_program = [&](unsigned program) {
@@ -1912,7 +2059,9 @@ void Renderer::draw_minimap(Machine const& machine, RiftView const& view, Matrix
   draw(m_panel_program, left, bottom, right, top);
 
   use_program(m_marker_program);
-  auto const draw_marker = [&](int kind, double x, double y, float size) {
+  float const marker_size = 1.5f * (east - west) / (PHOTO_CELLS[2] - PHOTO_CELLS[0]);
+  auto const draw_single_marker = [&](int kind, double x, double y) {
+    float const size = marker_size;
     auto const place_x = static_cast<float>(x);
     auto const place_y = static_cast<float>(y);
     if (place_x < west || place_x > east || place_y < south || place_y > north) {
@@ -1924,30 +2073,48 @@ void Renderer::draw_minimap(Machine const& machine, RiftView const& view, Matrix
     draw(m_marker_program, center_x - size * cell_x, center_y - size * cell_y,
          center_x + size * cell_x, center_y + size * cell_y);
   };
+  auto const draw_marker = [&](int kind, double x, double y) {
+    if (!m_landscape.periodic()) {
+      draw_single_marker(kind, x, y);
+      return;
+    }
+    constexpr int SIZE = fractalus::WORLD_SIZE;
+    x -= SIZE * std::floor(x / SIZE);
+    y -= SIZE * std::floor(y / SIZE);
+    for (int j = -1; j <= 1; ++j) {
+      for (int i = -1; i <= 1; ++i) {
+        draw_single_marker(kind, x + i * SIZE, y + j * SIZE);
+      }
+    }
+  };
   if (m_minimap == Minimap::OBJECTS) {
     for (RiftObject const& object : view.objects) {
       if (object.visible) {
         glUniform3fv(glGetUniformLocation(m_marker_program, "object"), 1,
-                     to_rgb(machine.palette()[object.color]).data());
-        int const kind = object.kind == RiftObject::Kind::HULK     ? 1
-                         : object.kind == RiftObject::Kind::SAUCER ? 2
-                                                                   : 3;
-        draw_marker(kind, object.x, object.y, 1.5f);
+                     to_rgb(machine.palette()[object_color(machine, object)]).data());
+        using Kind = RiftObject::Kind;
+        int const kind = object.kind == Kind::HULK || object.kind == Kind::WRECK    ? 1
+                         : object.kind == Kind::SAUCER || object.kind == Kind::GUN ? 2
+                                                                                   : 3;
+        if (object.kind != Kind::BLAST) {
+          draw_marker(kind, object.x, object.y);
+        }
       }
     }
   }
   glUniform2f(glGetUniformLocation(m_marker_program, "forward"),
               static_cast<float>(std::sin(view.camera.heading)),
               static_cast<float>(std::cos(view.camera.heading)));
-  draw_marker(0, view.camera.x, view.camera.y, 1.5f);
+  draw_marker(0, view.camera.x, view.camera.y);
   glDisable(GL_BLEND);
 }
 
-void Renderer::update_shapes(uint8_t const* ram)
+void Renderer::update_shapes(GameMemory memory)
 {
   std::array<Shape, SHAPE_COUNT> shapes;
   for (int i = 0; i < SHAPE_COUNT; ++i) {
-    shapes[static_cast<size_t>(i)] = read_shape(ram, i);
+    shapes[static_cast<size_t>(i)] =
+      memory.is_fractalus() ? fractalus::read_shape(memory.ram, i) : read_shape(memory.ram, i);
   }
   glBindTexture(GL_TEXTURE_2D_ARRAY, m_shape_texture);
   if (shapes == m_shapes) {
@@ -2001,7 +2168,7 @@ void Renderer::set_ground_fog_uniforms(Machine const& machine, RiftCamera const&
   if (!m_ground_fog) {
     return;
   }
-  uint8_t const* const ram = machine.sys().ram;
+  GameMemory const ram = machine.memory();
   // Light gray, or with some of the sky if colors do not have to be those of the C64
   auto color = m_scenery.fog;
   if (m_planet == Planet::ORIGINAL) {
@@ -2037,7 +2204,7 @@ void Renderer::set_fog_place(unsigned program, RiftCamera const& camera,
               (place.height - static_cast<float>(camera.height)) / 128,
               SHAPE_HEIGHT * place.row / 128);
   glUniform1f(glGetUniformLocation(program, "fog_limit"),
-              object.kind == RiftObject::Kind::HULK ? 1 : MAX_ENEMY_FOG);
+              object.is_fixed() ? 1 : MAX_ENEMY_FOG);
 }
 
 void Renderer::set_object_colors(Machine const& machine, unsigned program)
@@ -2048,6 +2215,7 @@ void Renderer::set_object_colors(Machine const& machine, unsigned program)
   };
   glUniform1i(glGetUniformLocation(program, "shapes"), 0);
   glUniform1i(glGetUniformLocation(program, "c64_style"), m_c64_style);
+  glUniform1i(glGetUniformLocation(program, "small_dots"), machine.game() == Game::FRACTALUS);
   set_color("black", 0);
   set_color("white", 1);
   glUniform3fv(glGetUniformLocation(program, "sky"), 1, m_scenery.horizon.data());
@@ -2055,11 +2223,10 @@ void Renderer::set_object_colors(Machine const& machine, unsigned program)
 
 void Renderer::update_scenery(Machine const& machine)
 {
-  uint8_t const* const ram = machine.sys().ram;
-  RiftFrame const& frame = machine.rift_frame();
+  GameMemory const ram = machine.memory();
   auto const sky = to_rgb(machine.palette()[rift_sky_color(ram)]);
-  m_scenery = make_scenery(m_planet, m_time_of_day, to_rgb(machine.palette()[frame.ground_color]),
-                           to_rgb(machine.palette()[frame.ridge_color]), sky);
+  m_scenery = make_scenery(m_planet, m_time_of_day, to_rgb(machine.palette()[machine.ground_color()]),
+                           to_rgb(machine.palette()[machine.ridge_color()]), sky);
   if (is_rift_sky_flash(ram)) {
     m_scenery.horizon = sky;
     m_scenery.flat_sky = true;
@@ -2079,6 +2246,7 @@ void Renderer::set_sky_uniforms(unsigned program)
   set("halo", m_scenery.halo);
   set("sun", m_scenery.sun);
   glUniform1i(glGetUniformLocation(program, "flat_sky"), m_scenery.flat_sky);
+  glUniform1f(glGetUniformLocation(program, "height_scale"), height_scale());
 }
 
 void Renderer::draw_sky(RiftCamera const& camera, Matrix const& matrix)
@@ -2128,7 +2296,7 @@ void Renderer::update_shadows(Machine const& machine, RiftView const& view, doub
     return;
   }
   RiftCamera const& camera = view.camera;
-  update_shapes(machine.sys().ram);
+  update_shapes(machine.memory());
   if (m_solid_objects) {
     update_models();
   }
@@ -2274,7 +2442,7 @@ void Renderer::draw_models(Machine const& machine, RiftView const& view, double 
   };
   RiftCamera const& camera = view.camera;
 
-  update_shapes(machine.sys().ram);
+  update_shapes(machine.memory());
   update_models();
   glUseProgram(program);
   glUniformMatrix4fv(uniform("matrix"), 1, GL_FALSE, matrix.data());
@@ -2282,6 +2450,8 @@ void Renderer::draw_models(Machine const& machine, RiftView const& view, double 
               static_cast<float>(camera.height));
   set_object_colors(machine, program);
   glUniform3fv(uniform("sun"), 1, m_scenery.sun.data());
+  glUniform1f(uniform("height_scale"), height_scale());
+  glUniform3f(uniform("camera_scale"), 1, 1, 1 / height_scale());
   set_ground_fog_uniforms(machine, view.camera, time, program);
 
   glEnable(GL_DEPTH_TEST);
@@ -2307,7 +2477,7 @@ void Renderer::draw_models(Machine const& machine, RiftView const& view, double 
     glUniform1f(uniform("fog"), air.fog);
     glUniform1f(uniform("opacity"), air.opacity);
     glUniform1f(uniform("dissolved"), static_cast<float>(object.dissolved));
-    set_color("object", object.color);
+    set_color("object", object_color(machine, object));
     Model const& model = m_models[static_cast<size_t>(object.shape)];
     glBindVertexArray(model.vao);
     glDrawArrays(GL_TRIANGLES, 0, model.count);
@@ -2325,7 +2495,7 @@ void Renderer::draw_objects(Machine const& machine, RiftView const& view, double
     RiftObject const& object = view.objects[i];
     RiftSprite sprite;
     if (object.visible && haze(view.camera, object).opacity > 0 &&
-        rift_sprite(view.camera, object, sprite)) {
+        rift_sprite(view.camera, object, sprite, m_view.height)) {
       sprites.emplace_back(sprite, &object);
     }
   }
@@ -2339,7 +2509,7 @@ void Renderer::draw_objects(Machine const& machine, RiftView const& view, double
   };
   glUseProgram(program);
   glUniform4fv(glGetUniformLocation(program, "window"), 1, window.data());
-  update_shapes(machine.sys().ram);
+  update_shapes(machine.memory());
   set_object_colors(machine, program);
   set_ground_fog_uniforms(machine, view.camera, time, program);
 
@@ -2362,7 +2532,7 @@ void Renderer::draw_objects(Machine const& machine, RiftView const& view, double
     glUniform1f(glGetUniformLocation(program, "opacity"), air.opacity);
     glUniform1f(glGetUniformLocation(program, "dissolved"),
                 static_cast<float>(object->dissolved));
-    set_color("object", object->color);
+    set_color("object", object_color(machine, *object));
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
   }
   glDisable(GL_BLEND);
@@ -2389,7 +2559,7 @@ void Renderer::draw_billboards(Machine const& machine, RiftView const& view, dou
 
   unsigned const program = m_billboard_program;
   auto const uniform = [&](char const* name) { return glGetUniformLocation(program, name); };
-  update_shapes(machine.sys().ram);
+  update_shapes(machine.memory());
   glUseProgram(program);
   glUniformMatrix4fv(uniform("matrix"), 1, GL_FALSE, matrix.data());
   set_object_colors(machine, program);
@@ -2415,7 +2585,7 @@ void Renderer::draw_billboards(Machine const& machine, RiftView const& view, dou
     glUniform1f(uniform("fog"), air.fog);
     glUniform1f(uniform("opacity"), air.opacity);
     glUniform1f(uniform("dissolved"), static_cast<float>(object->dissolved));
-    glUniform3fv(uniform("object"), 1, to_rgb(machine.palette()[object->color]).data());
+    glUniform3fv(uniform("object"), 1, to_rgb(machine.palette()[object_color(machine, *object)]).data());
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
   }
   glDisable(GL_BLEND);
@@ -2426,7 +2596,7 @@ void Renderer::draw_billboards(Machine const& machine, RiftView const& view, dou
 void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
                               double time, Matrix const& matrix, bool all_around)
 {
-  update_mesh(machine.sys().ram);
+  update_mesh(machine.memory());
 
   auto const& sky = m_scenery.horizon;
 
@@ -2444,8 +2614,9 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, m_terrain);
     glUniform1i(glGetUniformLocation(program, "terrain"), 0);
-    glUniform3i(glGetUniformLocation(program, "map"), Landscape::DETAIL, Landscape::MIN_X,
-                Landscape::MIN_Y);
+    glUniform3i(glGetUniformLocation(program, "map"), Landscape::DETAIL, m_landscape.min_x(),
+                m_landscape.min_y());
+    glUniform1i(glGetUniformLocation(program, "periodic"), m_landscape.periodic());
     glUniform2f(glGetUniformLocation(program, "roughness"), static_cast<float>(m_jagged) * GROUND_BUMPS,
                 static_cast<float>(m_jagged) * MOUNTAIN_BUMPS);
     glUniform2f(glGetUniformLocation(program, "origin"), static_cast<float>(camera.x),
@@ -2453,6 +2624,10 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
     set_sky_uniforms(program);
     glUniform3fv(glGetUniformLocation(program, "ground"), 1, m_scenery.ground.data());
     glUniform3fv(glGetUniformLocation(program, "ridge"), 1, m_scenery.ridge.data());
+    // Fractalus has one color for all of the ground, the other one is only for outlines
+    bool const one_color = m_game == Game::FRACTALUS && m_planet == Planet::ORIGINAL;
+    glUniform3fv(glGetUniformLocation(program, "distant"), 1,
+                 (one_color ? m_scenery.ground : m_scenery.ridge).data());
     glUniform1f(glGetUniformLocation(program, "view_distance"), view_distance);
     glUniform1f(glGetUniformLocation(program, "fog_start"), FOG_START * view_distance);
     glUniform1i(glGetUniformLocation(program, "original_distance"),
@@ -2485,10 +2660,21 @@ void Renderer::draw_landscape(Machine const& machine, RiftCamera const& camera,
   std::array<std::vector<std::array<float, 2>>, LEVELS.size()> cells;
   double const forward_x = std::sin(camera.heading);
   double const forward_y = std::cos(camera.heading);
-  for (int y = 0; y < Landscape::CHUNKS_Y * Landscape::CHUNK; ++y) {
-    for (int x = 0; x < Landscape::CHUNKS_X * Landscape::CHUNK; ++x) {
-      double const x0 = Landscape::MIN_X + x;
-      double const y0 = Landscape::MIN_Y + y;
+  int first_x = Landscape::MIN_X;
+  int first_y = Landscape::MIN_Y;
+  int last_x = first_x + Landscape::CHUNKS_X * Landscape::CHUNK;
+  int last_y = first_y + Landscape::CHUNKS_Y * Landscape::CHUNK;
+  if (m_landscape.periodic()) { // no end in any direction
+    int const reach = static_cast<int>(std::ceil(view_distance * 1.5f)) + 1;
+    first_x = static_cast<int>(std::floor(camera.x)) - reach;
+    first_y = static_cast<int>(std::floor(camera.y)) - reach;
+    last_x = first_x + 2 * reach + 1;
+    last_y = first_y + 2 * reach + 1;
+  }
+  for (int y = first_y; y < last_y; ++y) {
+    for (int x = first_x; x < last_x; ++x) {
+      double const x0 = x;
+      double const y0 = y;
       double const distance = std::hypot(camera.x - std::clamp(camera.x, x0, x0 + 1),
                                          camera.y - std::clamp(camera.y, y0, y0 + 1));
       if (distance > view_distance * 1.5) { // corners of the original's square
@@ -2586,6 +2772,8 @@ void Renderer::draw_rocks(RiftCamera const& camera, Matrix const& matrix, bool b
 
 void Renderer::begin_picture(Machine const& machine)
 {
+  m_game = machine.game();
+  m_view = view_window(m_game);
   update_scenery(machine);
   machine.render_indexed(m_pixels);
   glActiveTexture(GL_TEXTURE0);
@@ -2617,20 +2805,31 @@ void Renderer::draw_picture(Area const& area, Matrix const& matrix,
 }
 
 void Renderer::draw_overlay(Machine const& machine, RiftCamera const& camera, Matrix const& matrix,
-                            std::array<float, 4> const& corners)
+                            std::array<float, 4> const& corners, Struts struts)
 {
+  if (struts == Struts::ONLY && m_game != Game::FRACTALUS) {
+    return;
+  }
   unsigned const program = m_picture_program;
   RiftFrame const& frame = machine.rift_frame();
   RiftCamera const& picture_camera = frame.view.camera;
   glBindTexture(GL_TEXTURE_2D, m_picture);
   glUseProgram(program);
-  glUniform4f(glGetUniformLocation(program, "area"), VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT);
+  glUniform4f(glGetUniformLocation(program, "area"), static_cast<float>(m_view.x),
+              static_cast<float>(m_view.y), static_cast<float>(m_view.width),
+              static_cast<float>(m_view.height));
+  glUniform1i(glGetUniformLocation(program, "struts"), static_cast<int>(struts));
+  glUniform1i(glGetUniformLocation(program, "fractalus"), m_game == Game::FRACTALUS);
+  glUniform1i(glGetUniformLocation(program, "beam"), frame.beam);
+  auto const figure = m_game == Game::FRACTALUS ? fractalus::pilot_area(machine.sys().ram)
+                                                : std::array<float, 4>{};
+  glUniform4fv(glGetUniformLocation(program, "figure"), 1, figure.data());
   glUniformMatrix4fv(glGetUniformLocation(program, "matrix"), 1, GL_FALSE, matrix.data());
   glUniform4fv(glGetUniformLocation(program, "corners"), 1, corners.data());
   glUniform1i(glGetUniformLocation(program, "robot"), frame.robot_sprites);
   glUniform1i(glGetUniformLocation(program, "overlay"), 1);
-  glUniform3ui(glGetUniformLocation(program, "landscape"), rift_sky_color(machine.sys().ram),
-               frame.ground_color, frame.ridge_color);
+  glUniform3ui(glGetUniformLocation(program, "landscape"), rift_sky_color(machine.memory()),
+               machine.ground_color(), machine.ridge_color());
   glUniform1f(glGetUniformLocation(program, "yaw"),
               static_cast<float>(std::remainder(camera.heading - picture_camera.heading,
                                                 2 * 3.14159265358979)));
@@ -2674,7 +2873,7 @@ Renderer::Area Renderer::world_area(Placement const& place, int width, int heigh
 {
   static constexpr int MAX_BORDER = 2048; // for windows with a very unusual shape
   if (m_picture_size != PictureSize::FULL && m_cockpit) {
-    return {VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT};
+    return {m_view.x, m_view.y, m_view.width, m_view.height};
   }
   // Whole blocks, so that those of the C64 style are where they always are
   auto const blocks = [](float pixels, int size) {
@@ -2685,11 +2884,14 @@ Renderer::Area Renderer::world_area(Placement const& place, int width, int heigh
   float const lines = static_cast<float>(height) / place.scale_y;
   float const first_column = -place.left / place.scale_x;
   float const first_line = -place.top / place.scale_y;
-  int const left = blocks(VIEW_X - first_column, BLOCK_WIDTH);
-  int const right = blocks(first_column + columns - (VIEW_X + VIEW_WIDTH), BLOCK_WIDTH);
-  int const above = blocks(VIEW_Y - first_line, 1);
-  int const below = blocks(first_line + lines - VIEW_BOTTOM, 1);
-  return {VIEW_X - left, VIEW_Y - above, left + VIEW_WIDTH + right, above + VIEW_HEIGHT + below};
+  auto const number = [](int value) { return static_cast<float>(value); };
+  int const left = blocks(number(m_view.x) - first_column, m_view.block_width);
+  int const right =
+    blocks(first_column + columns - number(m_view.x + m_view.width), m_view.block_width);
+  int const above = blocks(number(m_view.y) - first_line, m_view.block_height);
+  int const below = blocks(first_line + lines - number(m_view.bottom()), m_view.block_height);
+  return {m_view.x - left, m_view.y - above, left + m_view.width + right,
+          above + m_view.height + below};
 }
 
 void Renderer::init_cockpit()
@@ -2697,7 +2899,7 @@ void Renderer::init_cockpit()
   if (m_cockpit_ready) {
     return;
   }
-  CockpitMesh const mesh = build_cockpit();
+  CockpitMesh const mesh = build_cockpit(m_game);
   m_stick_pivot = mesh.stick_pivot;
   m_throttle_pivot = mesh.throttle_pivot;
 
@@ -2786,7 +2988,7 @@ void Renderer::draw_cockpit_3d(Machine const& machine, RiftView const& view, dou
     static_cast<float>(-(sun_e * sh + sun_n * ch)),
   };
 
-  uint8_t const* const ram = machine.sys().ram;
+  GameMemory const ram = machine.memory();
   CockpitState const state = read_cockpit_state(ram, m_headlight);
   std::array<float, 3> flash_color = {0, 0, 0};
   if (is_rift_sky_flash(ram)) {
@@ -2828,6 +3030,7 @@ void Renderer::draw_cockpit_3d(Machine const& machine, RiftView const& view, dou
   glUniform3fv(u("lamp_color"), 1, lamp.data());
   glUniform3fv(u("bounce_light"), 1, bounce.data());
   glUniform1f(u("side_windows"), shutters ? 0.0f : 1.0f);
+  glUniform1i(u("canopy"), m_game == Game::FRACTALUS);
   glUniform3fv(u("eye_pos"), 1, eye_pos.data());
   glUniform1f(u("attack"), state.attack ? 1.0f : 0.0f);
   glUniform1f(u("headlight"), state.headlight ? 1.0f : 0.0f);
@@ -2902,9 +3105,10 @@ void Renderer::draw_cockpit_3d(Machine const& machine, RiftView const& view, dou
   glDisable(GL_DEPTH_TEST);
 }
 
-void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view, double time,
+void Renderer::draw(Machine const& machine, std::optional<RiftView> const& game_view, double time,
                     int width, int height)
 {
+  auto const view = game_view ? std::optional{above_ground(machine, *game_view)} : std::nullopt;
   constexpr Matrix IDENTITY = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
   constexpr std::array<float, 4> WHOLE_VIEWPORT = {-1, -1, 1, 1};
 
@@ -2965,12 +3169,12 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view,
     double const line = 1.0 / RIFT_FOCAL_LENGTH;
     double const col = line * double(PIXEL_ASPECT);
     std::array<float, 4> const view_corners = {
-      static_cast<float>(-(VIEW_WIDTH / 2.0) * col),
-      static_cast<float>(-(VIEW_HEIGHT / 2.0) * line),
-      static_cast<float>((VIEW_WIDTH / 2.0) * col),
-      static_cast<float>((VIEW_HEIGHT / 2.0) * line),
+      static_cast<float>(-(m_view.width / 2.0) * col),
+      static_cast<float>(-(m_view.height / 2.0) * line),
+      static_cast<float>((m_view.width / 2.0) * col),
+      static_cast<float>((m_view.height / 2.0) * line),
     };
-    draw_overlay(machine, view->camera, overlay_matrix, view_corners);
+    draw_overlay(machine, view->camera, overlay_matrix, view_corners, Struts::NONE);
 
     if (m_cockpit) {
       draw_cockpit_3d(machine, *view, time, eye, false);
@@ -2988,11 +3192,12 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view,
       auto const world_width = static_cast<float>(world[2]);
       auto const world_height = static_cast<float>(world[3]);
       std::array<float, 4> const window = {
-        VIEW_WIDTH / world_width, VIEW_HEIGHT / world_height,
-        static_cast<float>(2 * VIEW_X + VIEW_WIDTH - 2 * world[0]) / world_width - 1,
-        1 - static_cast<float>(2 * VIEW_Y + VIEW_HEIGHT - 2 * world[1]) / world_height};
+        static_cast<float>(m_view.width) / world_width,
+        static_cast<float>(m_view.height) / world_height,
+        static_cast<float>(2 * m_view.x + m_view.width - 2 * world[0]) / world_width - 1,
+        1 - static_cast<float>(2 * m_view.y + m_view.height - 2 * world[1]) / world_height};
       Matrix matrix{};
-      rift_matrix(view->camera, matrix.data());
+      rift_matrix(view->camera, matrix.data(), m_view.height);
       for (size_t i = 0; i < matrix.size(); i += 4) {
         matrix[i] = window[0] * matrix[i] + window[2] * matrix[i + 3];
         matrix[i + 1] = window[1] * matrix[i + 1] + window[3] * matrix[i + 3];
@@ -3001,7 +3206,7 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view,
       int target = 0;
       glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &target);
       if (m_c64_style) {
-        resize_blocks(world[2] / BLOCK_WIDTH, world[3]);
+        resize_blocks(world[2] / m_view.block_width, world[3] / m_view.block_height);
         glBindFramebuffer(GL_FRAMEBUFFER, m_block_framebuffer);
         glViewport(0, 0, m_block_width, m_block_height);
       } else {
@@ -3029,13 +3234,14 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view,
         glEnable(GL_SCISSOR_TEST);
       }
       if (m_picture_size == PictureSize::FULL && m_cockpit) { // the landscape has covered it
-        for (Area const& area : COCKPIT_AREAS) {
+        for (Area const& area : cockpit_areas(m_view)) {
           set_area(area);
           draw_picture(area, IDENTITY, WHOLE_VIEWPORT);
         }
       }
-      set_area({VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT});
-      draw_overlay(machine, view->camera, IDENTITY, WHOLE_VIEWPORT);
+      set_area({m_view.x, m_view.y, m_view.width, m_view.height});
+      draw_overlay(machine, view->camera, IDENTITY, WHOLE_VIEWPORT,
+                   m_cockpit ? Struts::VISIBLE : Struts::NONE);
       glDisable(GL_SCISSOR_TEST);
     }
   }
@@ -3055,10 +3261,13 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& view,
   glBindVertexArray(0);
 }
 
-void Renderer::draw_eye(Machine const& machine, std::optional<RiftView> const& view, double time,
-                        vr::Eye const& eye, int width, int height, unsigned menu)
+void Renderer::draw_eye(Machine const& machine, std::optional<RiftView> const& game_view,
+                        double time, vr::Eye const& eye, int width, int height, unsigned menu)
 {
-  constexpr double CELL_SIZE = 32;        // metres, the eyes are then 2 m above the ground
+  auto const view = game_view ? std::optional{above_ground(machine, *game_view)} : std::nullopt;
+  // Metres. The eyes are then 2 m above the ground in the rover, and mountains of
+  // Fractalus are 300 m high.
+  double const CELL_SIZE = machine.game() == Game::FRACTALUS ? 200 : 32;
   constexpr double COCKPIT_DISTANCE = 0.8;
   constexpr double SCREEN_DISTANCE = 2;   // of the pictures outside of a rift
   constexpr double SCREEN_SCALE = 0.7;
@@ -3073,9 +3282,9 @@ void Renderer::draw_eye(Machine const& machine, std::optional<RiftView> const& v
   };
   /** Rectangle at a distance, the middle of the 3D view is straight ahead. From
       the seat an area has the size it has for the game's projection. */
-  auto const corners = [](Area const& area, double scale) {
-    double const x = VIEW_X + VIEW_WIDTH / 2.0;
-    double const y = VIEW_Y + VIEW_HEIGHT / 2.0;
+  auto const corners = [&](Area const& area, double scale) {
+    double const x = m_view.x + m_view.width / 2.0;
+    double const y = m_view.y + m_view.height / 2.0;
     double const line = scale / RIFT_FOCAL_LENGTH;
     double const column = line * double(PIXEL_ASPECT);
     return std::array<float, 4>{
@@ -3118,7 +3327,7 @@ void Renderer::draw_eye(Machine const& machine, std::optional<RiftView> const& v
     // Crosshair and shots are at infinity, so that both eyes and any place of the
     // head see them on the target
     draw_overlay(machine, view->camera, at_distance(vr::scale_distance(eye.view, 0), 1),
-                 corners({VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT}, 1));
+                 corners({m_view.x, m_view.y, m_view.width, m_view.height}, 1), Struts::NONE);
     if (m_picture_size == PictureSize::COCKPIT) {
       if (m_cockpit) {
         draw_cockpit_3d(machine, *view, time, eye, m_black_surroundings);
@@ -3130,16 +3339,19 @@ void Renderer::draw_eye(Machine const& machine, std::optional<RiftView> const& v
         glUniformMatrix4fv(glGetUniformLocation(program, "matrix"), 1, GL_FALSE,
                            picture_matrix.data());
         glUniform4fv(glGetUniformLocation(program, "corners"), 1,
-                     corners({VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT}, scale).data());
+                     corners({m_view.x, m_view.y, m_view.width, m_view.height}, scale).data());
         for (int ring = 0; ring < 3; ++ring) {
           glUniform1i(glGetUniformLocation(program, "ring"), ring);
           glDrawArrays(GL_TRIANGLE_STRIP, 0, 10);
         }
       }
       if (m_cockpit) {
-        for (Area const& area : COCKPIT_AREAS) {
+        for (Area const& area : cockpit_areas(m_view)) {
           draw_picture(area, picture_matrix, corners(area, scale));
         }
+        draw_overlay(machine, view->camera, picture_matrix,
+                     corners({m_view.x, m_view.y, m_view.width, m_view.height}, scale),
+                     Struts::ONLY);
       }
     }
   } else {

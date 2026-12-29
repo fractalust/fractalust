@@ -9,6 +9,8 @@
 #include <emscripten.h>
 #endif
 
+#include "zip.hpp"
+
 namespace fs = std::filesystem;
 
 namespace {
@@ -67,9 +69,29 @@ std::vector<fs::path> find_saves(fs::path const& dir, std::string_view pattern)
 
 } // namespace
 
-Drive::Drive(D64 disk, fs::path save_dir)
-  : m_disk(std::move(disk)), m_save_dir(std::move(save_dir))
+Medium load_medium(fs::path const& path)
+{
+  Bytes data = read_file(path);
+  if (is_zip(data)) {
+    data = unzip_image(data);
+  }
+  if (T64::is_t64(data)) {
+    return T64(data);
+  }
+  return D64(std::move(data));
+}
+
+Drive::Drive(Medium medium, fs::path save_dir)
+  : m_medium(std::move(medium)), m_save_dir(std::move(save_dir))
 {}
+
+Game Drive::game() const
+{
+  return std::visit([](auto const& medium) { return medium.read(info(Game::FRACTALUS).program); },
+                    m_medium)
+           ? Game::FRACTALUS
+           : Game::KORONIS_RIFT;
+}
 
 fs::path Drive::save_path(std::string_view name) const
 {
@@ -84,7 +106,7 @@ std::optional<Bytes> Drive::load(std::string_view pattern) const
       return read_file(saves.front());
     }
   }
-  return m_disk.read(pattern);
+  return std::visit([&](auto const& medium) { return medium.read(pattern); }, m_medium);
 }
 
 bool Drive::open(std::string_view name)

@@ -43,9 +43,9 @@ elseif(NOT SDL3_LIBRARIES)
 endif()
 
 add_library(koronis_core STATIC
-  src/ambience.cpp src/chips.c src/cockpit.cpp src/d64.cpp src/drive.cpp src/legend.cpp src/machine.cpp src/menu.cpp src/models.cpp
+  src/ambience.cpp src/chips.c src/cockpit.cpp src/cockpit_valkyrie.cpp src/d64.cpp src/drive.cpp src/fractalus.cpp src/fractalus_controls.cpp src/legend.cpp src/machine.cpp src/menu.cpp src/models.cpp
   src/rift.cpp src/rift_controls.cpp src/savestates.cpp src/scenery.cpp
-  src/shapes.cpp src/trace.cpp)
+  src/shapes.cpp src/t64.cpp src/trace.cpp src/zip.cpp)
 target_include_directories(koronis_core PUBLIC src)
 target_include_directories(koronis_core SYSTEM PUBLIC third_party/chips)
 target_compile_options(koronis_core PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra>)
@@ -128,6 +128,12 @@ if(BUILD_TESTING)
   add_executable(test_drive tests/test_drive.cpp)
   target_link_libraries(test_drive PRIVATE koronis_core)
   add_test(NAME drive COMMAND test_drive)
+  add_executable(test_images tests/test_images.cpp)
+  target_link_libraries(test_images PRIVATE koronis_core)
+  add_test(NAME images COMMAND test_images)
+  add_executable(test_fractalus tests/test_fractalus.cpp)
+  target_link_libraries(test_fractalus PRIVATE koronis_core)
+  add_test(NAME fractalus COMMAND test_fractalus)
   add_executable(test_rift tests/test_rift.cpp)
   target_link_libraries(test_rift PRIVATE koronis_core)
   add_test(NAME rift COMMAND test_rift)

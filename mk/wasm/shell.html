@@ -64,7 +64,7 @@
     <div id="progress"><div id="progress-bar"></div></div>
     <div class="toolbar" id="picker" hidden>
       <button type="button" id="btn-continue" hidden>Continue with saved files</button>
-      <label>Choose disk (.d64)<input type="file" id="file-disk" accept=".d64"></label>
+      <label>Choose game (.d64, .t64, .zip)<input type="file" id="file-disk" accept=".d64,.t64,.zip"></label>
       <label>Choose C64 ROMs (3 .bin files)<input type="file" id="file-roms" accept=".bin" multiple></label>
       <button type="button" id="btn-start" hidden>Start</button>
       <button type="button" id="btn-fullscreen">Fullscreen</button>
@@ -107,7 +107,7 @@
 
     function missingFiles() {
       var missing = [];
-      if (!fileExists('/data/disk.d64')) missing.push('disk (.d64)');
+      if (!fileExists('/data/disk.d64')) missing.push('game (.d64, .t64 or .zip)');
       for (var i = 0; i < REQUIRED_ROMS.length; i++) {
         if (!fileExists('/data/roms/' + REQUIRED_ROMS[i].target)) {
           missing.push(REQUIRED_ROMS[i].target);

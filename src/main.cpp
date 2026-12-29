@@ -50,12 +50,12 @@ constexpr int WINDOW_WIDTH = 1199; // four times the screen of the C64 without i
 constexpr int WINDOW_HEIGHT = 800;
 constexpr uint64_t CURSOR_TIMEOUT = 3 * SDL_NS_PER_SECOND;
 constexpr SDL_Keycode MINIMAP_KEY = SDLK_Y; // only in a rift
-constexpr char PROGRAM[] = "KORONIS RIFT+";
 
 constexpr char USAGE[] =
-  "Usage: koronisrift [OPTION]... [DISK.d64]\n"
+  "Usage: koronisrift [OPTION]... [IMAGE]\n"
   "\n"
-  "  DISK.d64          Koronis Rift disk image, default KORONISR.D64\n"
+  "  IMAGE             Koronis Rift or Rescue on Fractalus!, as .d64, .t64 or a\n"
+  "                    .zip with one of these. Default KORONISR.D64\n"
   "  --rom-dir DIR     Directory with the C64 ROMs, as shipped with VICE:\n"
   "                    basic-901226-01.bin, kernal-901227-03.bin and\n"
   "                    chargen-901225-01.bin. Default $KORONISRIFT_ROM_DIR\n"
@@ -75,7 +75,12 @@ constexpr char USAGE[] =
   "Gamepad: left stick drives, right stick aims, A shoots, D-pad and X use the\n"
   "buttons, hold Y: photo from orbit, RB: headlight, LB: hide or show the\n"
   "cockpit, Start: menu, Back: like F2,\n"
-  "press right stick: like F12\n";
+  "press right stick: like F12\n"
+  "\n"
+  "Rescue on Fractalus!, keys: , and . thrust, L land, S systems, A airlock,\n"
+  "B boosters, Space pause. On the title F3 and F5 select the level, Ctrl launches\n"
+  "Gamepad: left stick flies, right stick up and down: thrust, A shoots,\n"
+  "D-pad down: land, left: systems, right: airlock, up: boosters\n";
 
 struct Options
 {
@@ -449,6 +454,12 @@ std::string default_save_dir()
   return result;
 }
 
+/** Each game has its own list */
+std::filesystem::path states_dir(std::filesystem::path const& save_dir, Game game)
+{
+  return game == Game::FRACTALUS ? save_dir / "fractalus" / "states" : save_dir / "states";
+}
+
 App::App(Options const& opts)
   : App(opts, opts.save_dir.empty() ? default_save_dir() : opts.save_dir)
 {}
@@ -457,14 +468,15 @@ App::App(Options const& opts, std::filesystem::path const& save_dir)
   : m_original(opts.original),
     m_settings_path(save_dir / "settings.txt"),
     m_settings(load_settings(m_settings_path)),
-    m_machine(Roms::load(opts.rom_dir), Drive(D64(read_file(opts.disk)), save_dir), SAMPLE_RATE,
+    m_machine(Roms::load(opts.rom_dir), Drive(load_medium(opts.disk), save_dir), SAMPLE_RATE,
               [this](float const* s, int n) { queue_audio(s, n); }),
-    m_menu(SaveStates(save_dir / "states"), m_machine, m_settings, opts.vr),
-    m_window("Koronis Rift", WINDOW_WIDTH, WINDOW_HEIGHT,
+    m_menu(SaveStates(states_dir(save_dir, m_machine.game())), m_machine, m_settings, opts.vr),
+    m_window(info(m_machine.game()).title, WINDOW_WIDTH, WINDOW_HEIGHT,
              SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
                (opts.fullscreen || m_settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0),
              !opts.vr) // the headset has its own, for mirror()
 {
+  m_port2 = info(m_machine.game()).port2;
   m_machine.set_verbose(opts.verbose);
   m_settings.fullscreen |= opts.fullscreen;
   if (m_settings.picture_size != PictureSize::COCKPIT) {
@@ -480,7 +492,7 @@ App::App(Options const& opts, std::filesystem::path const& save_dir)
   }
 
   // No sound before this point, the boot process runs at full speed
-  m_machine.autostart(PROGRAM);
+  m_machine.autostart();
   if (opts.skip_intro) {
     m_machine.skip_intro();
   }
@@ -517,6 +529,7 @@ void App::open_menu()
   for (int const key : std::exchange(m_c64_keys, {})) {
     m_machine.key_up(key);
   }
+  m_machine.release_pad_keys();
   m_keys = 0;
   m_warp = false;
   m_stick_moved = false;

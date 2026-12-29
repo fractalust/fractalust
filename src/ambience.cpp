@@ -714,7 +714,7 @@ void Ambience::set_wind(RiftWind const& wind)
 void Ambience::follow(Machine const& machine, bool music, bool atmosphere)
 {
   bool const in_rift = machine.in_rift();
-  uint8_t const* const ram = machine.sys().ram;
+  GameMemory const ram = machine.memory();
   set(in_rift && music, in_rift && atmosphere, in_rift && is_rift_attack(ram));
   if (in_rift && atmosphere) {
     set_wind(rift_wind(ram, machine.rift_frame().view.camera, machine.time()));

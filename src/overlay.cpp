@@ -267,16 +267,17 @@ bool Overlay::legends(Panel const& left, Panel const& right, int height,
 {
   constexpr int MIN_COLUMNS = 17;
   // As large as possible, but not larger than the menu
-  for (int scale = std::max(1, static_cast<int>(std::lround(height / 540.0))); scale > 0;
+  double const lines = m_game == Game::FRACTALUS ? 360 : 540; // there is less text
+  for (int scale = std::max(1, static_cast<int>(std::lround(height / lines))); scale > 0;
        --scale) {
     if (left.width >= MIN_COLUMNS * GLYPH * scale &&
-        legend(systems_legend(), left, scale, true) <= left.height &&
-        legend(races_legend(), right, scale, true) <= right.height) {
+        legend(systems_legend(m_game), left, scale, true) <= left.height &&
+        legend(races_legend(m_game), right, scale, true) <= right.height) {
       for (Panel const& panel : {left, right}) {
         rectangle(panel.x, panel.y, panel.width, panel.height, background);
       }
-      legend(systems_legend(), left, scale, false);
-      legend(races_legend(), right, scale, false);
+      legend(systems_legend(m_game), left, scale, false);
+      legend(races_legend(m_game), right, scale, false);
       return true;
     }
   }
@@ -351,8 +352,9 @@ int Overlay::gamepad(Menu const& menu, int x, int y, int width, int scale, bool 
 {
   int const size = GLYPH * scale;
   int const row = (PAD_GLYPH + 2) * scale;
+  bool const fractalus = m_game == Game::FRACTALUS;
   int const rows =
-    9 + (menu.settings().minimap != Minimap::OFF ? 1 : 0) + (menu.has_headset() ? 1 : 0);
+    (fractalus ? 11 : 9) + (menu.settings().minimap != Minimap::OFF ? 1 : 0) + (menu.has_headset() ? 1 : 0);
   int const height = size * 3 + size / 2 + rows * row;
   if (measure) {
     return height;
@@ -371,16 +373,23 @@ int Overlay::gamepad(Menu const& menu, int x, int y, int width, int scale, bool 
   int const gap = 2 * scale;
 
   stick(left, y, scale, 'L');
-  line("Drive and turn");
+  line(fractalus ? "Fly" : "Drive and turn");
   stick(left, y, scale, 'R');
-  line("Aim");
+  line(fractalus ? "Up/down: thrust" : "Aim");
   int next = left + face_button(left, y, scale, m_pad_labels.south) + gap;
   named_button(next, y, scale, m_pad_labels.trigger);
-  line("Shoot");
-  dpad(left, y, scale);
-  line("Cockpit: select");
-  face_button(left, y, scale, m_pad_labels.west);
-  line("Cockpit: press");
+  line(fractalus ? "Launch, shoot" : "Shoot");
+  if (fractalus) {
+    for (char const* text : {"Up: boosters", "Down: land", "Left: systems", "Right: airlock"}) {
+      dpad(left, y, scale);
+      line(text);
+    }
+  } else {
+    dpad(left, y, scale);
+    line("Cockpit: select");
+    face_button(left, y, scale, m_pad_labels.west);
+    line("Cockpit: press");
+  }
   if (menu.settings().minimap != Minimap::OFF) {
     face_button(left, y, scale, m_pad_labels.north);
     line("Hold: orbit photo");
@@ -477,6 +486,7 @@ void Overlay::flush(int width, int height)
 
 void Overlay::draw(Menu const& menu, Machine const& machine, int width, int height)
 {
+  m_game = machine.game();
   constexpr int BORDER = 32; // of the picture, always black in the cockpit
 
   glActiveTexture(GL_TEXTURE0);

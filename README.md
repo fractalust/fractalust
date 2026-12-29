@@ -1,7 +1,8 @@
 # Koronis Rift
 
 Runs the Commodore 64 version of Koronis Rift (Lucasfilm Games, 1985) on
-Linux, written in C++20 with SDL3 and OpenGL 3.3.
+Linux, written in C++20 with SDL3 and OpenGL 3.3. It also runs
+[Rescue on Fractalus!](#rescue-on-fractalus), which has the same fractal landscapes.
 
 The original program runs on an emulated 6510, VIC-II, SID and CIA from
 [floooh/chips](https://github.com/floooh/chips). Disk access is native: the
@@ -46,6 +47,46 @@ sending the robot into it with a bomb module switched on.
 The numbers of hulks and saucers are from [docs/engine.md](docs/engine.md), the
 rest is from the manual, except where noted, and not checked against the code of
 the game.
+
+## Rescue on Fractalus!
+
+Start it with its image, a `.t64`, a `.d64` or a `.zip` with one of them:
+
+    nix run .#with-vice-roms -- --skip-intro ../Rescue-on-Fractalus_C64_EN.zip
+
+You fly a Valkyrie fighter over the mountains of Fractalus, to find pilots who were
+shot down, and bring them back to the mother ship:
+
+1. On the title screen choose the level and launch with fire. The flight starts after
+   half a minute, Tab makes that shorter.
+2. Turn until the dot is at the top of the scanner (LR). Fly slow and low until the
+   range (R) is 0 or 1, and land with L.
+3. Turn the systems off with S. The pilot does not come near the running ship.
+4. Open the airlock with A when there is a knock. Not for a green helmet: that is a
+   Jaggi, turn the systems on.
+5. Systems on, thrust, and on to the next one. With enough pilots start the boosters
+   with B.
+
+Mountain tops have guns from level 2 on, saucers come from level 4 on, and from level 16
+on there is also night.
+
+| Key    | Function         | Gamepad                  | Function                  |
+|--------|------------------|--------------------------|---------------------------|
+| Cursor | Fly (port 2)     | Left stick               | Fly, also only a bit      |
+| Ctrl   | Launch, shoot    | A or right trigger       | Launch, shoot             |
+| . and ,| More, less thrust| Right stick up and down  | More, less thrust         |
+| L      | Land             | D-pad down               | Land                      |
+| S      | Systems on, off  | D-pad left               | Systems on, off           |
+| A      | Airlock          | D-pad right              | Airlock                   |
+| B      | Boosters         | D-pad up                 | Boosters                  |
+| F3, F5 | Level on the title | D-pad up, down on the title | Level                |
+| F7     | Demo             |                          |                           |
+
+Everything else works like in Koronis Rift: the settings of the graphics, planets and
+time of day, the photo from orbit, the menu with its own savegames, `--vr`, and the 3D
+cockpit, which is that of the Valkyrie here. Reverse gear and aiming with the head are
+only in Koronis Rift. [docs/fractalus.md](docs/fractalus.md) explains how the game works and
+what is different.
 
 ## Graphics
 
@@ -290,7 +331,7 @@ use the buttons below the view while driving, move the crosshair to the
 bottom and press fire while still holding down.
 
 Saved games are stored in `~/.local/share/koronisrift/`, those of the menu in
-`states/` there. The disk image is never written to.
+`states/` there, or `fractalus/states/` for Rescue on Fractalus!. The disk image is never written to.
 
 ## Building
 
@@ -311,7 +352,8 @@ always with the same result. This reaches the surface of the first rift:
 `music:on atmosphere:on wav:60:rift.wav` records a minute of sound with the
 additional music and wind.
 
-What is known about the game is in [docs/engine.md](docs/engine.md). The tools
+What is known about the games is in [docs/engine.md](docs/engine.md) and
+[docs/fractalus.md](docs/fractalus.md). The tools
 work on what `koronis-headless` writes, the game's code is not part of this
 repository:
 

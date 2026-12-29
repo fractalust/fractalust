@@ -6,6 +6,7 @@
 #include <cmath>
 #include <iterator>
 
+#include "fractalus.hpp"
 #include "shapes.hpp"
 
 namespace {
@@ -75,7 +76,8 @@ double mix_angle(double a, double b, double t)
 RiftCamera mix(RiftCamera const& a, RiftCamera const& b, double t)
 {
   return {mix(a.x, b.x, t),           mix(a.y, b.y, t),       mix_angle(a.heading, b.heading, t),
-          mix(a.height, b.height, t), mix(a.tilt, b.tilt, t), mix(a.roll, b.roll, t)};
+          mix(a.height, b.height, t), mix(a.tilt, b.tilt, t), mix(a.roll, b.roll, t),
+          b.lines};
 }
 
 RiftObject mix(RiftObject const& a, RiftObject const& b, double t)
@@ -141,11 +143,9 @@ using EdgeOffsets = std::array<float, Landscape::DETAIL + 1>;
 /** Split an edge between two cells like the game does, $10C5. The sum of the
     height bytes decides if the middle moves, and is the height byte for the next
     split. That makes it look random, but it only depends on both ends. */
-void split_edge(EdgeOffsets& offsets, int from, int to, uint8_t from_height, uint8_t to_height)
+void split_edge(EdgeOffsets& offsets, int from, int to, uint8_t from_height, uint8_t to_height,
+                float amount)
 {
-  // A quarter of the columns as lines, that is 1/8 of the length
-  constexpr float AMOUNT = static_cast<float>(CELL_HEIGHT) / 8 / Landscape::DETAIL;
-
   if (to - from < 2) {
     return;
   }
@@ -153,32 +153,36 @@ void split_edge(EdgeOffsets& offsets, int from, int to, uint8_t from_height, uin
   int const sum = from_height + to_height + 1;
   float offset = (offsets[static_cast<size_t>(from)] + offsets[static_cast<size_t>(to)]) / 2;
   if (sum & 0x80) {
-    offset += static_cast<float>(sum & 0x100 ? to - from : from - to) * AMOUNT;
+    offset += static_cast<float>(sum & 0x100 ? to - from : from - to) * amount;
   }
   offsets[static_cast<size_t>(middle)] = offset;
   auto const height = static_cast<uint8_t>(sum);
-  split_edge(offsets, from, middle, from_height, height);
-  split_edge(offsets, middle, to, height, to_height);
+  split_edge(offsets, from, middle, from_height, height, amount);
+  split_edge(offsets, middle, to, height, to_height, amount);
 }
 
 } // namespace
 
-bool is_rift_code(uint8_t const* ram)
+bool is_rift_code(GameMemory memory)
 {
+  uint8_t const* const ram = memory.ram;
+  if (memory.is_fractalus()) {
+    return fractalus::is_code(ram);
+  }
   constexpr uint8_t FRAME_BEGIN[] = {0x20, 0xcb, 0x1a};             // jsr move_rover
   constexpr uint8_t FRAME_DONE[] = {0x8d, 0xb9, 0xfe};              // sta swap_request
   return std::equal(std::begin(FRAME_BEGIN), std::end(FRAME_BEGIN), ram + 0x0890) &&
          std::equal(std::begin(FRAME_DONE), std::end(FRAME_DONE), ram + RIFT_FRAME_DONE);
 }
 
-bool is_rift_paused(uint8_t const* ram)
+bool is_rift_paused(GameMemory memory)
 {
-  return ram[PAUSED] != 0;
+  return memory.is_fractalus() ? fractalus::is_waiting(memory.ram) : memory.ram[PAUSED] != 0;
 }
 
-bool is_rift_attack(uint8_t const* ram)
+bool is_rift_attack(GameMemory memory)
 {
-  return ram[ENEMIES] & 0x80;
+  return memory.is_fractalus() ? fractalus::is_attack(memory.ram) : memory.ram[ENEMIES] & 0x80;
 }
 
 RiftFrame read_rift_frame(c64_t const& sys)
@@ -217,17 +221,21 @@ RiftFrame read_rift_frame(c64_t const& sys)
   return frame;
 }
 
-uint8_t rift_sky_color(uint8_t const* ram)
+uint8_t rift_sky_color(GameMemory memory)
 {
+  uint8_t const* const ram = memory.ram;
+  if (memory.is_fractalus()) {
+    return fractalus::sky_color(ram);
+  }
   return ram[is_rift_sky_flash(ram) ? FLASH_COLOR : SKY_COLOR] & 15;
 }
 
-bool is_rift_sky_flash(uint8_t const* ram)
+bool is_rift_sky_flash(GameMemory memory)
 {
-  return ram[FLASH_COUNT] != 0;
+  return memory.is_fractalus() ? fractalus::is_flash(memory.ram) : memory.ram[FLASH_COUNT] != 0;
 }
 
-void rift_matrix(RiftCamera const& camera, float matrix[16])
+void rift_matrix(RiftCamera const& camera, float matrix[16], int view_height)
 {
   double const s = std::sin(camera.heading);
   double const c = std::cos(camera.heading);
@@ -237,12 +245,13 @@ void rift_matrix(RiftCamera const& camera, float matrix[16])
   double const depth[4] = {s, c, 0, -camera.x * s - camera.y * c};
   double const up[4] = {0, 0, 1 / CELL_HEIGHT, -camera.height / CELL_HEIGHT};
 
-  // x = 48 * side / depth of 40 columns, y = 96 * up / depth of 48 lines
+  // x = 48 * side / depth of 40 columns, y = 96 or 192 * up / depth of half the lines
   for (int i = 0; i < 4; ++i) {
     double const w = i == 3 ? 1 : 0;
     matrix[i * 4 + 0] = static_cast<float>(48.0 / 40.0 * side[i]);
     matrix[i * 4 + 1] = static_cast<float>(
-      (96.0 * up[i] + camera.tilt * depth[i] + camera.roll * side[i]) / 48.0);
+      (camera.lines * up[i] + camera.tilt * depth[i] + camera.roll * side[i]) /
+      (view_height / 2.0));
     matrix[i * 4 + 2] = static_cast<float>((FAR + NEAR) / (FAR - NEAR) * depth[i] -
                                            2 * FAR * NEAR / (FAR - NEAR) * w);
     matrix[i * 4 + 3] = static_cast<float>(depth[i]);
@@ -259,7 +268,7 @@ void rift_scene_matrix(RiftCamera const& camera, double matrix[16])
   for (int i = 0; i < 4; ++i) {
     matrix[i * 4 + 0] = side[i];
     matrix[i * 4 + 1] =
-      (96.0 * up[i] + camera.tilt * depth[i] + camera.roll * side[i]) / RIFT_FOCAL_LENGTH;
+      (camera.lines * up[i] + camera.tilt * depth[i] + camera.roll * side[i]) / RIFT_FOCAL_LENGTH;
     matrix[i * 4 + 2] = -depth[i];
     matrix[i * 4 + 3] = i == 3 ? 1 : 0;
   }
@@ -300,17 +309,39 @@ Placement place_object(RiftCamera const& camera, RiftObject const& object, doubl
     size /= 2;
     nearer = 0.5;
     break;
+  default: // place_fixed()
+    break;
   }
   return {std::min(size, MAX_SIZE) / MAX_SIZE, lines, nearer};
 }
 
 constexpr double MIN_OBJECT_DEPTH = 0.05;
 
+/** The objects of Fractalus have a size in the world. Only the smallest ones are
+    shown larger, the game has a dot of a few pixels for them. */
+bool is_of_fractalus(RiftObject const& object)
+{
+  return object.kind == RiftObject::Kind::GUN || object.kind == RiftObject::Kind::WRECK ||
+         object.kind == RiftObject::Kind::BLAST;
+}
+
+double fixed_scale(RiftObject const& object, double distance)
+{
+  constexpr double MIN_COLUMNS = 4; // of 160 in the view, for the whole shape
+  if (object.kind == RiftObject::Kind::BLAST) {
+    return 4;
+  }
+  return std::max(1.0, MIN_COLUMNS / 96 * distance / (SHAPE_WIDTH * fractalus::SHAPE_COLUMN));
+}
+
+constexpr double FIXED_NEARER = 0.97;
+
 } // namespace
 
-bool rift_sprite(RiftCamera const& camera, RiftObject const& object, RiftSprite& sprite)
+bool rift_sprite(RiftCamera const& camera, RiftObject const& object, RiftSprite& sprite,
+                 int view_height)
 {
-  constexpr double WINDOW_LINES = 48;
+  double const WINDOW_LINES = view_height / 2.0;
   constexpr double WINDOW_COLUMNS = 40;
 
   double const dx = object.x - camera.x;
@@ -322,6 +353,24 @@ bool rift_sprite(RiftCamera const& camera, RiftObject const& object, RiftSprite&
     return false;
   }
   double const ratio = (dx * c - dy * s) / depth;
+  if (is_of_fractalus(object)) {
+    double const scale = fixed_scale(object, std::hypot(dx, dy));
+    double const x = 48 * ratio / WINDOW_COLUMNS;
+    double const half_width =
+      48 * scale * fractalus::SHAPE_COLUMN * SHAPE_WIDTH / 2 / depth / WINDOW_COLUMNS;
+    double const line = camera.lines / CELL_HEIGHT / depth;
+    double const bottom =
+      (object.lines - camera.height) * line + camera.tilt + camera.roll * ratio;
+    sprite.left = static_cast<float>(x - half_width);
+    sprite.right = static_cast<float>(x + half_width);
+    sprite.bottom = static_cast<float>(bottom / WINDOW_LINES);
+    sprite.top = static_cast<float>(
+      (bottom + SHAPE_HEIGHT * scale * fractalus::SHAPE_ROW * line) / WINDOW_LINES);
+    sprite.z = static_cast<float>((FAR + NEAR) / (FAR - NEAR) -
+                                  2 * FAR * NEAR / (FAR - NEAR) / (depth * FIXED_NEARER));
+    sprite.depth = static_cast<float>(depth);
+    return true;
+  }
   Placement const place = place_object(camera, object, std::hypot(dx, dy), depth);
   double const lines = place.lines + camera.tilt + camera.roll * ratio;
   double const x = 48 * ratio / WINDOW_COLUMNS;
@@ -350,6 +399,22 @@ bool rift_model(RiftCamera const& camera, RiftObject const& object, double time,
     all_around ? distance : dx * std::sin(camera.heading) + dy * std::cos(camera.heading);
   if (depth < MIN_OBJECT_DEPTH) {
     return false;
+  }
+  if (is_of_fractalus(object)) {
+    double const scale = fixed_scale(object, distance);
+    double const angle = std::fmod(object.x * 2.399963 + object.y * 4.1, 2 * PI);
+    model.x = static_cast<float>(object.x);
+    model.y = static_cast<float>(object.y);
+    model.height = static_cast<float>(object.lines);
+    model.column = static_cast<float>(scale * fractalus::SHAPE_COLUMN);
+    model.row = static_cast<float>(scale * fractalus::SHAPE_ROW);
+    model.nearer =
+      static_cast<float>(2 * FAR * NEAR / (FAR - NEAR) * (1 / FIXED_NEARER - 1));
+    model.depth = static_cast<float>(depth);
+    model.lean_x = model.lean_y = 0;
+    model.right_x = static_cast<float>(std::sin(angle));
+    model.right_y = static_cast<float>(std::cos(angle));
+    return true;
   }
   // The same place for each heading of the camera, the picture is only like that
   // in the middle of the view
@@ -381,6 +446,8 @@ bool rift_model(RiftCamera const& camera, RiftObject const& object, double time,
     // There are pictures for both directions, so it is always seen from the front
     angle = std::atan2(dx, dy) + PI / 2;
     break;
+  default:
+    break;
   }
   model.right_x = static_cast<float>(std::sin(angle));
   model.right_y = static_cast<float>(std::cos(angle));
@@ -410,8 +477,12 @@ RiftView RiftMotion::update(RiftFrame const& frame, double time)
   return m_shown;
 }
 
-int rift_cell_height(uint8_t const* ram, int x, int y)
+int rift_cell_height(GameMemory memory, int x, int y)
 {
+  uint8_t const* const ram = memory.ram;
+  if (memory.is_fractalus()) {
+    return fractalus::cell_height(ram, x, y);
+  }
   uint8_t const value = ram[HEIGHT_TILE + ((x + 4 + 16 * (y + 4)) & 0xff)];
   bool mountain = true; // around the map
   if (x >= 64 && x < 128 && y >= -1 && y <= 46) {
@@ -434,11 +505,14 @@ constexpr GustWave GUSTS[] = {{0.25, 13, 0}, {0.15, 7.3, 1}, {0.1, 29, 2}};
 
 } // namespace
 
-double rift_wind_from(uint8_t const* ram)
+double rift_wind_from(GameMemory memory)
 {
+  bool const fractalus = memory.is_fractalus();
+  uint8_t const* const map = memory.ram + (fractalus ? fractalus::HEIGHTS : RIFT_MAP);
+  int const size = fractalus ? fractalus::HEIGHTS_SIZE : RIFT_MAP_SIZE;
   uint32_t hash = 2166136261;
-  for (int i = 0; i < RIFT_MAP_SIZE; ++i) {
-    hash = (hash ^ ram[RIFT_MAP + i]) * 16777619;
+  for (int i = 0; i < size; ++i) {
+    hash = (hash ^ map[i]) * 16777619;
   }
   return (hash >> 16) * 2 * PI / 65536;
 }
@@ -455,12 +529,12 @@ double rift_wind_travel(double time)
   return sum * SPEED;
 }
 
-RiftWind rift_wind(uint8_t const* ram, RiftCamera const& camera, double time)
+RiftWind rift_wind(GameMemory memory, RiftCamera const& camera, double time)
 {
   constexpr int REACH = 4;       // cells
   constexpr double DENSE = 0.35; // part of mountains that counts as all around
 
-  double const from = rift_wind_from(ram);
+  double const from = rift_wind_from(memory);
   double const from_x = std::sin(from);
   double const from_y = std::cos(from);
 
@@ -479,7 +553,7 @@ RiftWind rift_wind(uint8_t const* ram, RiftCamera const& camera, double time)
       double const weight = std::max(0.0, 1 - distance / REACH) / (1 + distance);
       double const facing =
         weight * std::max(0.0, (dx * from_x + dy * from_y) / std::max(distance, 0.5));
-      bool const mountain = rift_cell_height(ram, x, y) >= 0x80;
+      bool const mountain = rift_cell_height(memory, x, y) >= 0x80;
       all += weight;
       upwind += facing;
       all_mountains += mountain ? weight : 0;
@@ -499,36 +573,63 @@ RiftWind rift_wind(uint8_t const* ram, RiftCamera const& camera, double time)
   return wind;
 }
 
-bool Landscape::update(uint8_t const* ram)
+bool Landscape::update(GameMemory memory)
 {
-  std::vector<uint8_t> source;
+  uint8_t const* const ram = memory.ram;
+  std::vector<uint8_t> source{static_cast<uint8_t>(memory.game)};
   auto const add = [&](uint16_t addr, int size) {
     source.insert(source.end(), ram + addr, ram + addr + size);
   };
-  add(HEIGHT_TILE, 0x100);
-  add(RIFT_MAP, RIFT_MAP_SIZE);
-  add(HULK_LAST, 1 + 8 + 8);
-  add(HULK_EXISTS, 8);
+  if (memory.is_fractalus()) {
+    add(fractalus::HEIGHTS, fractalus::HEIGHTS_SIZE);
+  } else {
+    add(HEIGHT_TILE, 0x100);
+    add(RIFT_MAP, RIFT_MAP_SIZE);
+    add(HULK_LAST, 1 + 8 + 8);
+    add(HULK_EXISTS, 8);
+  }
   if (source == m_source) {
     return false;
   }
   m_source = std::move(source);
-  build(ram);
+  build(memory);
   build_slopes();
   return true;
+}
+
+double Landscape::height_at(double x, double y) const
+{
+  double const column = (x - min_x()) * DETAIL;
+  double const row = (y - min_y()) * DETAIL;
+  int const i = static_cast<int>(std::floor(column));
+  int const j = static_cast<int>(std::floor(row));
+  auto const at = [&](int cx, int cy) {
+    cx = m_periodic ? cx & (width() - 1) : std::clamp(cx, 0, width() - 1);
+    cy = m_periodic ? cy & (height() - 1) : std::clamp(cy, 0, height() - 1);
+    return static_cast<double>(m_heights[static_cast<size_t>(cy * width() + cx)]);
+  };
+  double const u = column - i;
+  double const v = row - j;
+  return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) +
+         (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
 }
 
 void Landscape::build_slopes()
 {
   constexpr int REACH = DETAIL / 2;
+  int const columns = width();
+  int const rows = this->height();
   auto const height = [&](int x, int y) {
-    return m_heights[static_cast<size_t>(std::clamp(y, 0, HEIGHT - 1)) * WIDTH +
-                     static_cast<size_t>(std::clamp(x, 0, WIDTH - 1))];
+    // Both are powers of two if the world repeats
+    x = m_periodic ? x & (columns - 1) : std::clamp(x, 0, columns - 1);
+    y = m_periodic ? y & (rows - 1) : std::clamp(y, 0, rows - 1);
+    return m_heights[static_cast<size_t>(y) * static_cast<size_t>(columns) +
+                     static_cast<size_t>(x)];
   };
   constexpr float SCALE = static_cast<float>(DETAIL / (2.0 * REACH * CELL_HEIGHT) / 4);
   m_slopes.resize(m_heights.size());
-  for (int y = 0; y < HEIGHT; ++y) {
-    for (int x = 0; x < WIDTH; ++x) {
+  for (int y = 0; y < rows; ++y) {
+    for (int x = 0; x < columns; ++x) {
       // Sobel filter
       float const sw = height(x - REACH, y - REACH);
       float const se = height(x + REACH, y - REACH);
@@ -536,29 +637,36 @@ void Landscape::build_slopes()
       float const ne = height(x + REACH, y + REACH);
       float const across = 2 * (height(x + REACH, y) - height(x - REACH, y));
       float const along = 2 * (height(x, y + REACH) - height(x, y - REACH));
-      m_slopes[static_cast<size_t>(y) * WIDTH + static_cast<size_t>(x)] = {
+      m_slopes[static_cast<size_t>(y) * static_cast<size_t>(columns) + static_cast<size_t>(x)] = {
         (se - sw + ne - nw + across) * SCALE, (nw - sw + ne - se + along) * SCALE};
     }
   }
 }
 
-void Landscape::build(uint8_t const* ram)
+void Landscape::build(GameMemory memory)
 {
-  constexpr int CELLS_X = CHUNKS_X * CHUNK;
-  constexpr int CELLS_Y = CHUNKS_Y * CHUNK;
-  constexpr int CORNERS_X = CELLS_X + 1;
-  constexpr int CORNERS_Y = CELLS_Y + 1;
+  uint8_t const* const ram = memory.ram;
+  m_periodic = memory.is_fractalus();
+  m_cells_x = m_periodic ? fractalus::WORLD_SIZE : CHUNKS_X * CHUNK;
+  m_cells_y = m_periodic ? fractalus::WORLD_SIZE : CHUNKS_Y * CHUNK;
+  int const CELLS_X = m_cells_x;
+  int const CELLS_Y = m_cells_y;
+  int const CORNERS_X = CELLS_X + 1;
+  int const CORNERS_Y = CELLS_Y + 1;
+  // The middle of an edge moves by a quarter of the edge's columns, in lines. That is
+  // 1/8 of the length, or 1/4 with the wider columns and larger heights of Fractalus.
+  float const amount = static_cast<float>(CELL_HEIGHT) / (m_periodic ? 4 : 8) / DETAIL;
 
-  std::vector<uint8_t> corners(static_cast<size_t>(CORNERS_X) * CORNERS_Y);
+  std::vector<uint8_t> corners(static_cast<size_t>(CORNERS_X * CORNERS_Y));
   auto const corner = [&](int x, int y) -> uint8_t& {
-    return corners[static_cast<size_t>(y) * CORNERS_X + static_cast<size_t>(x)];
+    return corners[static_cast<size_t>(y * CORNERS_X + x)];
   };
   for (int y = 0; y < CORNERS_Y; ++y) {
     for (int x = 0; x < CORNERS_X; ++x) {
-      corner(x, y) = static_cast<uint8_t>(rift_cell_height(ram, MIN_X + x, MIN_Y + y));
+      corner(x, y) = static_cast<uint8_t>(rift_cell_height(memory, min_x() + x, min_y() + y));
     }
   }
-  for (int i = 0; i <= std::min<int>(ram[HULK_LAST], 7); ++i) {
+  for (int i = 0; !m_periodic && i <= std::min<int>(ram[HULK_LAST], 7); ++i) {
     int const x = ram[HULK_X + i] - MIN_X;
     int const y = ram[HULK_Y + i] - MIN_Y;
     if (ram[HULK_EXISTS + i] && x >= 0 && x < CORNERS_X && y >= 0 && y < CORNERS_Y) {
@@ -568,11 +676,13 @@ void Landscape::build(uint8_t const* ram)
 
   auto const edge = [&](int x0, int y0, int x1, int y1) {
     EdgeOffsets offsets{};
-    split_edge(offsets, 0, DETAIL, corner(x0, y0), corner(x1, y1));
+    split_edge(offsets, 0, DETAIL, corner(x0, y0), corner(x1, y1), amount);
     return offsets;
   };
 
-  m_heights.assign(static_cast<size_t>(WIDTH) * HEIGHT, 0);
+  int const columns = width();
+  int const rows = height();
+  m_heights.assign(static_cast<size_t>(columns * rows), 0);
   for (int y = 0; y < CELLS_Y; ++y) {
     for (int x = 0; x < CELLS_X; ++x) {
       EdgeOffsets const south = edge(x, y, x + 1, y);
@@ -596,8 +706,11 @@ void Landscape::build(uint8_t const* ram)
           float const du = std::min(u, 1 - u);
           float const dv = std::min(v, 1 - v);
           float const offset = du + dv > 0 ? (along_x * du + along_y * dv) / (du + dv) : 0;
-          m_heights[static_cast<size_t>(y * DETAIL + j) * WIDTH +
-                    static_cast<size_t>(x * DETAIL + i)] = flat + offset;
+          int const column = x * DETAIL + i;
+          int const row = y * DETAIL + j;
+          if (column < columns && row < rows) {
+            m_heights[static_cast<size_t>(row * columns + column)] = flat + offset;
+          }
         }
       }
     }

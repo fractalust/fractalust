@@ -26,14 +26,16 @@
 namespace {
 
 constexpr char USAGE[] =
-  "Usage: koronis-headless ROM_DIR DISK.d64 SAVE_DIR [COMMAND]...\n"
+  "Usage: koronis-headless ROM_DIR IMAGE SAVE_DIR [COMMAND]...\n"
+  "\n"
+  "IMAGE is Koronis Rift or Rescue on Fractalus!, as .d64, .t64 or .zip\n"
   "\n"
   "Commands, times are emulated seconds:\n"
   "  skip-intro      Answer the crack intro and trainer pages\n"
   "  run:SECONDS     Run\n"
   "  until:HEX       Run until the code at this address is reached\n"
   "  key:HEX         Press and release a key\n"
-  "  joy:HEX         Hold joystick 1, 1=up 2=down 4=left 8=right 10=fire\n"
+  "  joy:HEX         Hold the joystick, 1=up 2=down 4=left 8=right 10=fire\n"
   "  pad:LX,LY,RX,RY[,BUTTONS]  Hold a gamepad, sticks from -1 to 1. Buttons are\n"
   "                  the letters u d l r (D-pad) a (fire) x (action)\n"
   "  shot:FILE.ppm   Write a screenshot\n"
@@ -69,6 +71,9 @@ constexpr char USAGE[] =
   "                  FILE it is one of vr:0,0,64\n"
   "  padtype:TYPE    Gamepad that the menu explains, a name of SDL like ps5\n"
   "  ram:FILE        Write the 64 KiB RAM\n"
+  "  poke:ADDR:HEX   Change the RAM\n"
+  "  pixels:FILE     Write a byte for each pixel: color, and sprite + 1 in the high nibble\n"
+  "  save:FILE, load:FILE  Write or continue a state of the whole machine\n"
   "  trace:SECONDS:FILE  Run and record the executed code, see trace.hpp\n"
   "  colors:N        Fail unless the screen has at least N colors\n";
 
@@ -291,6 +296,12 @@ void use_menu(Machine& machine, std::string const& save_dir, std::string const& 
   machine.set_reverse(g_settings.reverse);
 }
 
+void press(Machine& machine, uint8_t joystick)
+{
+  bool const port2 = info(machine.game()).port2;
+  machine.joystick(port2 ? 0 : joystick, port2 ? joystick : 0);
+}
+
 void execute(Machine& machine, std::string const& save_dir, std::string const& command)
 {
   auto const colon = command.find(':');
@@ -308,7 +319,7 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
   } else if (verb == "key") {
     machine.tap_key(std::stoi(arg, nullptr, 16));
   } else if (verb == "joy") {
-    machine.joystick(static_cast<uint8_t>(std::stoi(arg, nullptr, 16)), 0);
+    press(machine, static_cast<uint8_t>(std::stoi(arg, nullptr, 16)));
   } else if (verb == "pad") {
     PadState pad;
     std::array<char, 16> buttons{};
@@ -324,7 +335,7 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
     pad.right = has('r');
     pad.fire = has('a');
     pad.action = has('x');
-    machine.joystick(machine.set_pad(pad), 0);
+    press(machine, machine.set_pad(pad));
   } else if (verb == "shot") {
     write_ppm(machine, arg);
   } else if (verb == "trace") {
@@ -441,6 +452,29 @@ void execute(Machine& machine, std::string const& save_dir, std::string const& c
   } else if (verb == "ram") {
     std::ofstream(arg, std::ios::binary)
       .write(reinterpret_cast<char const*>(machine.sys().ram), sizeof(machine.sys().ram));
+  } else if (verb == "poke") {
+    size_t used = 0;
+    int addr = std::stoi(arg, &used, 16);
+    for (size_t i = used + 1; i + 1 < arg.size(); i += 2) {
+      machine.poke(static_cast<uint16_t>(addr++),
+                   static_cast<uint8_t>(std::stoi(arg.substr(i, 2), nullptr, 16)));
+    }
+  } else if (verb == "pixels") {
+    std::vector<uint8_t> pixels;
+    machine.render_indexed(pixels);
+    std::ofstream(arg, std::ios::binary)
+      .write(reinterpret_cast<char const*>(pixels.data()),
+             static_cast<std::streamsize>(pixels.size()));
+  } else if (verb == "save") {
+    Bytes const state = machine.save_state();
+    std::ofstream out(arg, std::ios::binary);
+    out.write(reinterpret_cast<char const*>(state.data()),
+              static_cast<std::streamsize>(state.size()));
+    if (!out.flush()) {
+      throw std::runtime_error("cannot write " + arg);
+    }
+  } else if (verb == "load") {
+    machine.load_state(read_file(arg));
   } else if (verb == "colors") {
     size_t const colors = count_colors(machine);
     if (colors < std::stoul(arg)) {
@@ -462,7 +496,7 @@ try {
   Ambience ambience(SAMPLE_RATE);
   std::vector<float> mixed;
   Machine* playing = nullptr;
-  Machine machine(Roms::load(argv[1]), Drive(D64(read_file(argv[2])), argv[3]), SAMPLE_RATE,
+  Machine machine(Roms::load(argv[1]), Drive(load_medium(argv[2]), argv[3]), SAMPLE_RATE,
                   [&](float const* samples, int count) {
                     if (g_recording && playing) {
                       ambience.follow(*playing, g_settings.music, g_settings.atmosphere);
@@ -472,7 +506,7 @@ try {
                   });
   playing = &machine;
   machine.set_verbose(true);
-  machine.autostart("KORONIS RIFT+");
+  machine.autostart();
   for (int i = 4; i < argc; ++i) {
     execute(machine, argv[3], argv[i]);
   }

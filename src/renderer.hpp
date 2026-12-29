@@ -111,6 +111,12 @@ public:
 private:
   using Matrix = std::array<float, 16>;
 
+  /** Those of the window of Fractalus are sprites in the picture */
+  enum class Struts { NONE, VISIBLE, ONLY };
+
+  /** How long a unit up is on the screen, compared to one to the side */
+  float height_scale() const { return static_cast<float>(m_view.lines) / 192; }
+
   /** Areas are x, y, width, height in the picture */
   using Area = std::array<int, 4>;
 
@@ -173,19 +179,24 @@ private:
   /** Corners are left, bottom, right, top in the space of the matrix */
   void draw_picture(Area const& area, Matrix const& matrix, std::array<float, 4> const& corners);
   void draw_overlay(Machine const& machine, RiftCamera const& camera, Matrix const& matrix,
-                    std::array<float, 4> const& corners);
-  void update_mesh(uint8_t const* ram);
+                    std::array<float, 4> const& corners, Struts struts);
+  void update_mesh(GameMemory memory);
+  /** The view to draw. Never from below the surface, where the ship can be after a
+      landing: the game draws only the outlines of cells and fills what is below. */
+  RiftView above_ground(Machine const& machine, RiftView view);
   /** Make the photo of the rift, if it is a different one */
   void update_photo(Machine const& machine);
   /** Corners are those of the whole photo */
   void draw_minimap(Machine const& machine, RiftView const& view, Matrix const& matrix,
                     std::array<float, 4> const& corners);
-  void update_shapes(uint8_t const* ram);
+  void update_shapes(GameMemory memory);
   void update_models();
   void init_cockpit();
   void draw_cockpit_3d(Machine const& machine, RiftView const& view, double time,
                        vr::Eye const& eye, bool shutters);
 
+  Game m_game = Game::KORONIS_RIFT; // of the current picture
+  ViewWindow m_view = view_window(Game::KORONIS_RIFT);
   unsigned m_picture_program = 0;
   unsigned m_landscape_program = 0;
   unsigned m_object_program = 0;

@@ -17,7 +17,7 @@ constexpr int SHAPE_HEIGHT = 42; // lines
 using Shape = std::array<uint8_t, SHAPE_WIDTH * SHAPE_HEIGHT>;
 
 /** Unpack a shape, the rest is transparent if the data is broken */
-Shape read_shape(uint8_t const* ram, int number);
+Shape read_shape(uint8_t const* ram, int number); // of Koronis Rift
 
 constexpr int SHAPE_SCALE_X = 16;
 constexpr int SHAPE_SCALE_Y = 8;

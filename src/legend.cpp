@@ -36,8 +36,22 @@ bool read_icons(uint8_t const* ram, Icons& icons)
   return true;
 }
 
-std::vector<LegendEntry> const& systems_legend()
+std::vector<LegendEntry> const& systems_legend(Game game)
 {
+  static std::vector<LegendEntry> const fractalus = {
+    {{}, "INSTRUMENTS"},
+    {{}, "Top: messages, score, compass"},
+    {{}, "Yellow bar: space beside the wings"},
+    {{}, "AH horizon, A altitude: red is the ground, light blue the ship above it"},
+    {{}, "Scope: enemies and downed pilots ahead. Its lights go on while a gun locks on"},
+    {{}, "E energy: refilled by pilots and the mother ship"},
+    {{}, "LR scanner: a dot is a downed pilot, turn until it is at the top"},
+    {{}, "R range to that pilot, E destroyed enemies, P pilots still to rescue"},
+    {{}, "Lights left: thrust, and too low. Right: shields, mother ship, airlock"},
+  };
+  if (game == Game::FRACTALUS) {
+    return fractalus;
+  }
   static std::vector<LegendEntry> const legend = {
     {{}, "SYSTEMS"},
     {{0}, "Laser, best against a shield of a very different color"},
@@ -58,8 +72,25 @@ std::vector<LegendEntry> const& systems_legend()
   return legend;
 }
 
-std::vector<LegendEntry> const& races_legend()
+std::vector<LegendEntry> const& races_legend(Game game)
 {
+  static std::vector<LegendEntry> const fractalus = {
+    {{}, "RESCUE A PILOT"},
+    {{}, "1 Follow the scanner until R is 0 or 1, fly slow and low"},
+    {{}, "2 L: land"},
+    {{}, "3 S: systems off, or the pilot cannot come near"},
+    {{}, "4 A: open the airlock after a knock. Not for green helmets, those are Jaggi!"},
+    {{}, "5 S: systems on, then thrust"},
+    {{}, "With enough pilots, B: boosters back to the mother ship"},
+    {{}, "KEYS"},
+    {{}, ", and . thrust"},
+    {{}, "L land, S systems, A airlock, B boosters"},
+    {{}, "Space pause"},
+    {{}, "Title: F3 F5 level, fire launches, F7 demo"},
+  };
+  if (game == Game::FRACTALUS) {
+    return fractalus;
+  }
   static std::vector<LegendEntry> const legend = {
     {{}, "ANCIENT RACES"},
     {{race(0)}, "Standard equipment of the rover"},

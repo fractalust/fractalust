@@ -53,7 +53,8 @@ std::string Menu::title() const
   case Page::GRAPHICS: return "GRAPHICS";
   case Page::SOUND: return "SOUND";
   case Page::HEADSET: return "HEADSET";
-  case Page::SYMBOLS: return "SYMBOLS";
+  case Page::SYMBOLS:
+    return m_machine.game() == Game::FRACTALUS ? "INSTRUMENTS" : "SYMBOLS";
   case Page::QUIT: return "QUIT THE GAME?";
   }
   return {};
@@ -75,19 +76,22 @@ std::vector<Menu::Item> Menu::make_items(Page page)
   };
 
   Settings& s = m_settings;
+  bool const fractalus = m_machine.game() == Game::FRACTALUS;
   switch (page) {
   case Page::MAIN: {
     std::vector<Item> items = {{"Resume", {}, {}},
                                link("Save...", Page::SAVE),
-                               link("Load...", Page::LOAD),
-                               link("Controls...", Page::CONTROLS),
-                               link("Display...", Page::DISPLAY),
-                               link("Graphics...", Page::GRAPHICS),
-                               link("Sound...", Page::SOUND)};
+                               link("Load...", Page::LOAD)};
+    if (!fractalus) {
+      items.push_back(link("Controls...", Page::CONTROLS));
+    }
+    items.push_back(link("Display...", Page::DISPLAY));
+    items.push_back(link("Graphics...", Page::GRAPHICS));
+    items.push_back(link("Sound...", Page::SOUND));
     if (m_vr) {
       items.push_back(link("Headset...", Page::HEADSET));
     }
-    items.push_back(link("Symbols...", Page::SYMBOLS));
+    items.push_back(link(fractalus ? "Instruments..." : "Symbols...", Page::SYMBOLS));
     items.push_back(link("Quit...", Page::QUIT));
     return items;
   }
@@ -118,6 +122,9 @@ std::vector<Menu::Item> Menu::make_items(Page page)
   case Page::SOUND:
     return {toggle("Music", s.music), toggle("Atmosphere", s.atmosphere)};
   case Page::HEADSET:
+    if (fractalus) { // aims with the ship
+      return {choice("Around cockpit", s.black_surroundings, "Planet", "Black")};
+    }
     return {choice("Around cockpit", s.black_surroundings, "Rift", "Black"),
             choice("Aim", s.head_aim, "Joystick", "Head")};
   case Page::SAVE:

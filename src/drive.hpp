@@ -2,14 +2,27 @@
 
 #pragma once
 
+#include <variant>
+
 #include "d64.hpp"
+#include "game.hpp"
+#include "t64.hpp"
+
+/** Disk or tape */
+using Medium = std::variant<D64, T64>;
+
+/** Read a .d64 or .t64 image, also from a .zip archive */
+Medium load_medium(std::filesystem::path const& path);
 
 /** File level replacement for the 1541. The disk image is never modified,
     saved files go to a host directory and shadow those on the disk. */
 class Drive
 {
 public:
-  Drive(D64 disk, std::filesystem::path save_dir);
+  Drive(Medium medium, std::filesystem::path save_dir);
+
+  /** The game on the medium, Koronis Rift if it is unknown */
+  Game game() const;
 
   bool open(std::string_view name);
   void close();
@@ -41,7 +54,7 @@ public:
 private:
   std::filesystem::path save_path(std::string_view name) const;
 
-  D64 m_disk;
+  Medium m_medium;
   std::filesystem::path m_save_dir;
   Bytes m_file;
   size_t m_pos = 0;

@@ -11,6 +11,8 @@
 #include <string_view>
 #include <vector>
 
+#include "game.hpp"
+
 constexpr int SYSTEM_ICONS = 13;
 constexpr int RACE_ICONS = 32;
 constexpr int ICON_COUNT = SYSTEM_ICONS + RACE_ICONS;
@@ -28,8 +30,9 @@ struct LegendEntry
   std::string_view text;  // a heading if there are no icons
 };
 
-std::vector<LegendEntry> const& systems_legend();
-std::vector<LegendEntry> const& races_legend();
+// Left and right part. For Fractalus these are the instruments, and how to play.
+std::vector<LegendEntry> const& systems_legend(Game game = Game::KORONIS_RIFT);
+std::vector<LegendEntry> const& races_legend(Game game = Game::KORONIS_RIFT);
 
 /** Break into lines of at most width characters */
 std::vector<std::string> wrap_text(std::string_view text, int width);

@@ -1,0 +1,52 @@
+; SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+; Symbols of Rescue on Fractalus! for tools/disasm.py: ADDR NAME [; COMMENT]
+
+; Main loop
+1bce frame_begin
+1c1b frame_done
+1ceb frame_done_2
+37d6 show_frame
+2a87 set_camera
+8900 transform_terrain
+2171 trace_edges ; and objects
+303e fill_view
+26ec draw_beam
+3db2 fly ; in the interrupt
+e892 draw_pilot
+c777 draw_alien
+
+; Data
+0012 back_buffer
+0022 thrust
+0025 roll
+0028 pitch
+002b speed
+0031 altitude
+003b pilot_state ; 3 running, 4 at the airlock
+003d pilot_x
+003e pilot_y
+003f flash
+0048 flight_mode ; 2 flying
+0050 pilot_size
+005e saucer_distance ; negative: none
+0068 level
+0074 lock_on
+0087 camera_x
+0089 camera_y
+008b camera_height
+00a0 camera_sin
+00a2 camera_cos
+00a4 tilt_slope
+00a6 tilt_center
+00c7 scene ; 0 over the planet
+00d5 joystick ; 0 is pressed
+00d7 normal_ground_color
+00d8 normal_sky_color
+00dc ground_color
+0200 height_map
+0400 cell_content
+0996 heading
+0998 ship_x
+099a ship_y
+8c81 shape_gun
+8d79 shape_wreck

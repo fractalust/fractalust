@@ -12,7 +12,8 @@ are moved lines in the game, and a shear here. Because of that a picture with
 the angles of the cockpit window is the same as that of `rift_matrix()`, which
 `tests/test_vr.cpp` checks.
 
-- A cell is 32 m, the eyes are then 2 m above the ground. This is only a choice
+- A cell is 32 m, or 200 m in Rescue on Fractalus!, the eyes are then 2 m above the
+  ground in the rover. This is only a choice
   for the depth impression and head movement, the game has no such unit.
 - The cockpit is 0.8 m away, other screens are 2 m away and smaller.
 - Crosshair, shots and debris come from the original picture and are at infinity.

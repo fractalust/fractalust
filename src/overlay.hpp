@@ -78,6 +78,7 @@ private:
   unsigned m_target = 0; // for draw_texture()
   unsigned m_framebuffer = 0;
   PadLabels m_pad_labels;
+  Game m_game = Game::KORONIS_RIFT;
   std::optional<Icons> m_icons;
   bool m_texture_has_icons = false;
   bool m_texture_ready = false;

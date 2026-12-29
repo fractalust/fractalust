@@ -9,6 +9,7 @@
 
 #include "chips.h"
 #include "drive.hpp"
+#include "fractalus_controls.hpp"
 #include "rift.hpp"
 #include "rift_controls.hpp"
 #include "trace.hpp"
@@ -34,8 +35,10 @@ public:
   Machine(Machine const&) = delete;
   Machine& operator=(Machine const&) = delete;
 
-  /** Boot to BASIC, then load and RUN the given program */
-  void autostart(std::string_view name);
+  Game game() const { return m_game; }
+
+  /** Boot to BASIC, then load and RUN the game */
+  void autostart();
 
   void run(double seconds);
 
@@ -48,7 +51,11 @@ public:
   /** What the visible picture of a rift shows, serial 0 if there was none yet */
   RiftFrame const& rift_frame() const { return m_rift; }
 
-  /** The visible picture shows a rift */
+  /** C64 colors of the landscape in the visible picture */
+  uint8_t ground_color() const;
+  uint8_t ridge_color() const;
+
+  /** The visible picture shows a rift, or the planet of Fractalus */
   bool in_rift() const;
 
   /** Run until the instruction at addr in RAM is about to be executed, false
@@ -61,10 +68,12 @@ public:
   void joystick(uint8_t port1, uint8_t port2) { c64_joystick(m_sys.get(), port1, port2); }
 
   /** Set the gamepad, returns what it presses on the joystick */
-  uint8_t set_pad(PadState const& pad) { return m_controls.set_pad(pad, m_sys->ram); }
+  uint8_t set_pad(PadState const& pad);
 
   /** Steer with the joystick again */
   void release_pad() { m_controls.release(); }
+  /** Lets go of the keys that the gamepad holds down, before the game stops */
+  void release_pad_keys();
 
   /** Current headset input, independent of saved gamepad state */
   void set_head_aim(std::optional<RiftAim> aim) { m_head_aim = aim; }
@@ -86,6 +95,11 @@ public:
   static constexpr size_t STATE_HEADER_SIZE = 32;
   static std::optional<int> state_rift(Bytes const& header);
 
+  /** The game a state belongs to, if state_rift() has a value */
+  static Game state_game(Bytes const& header);
+
+  GameMemory memory() const { return {m_sys->ram, m_game}; }
+
   int width() const;
   int height() const;
   /** Current picture as width * height palette indices, with the number of the
@@ -98,6 +112,9 @@ public:
   /** Current picture as width * height RGBA bytes */
   void render(std::vector<uint32_t>& pixels) const;
 
+  /** Change a byte of the RAM, for tests */
+  void poke(uint16_t addr, uint8_t value) { m_sys->ram[addr] = value; }
+
   c64_t const& sys() const { return *m_sys; }
 
   /** Start recording into trace, nullptr to stop */
@@ -108,15 +125,19 @@ public:
 
 private:
   static void on_tick(void* user_data, uint64_t pins);
+  void on_rift_instruction(uint16_t addr);
   static void on_audio(float const* samples, int count, void* user_data);
   void handle_trap();
   std::string file_name() const;
 
   Drive m_drive;
+  Game m_game;
   AudioCallback m_audio;
   std::unique_ptr<c64_t> m_sys;
   Trace* m_trace = nullptr;
   RiftControls m_controls;
+  FractalusControls m_fractalus_controls;
+  std::vector<int> m_pad_keys; // held down by the gamepad
   std::optional<RiftAim> m_head_aim;
   bool m_reverse = false;
   RiftFrame m_rift;

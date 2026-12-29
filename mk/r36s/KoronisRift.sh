@@ -31,7 +31,7 @@ fi
 
 DISK="$GAMEDIR/KORONISR.D64"
 if [ ! -f "$DISK" ]; then
-  for candidate in "$GAMEDIR"/*.d64 "$GAMEDIR"/*.D64; do
+  for candidate in "$GAMEDIR"/*.d64 "$GAMEDIR"/*.D64 "$GAMEDIR"/*.t64 "$GAMEDIR"/*.T64; do
     if [ -f "$candidate" ]; then
       DISK="$candidate"
       break

@@ -197,5 +197,40 @@ int main()
   CHECK(s.throttle < -0.9f && s.attack && s.headlight && s.firing);
   CHECK(s.stick_x > 0.95f && s.stick_y > 0.95f);
 
+  // The fighter
+  CockpitMesh const valkyrie = build_cockpit(Game::FRACTALUS);
+  for (auto const* part : {&valkyrie.solid, &valkyrie.glass, &valkyrie.shutters, &valkyrie.stick,
+                           &valkyrie.throttle}) {
+    CHECK(!part->empty() && part->size() % 3 == 0 && check_solid(*part));
+  }
+  CHECK(count_leaks(valkyrie) == 0);
+  constexpr ViewWindow VIEW = view_window(Game::FRACTALUS);
+  int lamps = 0;
+  CHECK(valkyrie.screens.size() == (11 + 2 + 16 + 3 + 1) * 6);
+  for (size_t i = 0; i < valkyrie.screens.size(); ++i) {
+    CockpitScreenVertex const& v = valkyrie.screens[i];
+    lamps += v.kind == 7;
+    CHECK(v.area_x >= VIEW.x && v.area_x + v.area_w <= static_cast<float>(VIEW.x + VIEW.width));
+    CHECK(v.area_y >= 36 && v.area_y + v.area_h <= 236);
+    CHECK(v.area_y + v.area_h <= static_cast<float>(VIEW.y) ||
+          v.area_y >= static_cast<float>(VIEW.bottom()));
+    double const tx = v.x / (-v.z);
+    double const ty = v.y / (-v.z);
+    CHECK(v.z < -0.5f && std::abs(ty) > VIEW.height / 2.0 / RIFT_FOCAL_LENGTH);
+    for (vr::Eye const& eye : eyes) {
+      CHECK(tx >= eye.left && tx <= eye.right && ty >= eye.bottom && ty <= eye.top);
+    }
+  }
+  CHECK(lamps == 19 * 6);
+
+  ram.fill(0);
+  ram[0xd5] = 0x0f; // fire
+  ram[0x26] = 5;
+  ram[0x29] = 0xf4;
+  ram[0x22] = 0xff;
+  ram[0x5e] = 0xff; // no saucer
+  s = read_cockpit_state({ram.data(), Game::FRACTALUS}, false);
+  CHECK(s.stick_x == 1 && s.stick_y == -1 && s.throttle == 1 && s.firing && !s.attack);
+
   return EXIT_SUCCESS;
 }

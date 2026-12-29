@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
 
-// Full 3D cockpit interior of the Scavenger Mk IV Modular Planetary Surface Rover.
+// Full 3D cockpit interiors: of the Scavenger Mk IV Modular Planetary Surface Rover, and
+// of the Valkyrie fighter for Rescue on Fractalus!
 // All coordinates are in seat space (metres: +X right, +Y up, -Z forward).
 
 #pragma once
@@ -9,6 +10,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "rift.hpp"
 #include "vr_math.hpp"
 
 struct CockpitVertex
@@ -27,7 +29,8 @@ struct CockpitScreenVertex
   float x, y, z;
   float u, v;                          // 0..1 within the C64 pixel rect (v=0 top, v=1 bottom)
   float area_x, area_y, area_w, area_h; // C64 picture coordinates
-  float kind;                          // 0=CRT monitor, 1=message LCD, 2=module icon, 3=indicator LED
+  float kind;                          // 0=CRT monitor, 1=message LCD, 2=module icon, 3=indicator LED,
+                                       // 4=round, 5=dark panel, 6=as it is, 7=lamp, only yellow is on
 };
 
 struct CockpitMesh
@@ -54,9 +57,14 @@ struct CockpitState
   bool firing = false;
 };
 
-CockpitMesh build_cockpit();
+CockpitMesh build_cockpit(); // of the rover
+CockpitMesh build_valkyrie_cockpit();
+CockpitMesh build_cockpit(Game game);
 
-CockpitState read_cockpit_state(uint8_t const* ram, bool headlight);
+/** For the RAM of Rescue on Fractalus! */
+CockpitState read_valkyrie_state(uint8_t const* ram, bool headlight);
+
+CockpitState read_cockpit_state(GameMemory memory, bool headlight);
 
 /** Seat-space perspective for a desktop window in 3D cockpit mode. Aligns the
     front windshield opening with the game's projection while keeping all six

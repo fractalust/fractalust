@@ -63,6 +63,7 @@ let
       "-DCMAKE_BUILD_TYPE=Release"
       "-DBUILD_TESTING=OFF"
       "-DFRACTALUST_OPENXR=ON"
+      "-DPROJECT_VERSION_FULL=${version}"
       "-DOpenXR_DIR=${openxrLoader}/cmake"
       "-DSDL3_DIR=${sdl3.dev}/lib/cmake/SDL3"
     ];

@@ -8,21 +8,31 @@
   outputs = { self, nixpkgs }:
     let
       forLinux = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ];
-      version = "0.1.0";
+
+      # VERSION is the only place where the version is written. "-dev" gains
+      # .<revCount>+g<rev>, with revCount 0 in a shallow clone.
+      versionBase = nixpkgs.lib.fileContents ./VERSION;
+      version =
+        if nixpkgs.lib.hasInfix "-dev" versionBase
+        then "${versionBase}.${toString (self.revCount or 0)}+g${self.shortRev or self.dirtyShortRev or "dirty"}"
+        else versionBase;
 
       # SteamVR's OpenXR runtime loads these by name and does not know the Nix
       # store, see preload_libraries() in src/vr.cpp
       openxrLibraryPath = pkgs: pkgs.lib.makeLibraryPath [
         pkgs.libuuid pkgs.libglvnd pkgs.vulkan-loader
       ];
-    in {
-      packages = forLinux (system:
+
+      # The builds for other systems and the website, nix/*.nix
+      buildsFor = system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
           source = pkgs.lib.fileset.toSource {
             root = ./.;
-            fileset = pkgs.lib.fileset.unions [ ./CMakeLists.txt ./src ./tests ./third_party ./mk ];
+            fileset = pkgs.lib.fileset.unions [ ./CMakeLists.txt ./VERSION ./src ./tests ./third_party ./mk ];
           };
+        in rec {
+          inherit pkgs source;
           win = import ./nix/windows.nix { inherit pkgs version source; };
           wasm = import ./nix/wasm.nix {
             inherit pkgs version source;
@@ -30,6 +40,19 @@
             sdlVersion = pkgs.sdl3.version;
           };
           r36s = import ./nix/r36s.nix { inherit pkgs version source; };
+          site = import ./nix/site.nix {
+            inherit pkgs self version;
+            packages = {
+              fractalust-win64-zip = win.win64Zip;
+              fractalust-r36s-portmaster-zip = r36s.portmasterZip;
+              fractalust-wasm = wasm.fractalustWasm;
+            };
+          };
+        };
+    in {
+      packages = forLinux (system:
+        let
+          inherit (buildsFor system) pkgs source win wasm r36s site;
         in {
           default = self.packages.${system}.fractalust;
 
@@ -40,6 +63,7 @@
             src = source;
             nativeBuildInputs = [ pkgs.cmake pkgs.ninja ];
             buildInputs = [ pkgs.sdl3 pkgs.openxr-loader pkgs.libglvnd ];
+            cmakeFlags = [ "-DPROJECT_VERSION_FULL=${version}" ];
             doCheck = true;
             postFixup = ''
               patchelf --add-rpath ${openxrLibraryPath pkgs} $out/bin/fractalust
@@ -65,25 +89,15 @@
           fractalust-r36s = r36s.r36s;
           fractalust-r36s-portmaster = r36s.portmaster;
           fractalust-r36s-portmaster-zip = r36s.portmasterZip;
-        });
+        } // site.packages);
 
       apps = forLinux (system:
         let
-          pkgs = nixpkgs.legacyPackages.${system};
-          source = pkgs.lib.fileset.toSource {
-            root = ./.;
-            fileset = pkgs.lib.fileset.unions [ ./CMakeLists.txt ./src ./tests ./third_party ./mk ];
-          };
-          win = import ./nix/windows.nix { inherit pkgs version source; };
-          wasm = import ./nix/wasm.nix {
-            inherit pkgs version source;
-            sdlSrc = pkgs.sdl3.src;
-            sdlVersion = pkgs.sdl3.version;
-          };
+          inherit (buildsFor system) win wasm site;
         in {
           fractalust-win64 = win.win64App;
           fractalust-wasm = wasm.serveApp;
-        });
+        } // site.apps);
 
       devShells = forLinux (system:
         let

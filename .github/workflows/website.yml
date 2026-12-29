@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+#
+# Page-only edits (website/): redeploy https://fractalust.github.io without
+# rebuilding any download. That repo's workflow runs
+# `nix run github:fractalust/fractalust#site-from-release`, so it uses this push's
+# website/ and the builds already on the `continuous` release.
+# Pushes that also touch code run artifacts.yml, which triggers it per target.
+
+name: website
+
+on:
+  push:
+    branches: [master]
+    paths: ["website/**"]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Redeploy the website
+        env:
+          GH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::SITE_DISPATCH_TOKEN not set; the website updates when a build is published, or nightly."
+            exit 0
+          fi
+          gh workflow run pages.yml -R fractalust/fractalust.github.io --ref master

@@ -19,6 +19,8 @@ there is no 1541 emulation and no loading time.
 
 ## Running
 
+Builds for Windows, the R36S and the browser are on <https://fractalust.github.io/>.
+
 You need an image of the game, which is not included: a `.d64`, a `.t64` or a `.zip` with
 one of them. The game is detected from it. The supported Koronis Rift is the Remember
 release (`KORONISR.D64`, main program `KORONIS RIFT+`).
@@ -383,6 +385,18 @@ left out if the window is too small.
     cmake -B build -G Ninja && cmake --build build && ctest --test-dir build
 
 OpenXR is used if CMake finds its loader, `-DFRACTALUST_OPENXR=OFF` turns it off.
+
+The other systems are built with Nix:
+
+    nix build .#fractalust-win64-zip            # Windows
+    nix build .#fractalust-r36s-portmaster-zip  # R36S, for PortMaster
+    nix run .#fractalust-wasm                   # serve the web page locally
+    nix run .#site-serve                        # the whole website, from this tree
+
+GitHub Actions builds each of them on every push to `master`, and replaces its files on the
+release `continuous` if that was successful. The website has its sources in `website/`, the
+repository `fractalust.github.io` only deploys it. The version is in `VERSION`, Nix adds
+the number of commits and the revision to a `-dev` version.
 
 ## Development
 

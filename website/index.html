@@ -1,0 +1,171 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com> -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fractalust</title>
+<meta name="description" content="Fractalust runs the Commodore 64 games Koronis Rift, Rescue on Fractalus! and The Eidolon with new OpenGL graphics and VR support, on Windows, Linux, R36S handhelds and in the browser. Bring your own disk images.">
+<style>
+:root {
+  --paper: #101218;
+  --ink: #d5dce8;
+  --muted: #8d97ab;
+  --rule: #2d354a;
+  --accent: #e0a458;
+  --wash: #1a1e29;
+  --link: #9db4ff;
+  --ridge: #7a4a3a;
+}
+* { box-sizing: border-box; }
+html { font-size: 18px; }
+body {
+  margin: 0;
+  background:
+    linear-gradient(180deg, var(--ridge) 0 8px, transparent 8px),
+    var(--paper);
+  color: var(--ink);
+  font-family: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  line-height: 1.55;
+}
+a { color: var(--link); text-underline-offset: .15em; }
+a:hover { color: var(--accent); }
+.page { max-width: 42rem; margin: 0 auto; padding: 0 1.2rem 4rem; }
+header {
+  display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+  padding: 1.4rem 0 .8rem;
+  border-bottom: 1px solid var(--rule);
+  letter-spacing: .12em; text-transform: uppercase;
+  font-size: .75rem; color: var(--muted);
+}
+header a { color: inherit; text-decoration: none; }
+header a:hover { color: var(--accent); }
+header nav { display: flex; gap: 1.1rem; }
+h1 {
+  font-size: 2.6rem; line-height: 1.05; letter-spacing: -.02em;
+  margin: 2.2rem 0 .4rem; font-weight: 650;
+}
+.lede { font-size: 1.2rem; margin: 0 0 1.2rem; }
+h2 { font-size: 1.35rem; margin: 2.4rem 0 .6rem; font-weight: 650; }
+p { margin: 0 0 1rem; }
+.ver { color: var(--muted); font-size: .9rem; }
+code, kbd, .rev {
+  font-family: "SF Mono", "DejaVu Sans Mono", ui-monospace, Consolas, monospace;
+  font-size: .85em;
+}
+.dl { list-style: none; margin: 1.2rem 0; padding: 0; }
+.dl li { border-top: 1px solid var(--rule); }
+.dl li:last-child { border-bottom: 1px solid var(--rule); }
+.dl a.row {
+  display: flex; align-items: baseline; gap: .6rem; padding: .75rem .2rem;
+  text-decoration: none; color: var(--ink);
+}
+.dl a.row:hover { background: var(--wash); }
+.dl .name { font-weight: 650; }
+.dl .lead { flex: 1; border-bottom: 2px dotted var(--rule); transform: translateY(-.3em); min-width: 1rem; }
+.dl .what { color: var(--accent); letter-spacing: .04em; text-transform: uppercase; font-size: .8rem; }
+.dl .rev { color: var(--muted); font-size: .72rem; }
+table { border-collapse: collapse; width: 100%; margin: 0 0 1rem; }
+th, td { text-align: left; vertical-align: top; padding: .4rem .8rem .4rem 0; border-bottom: 1px solid var(--rule); }
+th { font-weight: 650; }
+details { border-left: 3px solid var(--rule); padding: .1rem 0 .1rem 1rem; margin: 0 0 1rem; }
+details[open] { border-color: var(--accent); }
+summary { cursor: pointer; }
+pre {
+  background: var(--wash); padding: .8rem 1rem; overflow-x: auto; margin: .6rem 0 1rem;
+  border: 1px solid var(--rule);
+}
+footer {
+  margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--rule);
+  font-size: .85rem; color: var(--muted);
+}
+@media (max-width: 36rem) {
+  html { font-size: 17px; }
+  h1 { font-size: 2.1rem; }
+  .dl .rev { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <a href="#top">Fractalust</a>
+  <nav>
+    <a href="#download">Download</a>
+    <a href="https://github.com/fractalust/fractalust">Source</a>
+  </nav>
+</header>
+
+<h1 id="top">Fractalust</h1>
+<p class="lede">The fractal landscapes of Lucasfilm Games on the Commodore 64, with new graphics and VR support.</p>
+
+<table>
+  <tr><th>Koronis Rift</th><td>Loot the wrecks of an ancient war with a rover</td></tr>
+  <tr><th>Rescue on Fractalus!</th><td>Fly over mountains and pick up lost pilots</td></tr>
+  <tr><th>The Eidolon</th><td>Explore caves full of creatures and dragons</td></tr>
+</table>
+
+<p>The original programs run on an emulated C64, so the games play as they did. The landscape is drawn with OpenGL from the game's own map, in the resolution of the window, with a longer view and smooth motion. There is a 3D cockpit for Koronis Rift and Rescue on Fractalus!, and settings for fog, shadows, planets, time of day and more. <kbd>F2</kbd> switches to the original graphics and back at any time.</p>
+
+<h2 id="files">What you need</h2>
+<p>The games and the ROMs of the C64 are not included. You need:</p>
+<ul>
+  <li>an image of a game: a <code>.d64</code>, a <code>.t64</code>, or a <code>.zip</code> with one of them. The game is detected from it. The supported Koronis Rift is the Remember release (<code>KORONISR.D64</code>).</li>
+  <li>three ROM files, as shipped with the emulator VICE: <code>basic-901226-01.bin</code>, <code>kernal-901227-03.bin</code> and <code>chargen-901225-01.bin</code>.</li>
+</ul>
+
+<h2 id="download">Download</h2>
+<p class="ver">Version <span class="rev">@version@</span> — @version-note@</p>
+
+<ul class="dl">
+  <li><a class="row" href="downloads/@file-win64@">
+    <span class="name">Windows 64-bit</span><span class="rev">@version-win64@</span><span class="lead"></span><span class="what">ZIP</span></a></li>
+  <li><a class="row" href="downloads/r36s/fractalust.zip">
+    <span class="name">R36S and ArkOS</span><span class="rev">@version-r36s@</span><span class="lead"></span><span class="what">PortMaster zip</span></a></li>
+  <li><a class="row" href="wasm/">
+    <span class="name">Play in the browser</span><span class="rev">@version-wasm@</span><span class="lead"></span><span class="what">WebAssembly</span></a></li>
+</ul>
+
+<details open>
+  <summary>Windows</summary>
+  <p>Extract the ZIP, put the ROMs into a folder <code>roms</code> and the game next to <code>fractalust.exe</code>. Then run it from a command prompt in that folder:</p>
+  <pre>fractalust.exe --rom-dir roms KORONISR.D64</pre>
+  <p>It needs OpenGL 3.3. Saved games and settings are in <code>%APPDATA%\fractalust</code>.</p>
+</details>
+<details>
+  <summary>R36S, ArkOS and other PortMaster handhelds</summary>
+  <p>Put the zip in <code>ports/PortMaster/autoinstall/</code> and start PortMaster once, or extract <code>Fractalust.sh</code> and the <code>fractalust/</code> folder into <code>/roms/ports/</code>. Copy the <code>.d64</code> or <code>.t64</code> of one game into <code>ports/fractalust/</code>, a <code>.zip</code> has to be unpacked, and the ROMs into <code>ports/fractalust/roms/</code>. Saves and settings are in <code>fractalust/conf/</code>. <kbd>Select+Start</kbd> quits.</p>
+</details>
+<details>
+  <summary>Browser</summary>
+  <p><a href="wasm/">Open the page</a> and choose the game and the ROMs. Everything runs in the browser with WebGL 2, nothing is uploaded. The files and your saved games are kept in the storage of the browser for this site. There is no VR.</p>
+</details>
+<details>
+  <summary>Linux</summary>
+  <p>Run it with Nix. This package takes the ROMs from VICE:</p>
+  <pre>nix run github:fractalust/fractalust#with-vice-roms -- KORONISR.D64</pre>
+  <p>It can also be built with CMake and SDL3, and the OpenXR loader for VR. <code>--help</code> shows all options.</p>
+</details>
+
+<h2>Controls</h2>
+<p>A gamepad is best: the left stick drives or flies, <kbd>A</kbd> or the right trigger shoots, <kbd>Start</kbd> opens the menu. On the keyboard the cursor keys and <kbd>Ctrl</kbd> are the joystick.</p>
+<table>
+  <tr><th>F10</th><td>Menu, with savegames at any time and all settings</td></tr>
+  <tr><th>F2</th><td>New or original graphics</td></tr>
+  <tr><th>F4</th><td>3D cockpit, or the panel of The Eidolon</td></tr>
+  <tr><th>Y</th><td>Photo from orbit or map, while held</td></tr>
+  <tr><th>Tab</th><td>Fast forward, while held</td></tr>
+  <tr><th>F11</th><td>Fullscreen</td></tr>
+</table>
+<p>The <a href="https://github.com/fractalust/fractalust#readme">README</a> explains how to play each game, with all of its keys and buttons.</p>
+
+<h2>VR</h2>
+<p>On Linux and Windows <code>--vr</code> shows the games on a headset with OpenXR. Start SteamVR, Monado or WiVRn first. The landscape is all around you. <kbd>F12</kbd> or a press on the right stick makes the current direction of the head the new center. Headset controllers are not supported, play with a gamepad or the keyboard.</p>
+
+<footer>
+  <p>Source on <a href="https://github.com/fractalust/fractalust">GitHub</a>. The C64 is emulated with <a href="https://github.com/floooh/chips">floooh/chips</a>. Koronis Rift, Rescue on Fractalus! and The Eidolon belong to their owners; no part of the games is distributed here.</p>
+</footer>
+</div>
+</body>
+</html>

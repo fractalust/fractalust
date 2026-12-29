@@ -1,7 +1,18 @@
 # SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
 
 cmake_minimum_required(VERSION 3.20)
-project(fractalust VERSION 0.1.0 LANGUAGES C CXX)
+
+# The version is written only in VERSION. Nix passes the full one with
+# -DPROJECT_VERSION_FULL, which adds .<revCount>+g<rev> after "-dev".
+# project() only accepts the numbers.
+if(NOT DEFINED PROJECT_VERSION_FULL)
+  file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" PROJECT_VERSION_FULL LIMIT_COUNT 1)
+endif()
+string(REGEX MATCH "^[0-9]+(\\.[0-9]+)*" _version_numbers "${PROJECT_VERSION_FULL}")
+if(NOT _version_numbers)
+  message(FATAL_ERROR "VERSION must start with a number, got '${PROJECT_VERSION_FULL}'")
+endif()
+project(fractalust VERSION ${_version_numbers} LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
@@ -78,6 +89,7 @@ endif()
 
 add_executable(fractalust src/main.cpp)
 target_compile_options(fractalust PRIVATE -Wall -Wextra)
+target_compile_definitions(fractalust PRIVATE FRACTALUST_VERSION="${PROJECT_VERSION_FULL}")
 target_link_libraries(fractalust PRIVATE fractalust_gl)
 
 if(WIN32)
@@ -125,6 +137,8 @@ else()
 endif()
 
 if(BUILD_TESTING)
+  add_test(NAME version COMMAND fractalust --version)
+  set_tests_properties(version PROPERTIES PASS_REGULAR_EXPRESSION "^fractalust [0-9]")
   add_executable(test_drive tests/test_drive.cpp)
   target_link_libraries(test_drive PRIVATE fractalust_core)
   add_test(NAME drive COMMAND test_drive)

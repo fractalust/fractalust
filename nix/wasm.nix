@@ -73,6 +73,7 @@ let
         -DCMAKE_INSTALL_PREFIX=$out \
         -DSDL3_ROOT=${sdl3Wasm} \
         -DFRACTALUST_GLES=ON \
+        -DPROJECT_VERSION_FULL=${version} \
         -DFRACTALUST_OPENXR=OFF \
         -DBUILD_TESTING=OFF
       cmake --build build --parallel ''${NIX_BUILD_CORES:-1}

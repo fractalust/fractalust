@@ -191,6 +191,7 @@ let
       "-DBUILD_TESTING=OFF"
       "-DFRACTALUST_OPENXR=OFF"
       "-DFRACTALUST_GLES=ON"
+      "-DPROJECT_VERSION_FULL=${version}"
       "-DSDL3_INCLUDE_DIRS=${sdl3}/include"
       "-DSDL3_LIBRARIES=${sdl3}/lib/libSDL3.so"
     ];

@@ -67,6 +67,7 @@ constexpr char USAGE[] =
   "  --vr              Use a head-mounted display with OpenXR\n"
   "  --verbose         Log disk access\n"
   "  -h, --help        Show this help\n"
+  "  --version         Show the version\n"
   "\n"
   "Keys: Cursor keys and Ctrl are the joystick, Escape is RUN/STOP, other keys\n"
   "are typed. F2: switch between new and original graphics, F4: 3D cockpit,\n"
@@ -98,6 +99,7 @@ struct Options
   bool fullscreen = false;
   bool vr = false;
   bool verbose = false;
+  bool version = false;
 };
 
 std::optional<Options> parse_args(int argc, char** argv)
@@ -116,6 +118,9 @@ std::optional<Options> parse_args(int argc, char** argv)
     };
     if (arg == "-h" || arg == "--help") {
       return std::nullopt;
+    } else if (arg == "--version") {
+      opts.version = true;
+      return opts;
     } else if (arg == "--rom-dir") {
       opts.rom_dir = value();
     } else if (arg == "--save-dir") {
@@ -988,7 +993,11 @@ try {
     fputs(USAGE, stdout);
     return EXIT_SUCCESS;
   }
-  SDL_SetAppMetadata("Fractalust", "0.1.0", "fractalust");
+  if (opts->version) {
+    puts("fractalust " FRACTALUST_VERSION);
+    return EXIT_SUCCESS;
+  }
+  SDL_SetAppMetadata("Fractalust", FRACTALUST_VERSION, "fractalust");
 #if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
   if (opts->vr && !SDL_getenv("SDL_VIDEO_DRIVER") && !SDL_getenv("SDL_VIDEODRIVER")) {
     // SteamVR only supports GLX, that is X11

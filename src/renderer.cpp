@@ -34,6 +34,8 @@ constexpr std::array<int, 4> MINIMAP_AREA = {78, 54, 228, 160}; // in the pictur
 constexpr std::array<float, 4> PHOTO_CELLS = {62, -2.5f, 130, 48.5f}; // left, bottom, right, top
 // The world of Fractalus and a part of its repetition
 constexpr std::array<float, 4> PHOTO_CELLS_FRACTALUS = {-4, -1, 20, 17};
+// The map of The Eidolon and a bit around it
+constexpr std::array<float, 4> PHOTO_CELLS_EIDOLON = {-4.5f, -1.5f, 19.5f, 16.5f};
 constexpr int PHOTO_WIDTH = 2048;
 constexpr int PHOTO_HEIGHT = 1536;
 constexpr float PHOTO_BORDER = 0.012f; // part of the height
@@ -45,7 +47,12 @@ std::array<std::array<int, 4>, 2> cockpit_areas(ViewWindow const& view)
 
 std::array<float, 4> const& photo_cells(Game game)
 {
-  return game == Game::FRACTALUS ? PHOTO_CELLS_FRACTALUS : PHOTO_CELLS;
+  switch (game) {
+  case Game::FRACTALUS: return PHOTO_CELLS_FRACTALUS;
+  case Game::EIDOLON: return PHOTO_CELLS_EIDOLON;
+  case Game::KORONIS_RIFT: break;
+  }
+  return PHOTO_CELLS;
 }
 
 // Height of the largest bumps of "Jagged lines" for each step, 128 are a cell
@@ -1210,7 +1217,8 @@ void main()
 // Something on the photo. Hulks, saucers and the robot are as seen from above, a bit
 // larger than they are, with marks like those of somebody who has examined the photo.
 constexpr char MARKER_FRAGMENT[] = R"(#version 330 core
-uniform int kind;           // -1 paper, 0 rover, 1 hulk, 2 saucer, 3 robot
+// -1 paper, 0 rover, 1 hulk, 2 saucer, 3 robot, 4 fireball, 5 jewel, 6 barrier
+uniform int kind;
 uniform vec2 forward;       // of the rover
 uniform vec3 object;
 in vec2 uv;
@@ -1261,6 +1269,15 @@ void main()
     pos = vec2(dot(pos, vec2(forward.y, -forward.x)), dot(pos, forward));
     paint(DARK, 0.85, arrow(pos) - 0.12);
     paint(vec3(1.0), 1.0, arrow(pos));
+    return;
+  }
+  if (kind >= 4) { // drawn with ink on the map of the caves
+    const vec3 INK = vec3(0.2, 0.11, 0.05);
+    float edge = kind == 4   ? length(pos) - 0.32
+                 : kind == 5 ? 0.8 * (abs(pos.x) * 1.2 + abs(pos.y)) - 0.42
+                             : box(vec2(abs(abs(pos.x) - 0.3), pos.y), vec2(0.07, 0.6));
+    paint(INK, 1.0, edge - 0.12);
+    paint(object, 1.0, edge);
     return;
   }
   vec3 metal = mix(vec3(0.62), object, 0.45);
@@ -2004,7 +2021,8 @@ void Renderer::update_photo(Machine const& machine)
   glViewport(0, 0, PHOTO_WIDTH, PHOTO_HEIGHT);
 
   constexpr Matrix IDENTITY = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-  unsigned const program = m_photo_program;
+  unsigned const program =
+    machine.game() == Game::EIDOLON ? cave().map_program() : m_photo_program;
   auto const uniform = [&](char const* name) { return glGetUniformLocation(program, name); };
   glUseProgram(program);
   glBindTexture(GL_TEXTURE_2D, m_terrain);
@@ -2087,7 +2105,23 @@ void Renderer::draw_minimap(Machine const& machine, RiftView const& view, Matrix
       }
     }
   };
-  if (m_minimap == Minimap::OBJECTS) {
+  if (m_minimap == Minimap::OBJECTS && m_game == Game::EIDOLON) {
+    auto const draw_colored = [&](int kind, int color, double x, double y) {
+      glUniform3fv(glGetUniformLocation(m_marker_program, "object"), 1,
+                   to_rgb(machine.palette()[color]).data());
+      draw_marker(kind, x, y);
+    };
+    for (eidolon::Item const& item : eidolon::read_items(machine.memory().ram)) {
+      using Kind = eidolon::Item::Kind;
+      draw_colored(item.kind == Kind::FIREBALL ? 4 : item.kind == Kind::JEWEL ? 5 : 6, item.color,
+                   item.x, item.y);
+    }
+    for (RiftObject const& object : view.objects) {
+      if (object.visible && object.kind != RiftObject::Kind::FIREBALL) {
+        draw_colored(2, object.color, object.x, object.y);
+      }
+    }
+  } else if (m_minimap == Minimap::OBJECTS) {
     for (RiftObject const& object : view.objects) {
       if (object.visible) {
         glUniform3fv(glGetUniformLocation(m_marker_program, "object"), 1,
@@ -2840,6 +2874,93 @@ void Renderer::draw_overlay(Machine const& machine, RiftCamera const& camera, Ma
   glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
+CaveRenderer& Renderer::cave()
+{
+  if (!m_cave) {
+    m_cave = std::make_unique<CaveRenderer>();
+  }
+  return *m_cave;
+}
+
+void Renderer::draw_cave(Machine const& machine, RiftView const& view, double time,
+                         Matrix const& matrix, bool all_around)
+{
+  update_mesh(machine.memory());
+  CaveRenderer::Style style;
+  style.c64 = m_c64_style;
+  style.blocks = m_c64_style && !all_around;
+  style.smooth = m_smooth_colors;
+  style.lines = m_grid_lines;
+  style.headlight = m_headlight;
+  style.mist = m_ground_fog;
+  style.texture = m_ground_texture;
+  style.jagged = m_jagged;
+  style.distance = info(m_view_distance).cells;
+  cave().draw(machine, view, time, matrix, style, m_terrain, m_landscape);
+}
+
+void Renderer::draw_blocks()
+{
+  constexpr Matrix IDENTITY = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+  // Not glBlitFramebuffer(), that cannot scale into a multisampled window
+  glUseProgram(m_panel_program);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, m_block_color);
+  glUniform1i(glGetUniformLocation(m_panel_program, "panel"), 0);
+  glUniformMatrix4fv(glGetUniformLocation(m_panel_program, "matrix"), 1, GL_FALSE,
+                     IDENTITY.data());
+  glUniform4f(glGetUniformLocation(m_panel_program, "corners"), -1, -1, 1, 1);
+  glBindVertexArray(m_empty_vao);
+  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+void Renderer::draw_cave_window(Machine const& machine, RiftView const& view, double time,
+                                int width, int height)
+{
+  constexpr Matrix IDENTITY = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+  constexpr float LINES = 160;       // of the picture in the window
+  constexpr float MIN_COLUMNS = 240; // for narrow windows
+  constexpr float PANEL_HEIGHT = 0.2f; // of the window
+  constexpr float PANEL_WIDTH = 0.92f; // at most
+  constexpr float PANEL_BORDER = 0.025f;
+
+  auto const w = static_cast<float>(width);
+  auto const h = static_cast<float>(height);
+  float const lines = std::max(LINES, MIN_COLUMNS * PIXEL_ASPECT * h / w);
+  float const columns = lines / PIXEL_ASPECT * w / h;
+  // Without the panel the horizon is in the middle
+  float const horizon = m_cockpit ? 0.12f : 0;
+  Matrix matrix{};
+  rift_matrix(view.camera, matrix.data(), m_view.height);
+  for (size_t i = 0; i < matrix.size(); i += 4) {
+    matrix[i] *= static_cast<float>(m_view.width) / columns;
+    matrix[i + 1] =
+      matrix[i + 1] * static_cast<float>(m_view.height) / lines + horizon * matrix[i + 3];
+  }
+
+  int target = 0;
+  glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &target);
+  if (m_c64_style) {
+    resize_blocks(static_cast<int>(std::lround(columns / static_cast<float>(m_view.block_width))),
+                  static_cast<int>(std::lround(lines / static_cast<float>(m_view.block_height))));
+    glBindFramebuffer(GL_FRAMEBUFFER, m_block_framebuffer);
+    glViewport(0, 0, m_block_width, m_block_height);
+  }
+  draw_cave(machine, view, time, matrix, false);
+  if (m_c64_style) {
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<unsigned>(target));
+    glViewport(0, 0, width, height);
+    draw_blocks();
+  }
+  if (m_cockpit) {
+    float const panel_height =
+      std::min(PANEL_HEIGHT * h, PANEL_WIDTH * w / CaveRenderer::PANEL_SHAPE);
+    float const x = panel_height * CaveRenderer::PANEL_SHAPE / w;
+    float const bottom = -1 + 2 * PANEL_BORDER;
+    cave().draw_panel(machine, m_picture, IDENTITY, {-x, bottom, x, bottom + 2 * panel_height / h});
+  }
+}
+
 Renderer::Placement Renderer::place_picture(int picture_width, int picture_height, int width,
                                             int height) const
 {
@@ -3140,7 +3261,12 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& game_
   glClear(GL_COLOR_BUFFER_BIT);
 
   begin_picture(machine);
-  if (view && m_picture_size == PictureSize::COCKPIT) {
+  bool const eidolon = m_game == Game::EIDOLON;
+  if (view && eidolon &&
+      (m_picture_size == PictureSize::COCKPIT || m_picture_size == PictureSize::FULL ||
+       !m_cockpit)) {
+    draw_cave_window(machine, *view, time, width, height);
+  } else if (view && m_picture_size == PictureSize::COCKPIT) {
     // Full 3D perspective from the pilot's seat of the Scavenger Mk IV Surface Rover
     auto const to_float = [](vr::Matrix const& matrix) {
       Matrix result{};
@@ -3202,7 +3328,9 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& game_
         matrix[i] = window[0] * matrix[i] + window[2] * matrix[i + 3];
         matrix[i + 1] = window[1] * matrix[i + 1] + window[3] * matrix[i + 3];
       }
-      update_shadows(machine, *view, time);
+      if (!eidolon) {
+        update_shadows(machine, *view, time);
+      }
       int target = 0;
       glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &target);
       if (m_c64_style) {
@@ -3213,24 +3341,21 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& game_
         set_area(world);
         glEnable(GL_SCISSOR_TEST);
       }
-      draw_landscape(machine, view->camera, time, matrix, false);
-      if (m_solid_objects) {
+      if (eidolon) {
+        draw_cave(machine, *view, time, matrix, false);
+      } else {
+        draw_landscape(machine, view->camera, time, matrix, false);
+      }
+      if (eidolon) { // has drawn them already
+      } else if (m_solid_objects) {
         draw_models(machine, *view, time, matrix, false);
       } else {
         draw_objects(machine, *view, time, window);
       }
       if (m_c64_style) {
         glBindFramebuffer(GL_FRAMEBUFFER, static_cast<unsigned>(target));
-        // Not glBlitFramebuffer(), that cannot scale into a multisampled window
         set_area(world);
-        glUseProgram(m_panel_program);
-        glBindTexture(GL_TEXTURE_2D, m_block_color);
-        glUniform1i(glGetUniformLocation(m_panel_program, "panel"), 0);
-        glUniformMatrix4fv(glGetUniformLocation(m_panel_program, "matrix"), 1, GL_FALSE,
-                           IDENTITY.data());
-        glUniform4fv(glGetUniformLocation(m_panel_program, "corners"), 1, WHOLE_VIEWPORT.data());
-        glBindVertexArray(m_empty_vao);
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        draw_blocks();
         glEnable(GL_SCISSOR_TEST);
       }
       if (m_picture_size == PictureSize::FULL && m_cockpit) { // the landscape has covered it
@@ -3239,9 +3364,11 @@ void Renderer::draw(Machine const& machine, std::optional<RiftView> const& game_
           draw_picture(area, IDENTITY, WHOLE_VIEWPORT);
         }
       }
-      set_area({m_view.x, m_view.y, m_view.width, m_view.height});
-      draw_overlay(machine, view->camera, IDENTITY, WHOLE_VIEWPORT,
-                   m_cockpit ? Struts::VISIBLE : Struts::NONE);
+      if (!eidolon) {
+        set_area({m_view.x, m_view.y, m_view.width, m_view.height});
+        draw_overlay(machine, view->camera, IDENTITY, WHOLE_VIEWPORT,
+                     m_cockpit ? Struts::VISIBLE : Struts::NONE);
+      }
       glDisable(GL_SCISSOR_TEST);
     }
   }
@@ -3266,8 +3393,10 @@ void Renderer::draw_eye(Machine const& machine, std::optional<RiftView> const& g
 {
   auto const view = game_view ? std::optional{above_ground(machine, *game_view)} : std::nullopt;
   // Metres. The eyes are then 2 m above the ground in the rover, and mountains of
-  // Fractalus are 300 m high.
-  double const CELL_SIZE = machine.game() == Game::FRACTALUS ? 200 : 32;
+  // Fractalus are 300 m high. The caves are 6 m high.
+  double const CELL_SIZE = machine.game() == Game::FRACTALUS ? 200
+                           : machine.game() == Game::EIDOLON ? 7.5
+                                                             : 32;
   constexpr double COCKPIT_DISTANCE = 0.8;
   constexpr double SCREEN_DISTANCE = 2;   // of the pictures outside of a rift
   constexpr double SCREEN_SCALE = 0.7;
@@ -3316,42 +3445,57 @@ void Renderer::draw_eye(Machine const& machine, std::optional<RiftView> const& g
     Matrix const matrix = to_float(
       vr::multiply(vr::projection(eye, RIFT_NEAR, RIFT_FAR),
                    vr::multiply(vr::scale_distance(eye.view, 1 / CELL_SIZE), scene)));
-    update_shadows(machine, *view, time);
-    draw_landscape(machine, view->camera, time, matrix, true);
-    if (m_solid_objects) {
-      draw_models(machine, *view, time, matrix, true);
+    if (m_game == Game::EIDOLON) {
+      draw_cave(machine, *view, time, matrix, true);
+      if (m_cockpit) {
+        // Below the view and turned up to the eyes
+        constexpr float WIDTH = 0.66f; // metres
+        constexpr float HEIGHT = WIDTH / CaveRenderer::PANEL_SHAPE;
+        double const tilt = -32 * 3.14159265358979 / 180;
+        vr::Matrix const place =
+          vr::pose(std::sin(tilt / 2), 0, 0, std::cos(tilt / 2), {0, -0.42, -0.78});
+        m_cave->draw_panel(machine, m_picture,
+                           to_float(vr::multiply(projection, vr::multiply(eye.view, place))),
+                           {-WIDTH / 2, -HEIGHT / 2, WIDTH / 2, HEIGHT / 2});
+      }
     } else {
-      draw_billboards(machine, *view, time, matrix);
-    }
+      update_shadows(machine, *view, time);
+      draw_landscape(machine, view->camera, time, matrix, true);
+      if (m_solid_objects) {
+        draw_models(machine, *view, time, matrix, true);
+      } else {
+        draw_billboards(machine, *view, time, matrix);
+      }
 
-    // Crosshair and shots are at infinity, so that both eyes and any place of the
-    // head see them on the target
-    draw_overlay(machine, view->camera, at_distance(vr::scale_distance(eye.view, 0), 1),
-                 corners({m_view.x, m_view.y, m_view.width, m_view.height}, 1), Struts::NONE);
-    if (m_picture_size == PictureSize::COCKPIT) {
-      if (m_cockpit) {
-        draw_cockpit_3d(machine, *view, time, eye, m_black_surroundings);
-      }
-    } else {
-      if (m_black_surroundings) {
-        unsigned const program = m_surroundings_program;
-        glUseProgram(program);
-        glUniformMatrix4fv(glGetUniformLocation(program, "matrix"), 1, GL_FALSE,
-                           picture_matrix.data());
-        glUniform4fv(glGetUniformLocation(program, "corners"), 1,
-                     corners({m_view.x, m_view.y, m_view.width, m_view.height}, scale).data());
-        for (int ring = 0; ring < 3; ++ring) {
-          glUniform1i(glGetUniformLocation(program, "ring"), ring);
-          glDrawArrays(GL_TRIANGLE_STRIP, 0, 10);
+      // Crosshair and shots are at infinity, so that both eyes and any place of the
+      // head see them on the target
+      draw_overlay(machine, view->camera, at_distance(vr::scale_distance(eye.view, 0), 1),
+                   corners({m_view.x, m_view.y, m_view.width, m_view.height}, 1), Struts::NONE);
+      if (m_picture_size == PictureSize::COCKPIT) {
+        if (m_cockpit) {
+          draw_cockpit_3d(machine, *view, time, eye, m_black_surroundings);
         }
-      }
-      if (m_cockpit) {
-        for (Area const& area : cockpit_areas(m_view)) {
-          draw_picture(area, picture_matrix, corners(area, scale));
+      } else {
+        if (m_black_surroundings) {
+          unsigned const program = m_surroundings_program;
+          glUseProgram(program);
+          glUniformMatrix4fv(glGetUniformLocation(program, "matrix"), 1, GL_FALSE,
+                             picture_matrix.data());
+          glUniform4fv(glGetUniformLocation(program, "corners"), 1,
+                       corners({m_view.x, m_view.y, m_view.width, m_view.height}, scale).data());
+          for (int ring = 0; ring < 3; ++ring) {
+            glUniform1i(glGetUniformLocation(program, "ring"), ring);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 10);
+          }
         }
-        draw_overlay(machine, view->camera, picture_matrix,
-                     corners({m_view.x, m_view.y, m_view.width, m_view.height}, scale),
-                     Struts::ONLY);
+        if (m_cockpit) {
+          for (Area const& area : cockpit_areas(m_view)) {
+            draw_picture(area, picture_matrix, corners(area, scale));
+          }
+          draw_overlay(machine, view->camera, picture_matrix,
+                       corners({m_view.x, m_view.y, m_view.width, m_view.height}, scale),
+                       Struts::ONLY);
+        }
       }
     }
   } else {

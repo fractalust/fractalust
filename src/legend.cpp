@@ -49,8 +49,24 @@ std::vector<LegendEntry> const& systems_legend(Game game)
     {{}, "R range to that pilot, E destroyed enemies, P pilots still to rescue"},
     {{}, "Lights left: thrust, and too low. Right: shields, mother ship, airlock"},
   };
+  static std::vector<LegendEntry> const eidolon = {
+    {{}, "INSTRUMENTS"},
+    {{}, "Left gauge C-H: heat, the dragon is near"},
+    {{}, "Below it: the jewels you have"},
+    {{}, "Clock: the time runs out. The lamps around it are the colors of your "
+         "fireballs, the selected one blinks"},
+    {{}, "Right gauge: energy. Shots need it, hits take it"},
+    {{}, "Number at the right: level, 1 to 8"},
+    {{}, "FIREBALLS"},
+    {{}, "Red: deadly, evade it or shoot it"},
+    {{}, "Gold: capture it for energy"},
+    {{}, "Green, blue: other effects on creatures, try them"},
+  };
   if (game == Game::FRACTALUS) {
     return fractalus;
+  }
+  if (game == Game::EIDOLON) {
+    return eidolon;
   }
   static std::vector<LegendEntry> const legend = {
     {{}, "SYSTEMS"},
@@ -88,8 +104,23 @@ std::vector<LegendEntry> const& races_legend(Game game)
     {{}, "Space pause"},
     {{}, "Title: F3 F5 level, fire launches, F7 demo"},
   };
+  static std::vector<LegendEntry> const eidolon = {
+    {{}, "THROUGH THE CAVES"},
+    {{}, "1 Each guardian has a jewel. Shoot it, then capture the jewel"},
+    {{}, "2 The rock glows in the color of the jewel that opens the barrier"},
+    {{}, "3 Defeat the dragon behind it, and drive on to the next level"},
+    {{}, "KEYS"},
+    {{}, "1 red, 2 gold, 3 green, 4 blue fireballs"},
+    {{}, "Fire shoots"},
+    {{}, "Space captures what is straight ahead"},
+    {{}, "P pause"},
+    {{}, "Title: fire, then F1"},
+  };
   if (game == Game::FRACTALUS) {
     return fractalus;
+  }
+  if (game == Game::EIDOLON) {
+    return eidolon;
   }
   static std::vector<LegendEntry> const legend = {
     {{}, "ANCIENT RACES"},

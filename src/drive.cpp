@@ -87,10 +87,12 @@ Drive::Drive(Medium medium, fs::path save_dir)
 
 Game Drive::game() const
 {
-  return std::visit([](auto const& medium) { return medium.read(info(Game::FRACTALUS).program); },
-                    m_medium)
-           ? Game::FRACTALUS
-           : Game::KORONIS_RIFT;
+  for (Game const game : {Game::FRACTALUS, Game::EIDOLON}) {
+    if (std::visit([&](auto const& medium) { return medium.read(info(game).program); }, m_medium)) {
+      return game;
+    }
+  }
+  return Game::KORONIS_RIFT;
 }
 
 fs::path Drive::save_path(std::string_view name) const

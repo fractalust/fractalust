@@ -40,7 +40,7 @@ constexpr uint8_t STATUS_TIMEOUT = 0x02;
 
 // Longest time between two pictures of a rift
 constexpr double RIFT_TIMEOUT = 0.6;
-constexpr double FRACTALUS_TIMEOUT = 1.0;
+constexpr double OTHER_TIMEOUT = 1.0;
 
 constexpr uint8_t OPCODE_RTS = 0x60;
 constexpr uint8_t ERROR_FILE_NOT_FOUND = 4;
@@ -61,6 +61,20 @@ bool is_trap(uint16_t addr)
     default:
       return false;
   }
+}
+
+// The Eidolon loads with code that runs in the disk drive
+constexpr uint16_t EIDOLON_BOOT_LOADER = 0x123d; // Y: number of the file
+
+constexpr uint16_t EIDOLON_LOADER = 0x4c9d; // X, Y: name, $80: address
+
+bool eidolon_loader(uint16_t addr, uint8_t const* ram)
+{
+  constexpr uint8_t BOOT_LOADER[] = {0x20, 0xe7, 0xff, 0xb9, 0x43, 0x13, 0x8d, 0x39, 0x12};
+  constexpr uint8_t LOADER[] = {0x8e, 0x93, 0x4d, 0x8c, 0x94, 0x4d, 0xa5, 0x80};
+  return (addr == EIDOLON_BOOT_LOADER &&
+          std::equal(std::begin(BOOT_LOADER), std::end(BOOT_LOADER), ram + addr)) ||
+         (addr == EIDOLON_LOADER && std::equal(std::begin(LOADER), std::end(LOADER), ram + addr));
 }
 
 Bytes load_rom(std::filesystem::path const& path, size_t size)
@@ -223,6 +237,12 @@ void Machine::on_tick(void* user_data, uint64_t pins)
   if (self.m_game == Game::KORONIS_RIFT) {
     self.m_controls.on_instruction(addr, sys, self.m_head_aim, self.m_reverse);
   }
+  if (self.m_game == Game::EIDOLON && eidolon_loader(addr, sys.ram)) {
+    self.m_trap = addr;
+    self.m_trapped = true;
+    self.m_stopped = true;
+    return;
+  }
   if (addr < 0xe000 || !is_trap(addr)) {
     return;
   }
@@ -236,6 +256,10 @@ void Machine::on_tick(void* user_data, uint64_t pins)
 
 void Machine::on_rift_instruction(uint16_t addr)
 {
+  if (m_game == Game::EIDOLON) {
+    on_eidolon_instruction(addr);
+    return;
+  }
   bool const is_fractalus = m_game == Game::FRACTALUS;
   bool const done = is_fractalus
                       ? addr == fractalus::FRAME_DONE_1 || addr == fractalus::FRAME_DONE_2
@@ -251,6 +275,28 @@ void Machine::on_rift_instruction(uint16_t addr)
   }
 }
 
+void Machine::on_eidolon_instruction(uint16_t addr)
+{
+  uint8_t const* const ram = m_sys->ram;
+  if (addr == eidolon::FRAME_DONE_1 || addr == eidolon::FRAME_DONE_2) {
+    if (eidolon::is_code(ram) && eidolon::is_play(ram)) {
+      m_artist.finish(ram);
+      m_rift_pending = eidolon::read_frame(*m_sys);
+      m_rift_pending.serial = m_rift.serial + 1;
+    }
+  } else if (addr == eidolon::FRAME_SHOWN) {
+    if (m_rift_pending.serial > m_rift.serial && eidolon::is_code(ram)) {
+      m_artist.show();
+      m_rift = m_rift_pending;
+      m_rift.time = time();
+    }
+  } else if (addr == eidolon::SET_ROCK_COLOR) {
+    m_previous_rock = eidolon::rock_color(ram);
+  } else {
+    m_artist.on_instruction(addr, *m_sys);
+  }
+}
+
 std::string Machine::file_name() const
 {
   auto const& ram = m_sys->ram;
@@ -260,6 +306,22 @@ std::string Machine::file_name() const
     name += static_cast<char>(ram[static_cast<uint16_t>(ptr + i)]);
   }
   return name;
+}
+
+bool Machine::load_file(std::string const& name, std::optional<uint16_t> address)
+{
+  auto const data = m_drive.load(name);
+  bool const ok = data && data->size() >= 2;
+  if (ok) {
+    auto addr = address.value_or(static_cast<uint16_t>((*data)[0] | (*data)[1] << 8));
+    for (size_t i = 2; i < data->size(); ++i, ++addr) {
+      write_memory(*m_sys, addr, (*data)[i]);
+    }
+  }
+  if (m_verbose) {
+    fprintf(stderr, "disk: load \"%s\": %s\n", name.c_str(), ok ? "ok" : "not found");
+  }
+  return ok;
 }
 
 void Machine::handle_trap()
@@ -343,6 +405,17 @@ void Machine::handle_trap()
       break;
     }
 
+    case EIDOLON_BOOT_LOADER: {
+      constexpr char const* FILES[] = {"ACTPRE", "LOGO", "ACTIVISION"};
+      ok = cpu.Y < std::size(FILES) && load_file(FILES[cpu.Y]);
+      break;
+    }
+
+    case EIDOLON_LOADER:
+      ok = load_file({static_cast<char>(cpu.X), static_cast<char>(cpu.Y)},
+                     static_cast<uint16_t>(ram[0x80] | ram[0x81] << 8));
+      break;
+
     default: // bus handshakes, nothing to do
       break;
   }
@@ -389,10 +462,15 @@ void Machine::run_frame()
   m_debt_us = 0;
 }
 
-// Fractalus changes them at any time, also in the middle of a flash
+// The other games change them at any time, also in the middle of a flash
 uint8_t Machine::ground_color() const
 {
-  return m_game == Game::FRACTALUS ? fractalus::ground_color(m_sys->ram) : m_rift.ground_color;
+  switch (m_game) {
+  case Game::FRACTALUS: return fractalus::ground_color(m_sys->ram);
+  case Game::EIDOLON: return eidolon::rock_color(m_sys->ram);
+  case Game::KORONIS_RIFT: break;
+  }
+  return m_rift.ground_color;
 }
 
 uint8_t Machine::ridge_color() const
@@ -403,10 +481,11 @@ uint8_t Machine::ridge_color() const
 bool Machine::in_rift() const
 {
   bool const is_fractalus = m_game == Game::FRACTALUS;
-  if (is_fractalus && !fractalus::is_flight(m_sys->ram)) {
+  if ((is_fractalus && !fractalus::is_flight(m_sys->ram)) ||
+      (m_game == Game::EIDOLON && !eidolon::is_play(m_sys->ram))) {
     return false;
   }
-  double const timeout = is_fractalus ? FRACTALUS_TIMEOUT : RIFT_TIMEOUT;
+  double const timeout = m_game == Game::KORONIS_RIFT ? RIFT_TIMEOUT : OTHER_TIMEOUT;
   return m_rift.serial != 0 && is_rift_code(memory()) &&
          (time() - m_rift.time < timeout || is_rift_paused(memory()));
 }
@@ -432,15 +511,22 @@ void Machine::autostart()
   run(3.0);
   c64_quickload(m_sys.get(), {prg->data(), prg->size()});
   m_sys->ram[ZP_DEVICE] = 8;
-  c64_basic_run(m_sys.get());
+  if (m_game == Game::EIDOLON) {
+    // The file replaces the vector that BASIC uses when LOAD is done
+    c64_basic_syscall(m_sys.get(), static_cast<uint16_t>(m_sys->ram[0x0302] | m_sys->ram[0x0303] << 8));
+  } else {
+    c64_basic_run(m_sys.get());
+  }
 }
 
 uint8_t Machine::set_pad(PadState const& pad)
 {
-  if (m_game != Game::FRACTALUS) {
+  if (m_game == Game::KORONIS_RIFT) {
     return m_controls.set_pad(pad, m_sys->ram);
   }
-  auto const input = m_fractalus_controls.update(pad, in_rift());
+  auto const input = m_game == Game::EIDOLON
+                       ? m_eidolon_controls.update(pad, m_sys->ram)
+                       : m_fractalus_controls.update(pad, in_rift());
   for (int const key : m_pad_keys) {
     if (std::find(input.keys.begin(), input.keys.end(), key) == input.keys.end()) {
       key_up(key);
@@ -473,6 +559,10 @@ void Machine::skip_intro()
 {
   if (m_game == Game::FRACTALUS) { // there is only the loading picture
     run(18);
+    return;
+  }
+  if (m_game == Game::EIDOLON) { // loading picture and logo
+    run(20);
     return;
   }
   run(14);
@@ -510,8 +600,11 @@ Bytes Machine::save_state() const
   header.data_size = STATE_DATA_SIZE;
   header.file_size = static_cast<uint32_t>(file.size());
   header.checksum = checksum(body, data.size() - sizeof(StateHeader));
-  header.rift = static_cast<uint32_t>(
-    m_game == Game::FRACTALUS ? fractalus::level(m_sys->ram) : m_rift_number);
+  int const place = m_game == Game::FRACTALUS ? fractalus::level(m_sys->ram)
+                    : m_game == Game::EIDOLON && eidolon::is_code(m_sys->ram)
+                      ? eidolon::level(m_sys->ram)
+                      : m_rift_number;
+  header.rift = static_cast<uint32_t>(place);
   header.game = static_cast<uint32_t>(m_game);
   std::memcpy(data.data(), &header, sizeof(header));
   return data;
@@ -526,7 +619,7 @@ std::optional<int> Machine::state_rift(Bytes const& data)
   std::memcpy(&header, data.data(), sizeof(header));
   if (!std::equal(std::begin(header.magic), std::end(header.magic), std::begin(STATE_MAGIC)) ||
       header.version != C64_SNAPSHOT_VERSION ||
-      header.data_size != STATE_DATA_SIZE || header.game > static_cast<uint32_t>(Game::FRACTALUS) ||
+      header.data_size != STATE_DATA_SIZE || header.game >= GAME_COUNT ||
       header.rift > (header.game == 0 ? 20u : 255u)) {
     return std::nullopt;
   }
@@ -575,6 +668,8 @@ void Machine::load_state(Bytes const& data)
   m_rift = from_saved(state.rift, m_game);
   m_rift_pending = from_saved(state.rift_pending, m_game);
   m_rift_number = *rift;
+  m_artist.reset();
+  m_previous_rock.reset();
   m_ticks = state.ticks;
   m_raster = state.raster;
   m_debt_us = 0;

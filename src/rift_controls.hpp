@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #include "chips.h"
 #include "vr_math.hpp"
@@ -34,6 +35,13 @@ struct PadState
   bool action = false;
 
   bool idle() const;
+};
+
+/** What a gamepad presses in the games that have a digital joystick and keys */
+struct PadInput
+{
+  uint8_t joystick = 0;
+  std::vector<int> keys; // held down, of the C64
 };
 
 class RiftControls

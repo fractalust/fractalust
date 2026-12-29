@@ -31,9 +31,12 @@ struct ViewWindow
 
 constexpr ViewWindow view_window(Game game)
 {
-  return game == Game::FRACTALUS
-           ? ViewWindow{VIEW_X, 60, VIEW_WIDTH, 88, 2, 2, 192}
-           : ViewWindow{VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT, 4, 1, 96};
+  switch (game) {
+  case Game::FRACTALUS: return {VIEW_X, 60, VIEW_WIDTH, 88, 2, 2, 192};
+  case Game::EIDOLON: return {VIEW_X, 41, VIEW_WIDTH, 128, 2, 1, 96};
+  case Game::KORONIS_RIFT: break;
+  }
+  return {VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT, 4, 1, 96};
 }
 
 /** The RAM of one of the games */
@@ -44,6 +47,7 @@ struct GameMemory
 
   GameMemory(uint8_t const* ram_, Game game_ = Game::KORONIS_RIFT) : ram(ram_), game(game_) {}
   bool is_fractalus() const { return game == Game::FRACTALUS; }
+  bool is_eidolon() const { return game == Game::EIDOLON; }
 };
 
 /** Depth range in cells of all projections */
@@ -66,22 +70,23 @@ struct RiftCamera
   double lines = 96;  // per up/depth, it is different in the two games
 };
 
-/** Robot, saucer or hulk. Fractalus has guns, wrecks of ships, and explosions. */
+/** Robot, saucer or hulk. Fractalus has guns, wrecks of ships, and explosions. The
+    Eidolon has flying fireballs, guardians, and a dragon. */
 struct RiftObject
 {
-  enum class Kind { ROBOT, SAUCER, HULK, GUN, WRECK, BLAST };
+  enum class Kind { ROBOT, SAUCER, HULK, GUN, WRECK, BLAST, FIREBALL, CREATURE, DRAGON };
 
   bool visible = false;
   Kind kind = Kind::HULK;
   double x = 0; // cells
   double y = 0;
-  double lines = 0; // moved up on the screen. Height of its place in Fractalus.
+  double lines = 0; // moved up on the screen. Height of its place in the other games.
   int shape = 0;
   uint8_t color = 0; // C64 color
   double dissolved = 0; // part of the pixels lost in an explosion
 
   /** Stands on the landscape and does not move */
-  bool is_fixed() const { return kind >= Kind::HULK; }
+  bool is_fixed() const { return kind >= Kind::HULK && kind <= Kind::BLAST; }
 };
 
 /** What there is to see */
@@ -188,7 +193,8 @@ private:
   RiftView m_shown;
 };
 
-/** Mesh of a whole rift, or of the world of Fractalus that repeats in all directions */
+/** Mesh of a whole rift, or of the world of Fractalus that repeats in all directions. For
+    The Eidolon it is the ceiling of the caves, which is 0 in the rock around them. */
 class Landscape
 {
 public:
@@ -196,6 +202,7 @@ public:
   static constexpr int CHUNK = 8;       // cells per chunk
   static constexpr int MIN_X = 56;      // the map is 64 to 127
   static constexpr int MIN_Y = -9;      // the map is -1 to 46
+  static constexpr int CAVE_MARGIN = 8; // cells of rock around those of The Eidolon
   static constexpr int CHUNKS_X = 10;
   static constexpr int CHUNKS_Y = 8;
   static constexpr int WIDTH = CHUNKS_X * CHUNK * DETAIL + 1; // of a rift
@@ -208,8 +215,8 @@ public:
       twice if the world repeats. */
   int width() const { return m_periodic ? m_cells_x * DETAIL : m_cells_x * DETAIL + 1; }
   int height() const { return m_periodic ? m_cells_y * DETAIL : m_cells_y * DETAIL + 1; }
-  int min_x() const { return m_periodic ? 0 : MIN_X; }
-  int min_y() const { return m_periodic ? 0 : MIN_Y; }
+  int min_x() const { return m_min_x; }
+  int min_y() const { return m_min_y; }
   bool periodic() const { return m_periodic; }
 
   /** Height at any place, between the vertices as well */
@@ -226,6 +233,8 @@ private:
   void build(GameMemory memory);
   void build_slopes();
 
+  int m_min_x = MIN_X;
+  int m_min_y = MIN_Y;
   int m_cells_x = CHUNKS_X * CHUNK;
   int m_cells_y = CHUNKS_Y * CHUNK;
   bool m_periodic = false;

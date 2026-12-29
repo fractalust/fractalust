@@ -267,7 +267,7 @@ bool Overlay::legends(Panel const& left, Panel const& right, int height,
 {
   constexpr int MIN_COLUMNS = 17;
   // As large as possible, but not larger than the menu
-  double const lines = m_game == Game::FRACTALUS ? 360 : 540; // there is less text
+  double const lines = m_game == Game::KORONIS_RIFT ? 540 : 360; // there is less text
   for (int scale = std::max(1, static_cast<int>(std::lround(height / lines))); scale > 0;
        --scale) {
     if (left.width >= MIN_COLUMNS * GLYPH * scale &&
@@ -353,8 +353,9 @@ int Overlay::gamepad(Menu const& menu, int x, int y, int width, int scale, bool 
   int const size = GLYPH * scale;
   int const row = (PAD_GLYPH + 2) * scale;
   bool const fractalus = m_game == Game::FRACTALUS;
+  bool const eidolon = m_game == Game::EIDOLON;
   int const rows =
-    (fractalus ? 11 : 9) + (menu.settings().minimap != Minimap::OFF ? 1 : 0) + (menu.has_headset() ? 1 : 0);
+    (fractalus ? 11 : eidolon ? 12 : 9) + (menu.settings().minimap != Minimap::OFF ? 1 : 0) + (menu.has_headset() ? 1 : 0);
   int const height = size * 3 + size / 2 + rows * row;
   if (measure) {
     return height;
@@ -375,15 +376,22 @@ int Overlay::gamepad(Menu const& menu, int x, int y, int width, int scale, bool 
   stick(left, y, scale, 'L');
   line(fractalus ? "Fly" : "Drive and turn");
   stick(left, y, scale, 'R');
-  line(fractalus ? "Up/down: thrust" : "Aim");
+  line(fractalus ? "Up/down: thrust" : eidolon ? "Turn" : "Aim");
   int next = left + face_button(left, y, scale, m_pad_labels.south) + gap;
   named_button(next, y, scale, m_pad_labels.trigger);
-  line(fractalus ? "Launch, shoot" : "Shoot");
+  line(fractalus ? "Launch, shoot" : eidolon ? "Start, shoot" : "Shoot");
   if (fractalus) {
     for (char const* text : {"Up: boosters", "Down: land", "Left: systems", "Right: airlock"}) {
       dpad(left, y, scale);
       line(text);
     }
+  } else if (eidolon) {
+    for (char const* text : {"Left: red", "Up: gold", "Right: green", "Down: blue"}) {
+      dpad(left, y, scale);
+      line(text);
+    }
+    face_button(left, y, scale, m_pad_labels.west);
+    line("Capture");
   } else {
     dpad(left, y, scale);
     line("Cockpit: select");
@@ -392,12 +400,12 @@ int Overlay::gamepad(Menu const& menu, int x, int y, int width, int scale, bool 
   }
   if (menu.settings().minimap != Minimap::OFF) {
     face_button(left, y, scale, m_pad_labels.north);
-    line("Hold: orbit photo");
+    line(eidolon ? "Hold: map" : "Hold: orbit photo");
   }
   named_button(left, y, scale, m_pad_labels.right_shoulder);
   line("Headlight");
   named_button(left, y, scale, m_pad_labels.left_shoulder);
-  line("Hide/show cockpit");
+  line(eidolon ? "Hide/show panel" : "Hide/show cockpit");
   named_button(left, y, scale, m_pad_labels.back);
   line("New/old graphics");
   named_button(left, y, scale, m_pad_labels.start);

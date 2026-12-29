@@ -54,7 +54,7 @@ std::string Menu::title() const
   case Page::SOUND: return "SOUND";
   case Page::HEADSET: return "HEADSET";
   case Page::SYMBOLS:
-    return m_machine.game() == Game::FRACTALUS ? "INSTRUMENTS" : "SYMBOLS";
+    return m_machine.game() == Game::KORONIS_RIFT ? "SYMBOLS" : "INSTRUMENTS";
   case Page::QUIT: return "QUIT THE GAME?";
   }
   return {};
@@ -76,34 +76,54 @@ std::vector<Menu::Item> Menu::make_items(Page page)
   };
 
   Settings& s = m_settings;
-  bool const fractalus = m_machine.game() == Game::FRACTALUS;
+  bool const koronis = m_machine.game() == Game::KORONIS_RIFT;
+  bool const eidolon = m_machine.game() == Game::EIDOLON;
   switch (page) {
   case Page::MAIN: {
     std::vector<Item> items = {{"Resume", {}, {}},
                                link("Save...", Page::SAVE),
                                link("Load...", Page::LOAD)};
-    if (!fractalus) {
+    if (koronis) {
       items.push_back(link("Controls...", Page::CONTROLS));
     }
     items.push_back(link("Display...", Page::DISPLAY));
     items.push_back(link("Graphics...", Page::GRAPHICS));
     items.push_back(link("Sound...", Page::SOUND));
-    if (m_vr) {
+    if (m_vr && !eidolon) { // without a cockpit, and it aims with the machine
       items.push_back(link("Headset...", Page::HEADSET));
     }
-    items.push_back(link(fractalus ? "Instruments..." : "Symbols...", Page::SYMBOLS));
+    items.push_back(link(koronis ? "Symbols..." : "Instruments...", Page::SYMBOLS));
     items.push_back(link("Quit...", Page::QUIT));
     return items;
   }
   case Page::CONTROLS:
     return {toggle("Reverse gear", s.reverse)};
   case Page::DISPLAY:
+    if (eidolon) { // there are no planets below the ground
+      return {toggle("Fullscreen", s.fullscreen),
+              list("Picture", s.picture_size, PICTURE_SIZES.size(),
+                   s.picture_size == PictureSize::COCKPIT ? "Floating panel"
+                                                          : info(s.picture_size).label),
+              list("Map", s.minimap, MINIMAPS.size(), info(s.minimap).label)};
+    }
     return {toggle("Fullscreen", s.fullscreen),
             list("Picture", s.picture_size, PICTURE_SIZES.size(), info(s.picture_size).label),
             list("Minimap", s.minimap, MINIMAPS.size(), info(s.minimap).label),
             list("Planet", s.planet, PLANETS.size(), info(s.planet).label),
             list("Time of day", s.time_of_day, TIMES_OF_DAY.size(), info(s.time_of_day).label)};
   case Page::GRAPHICS:
+    if (eidolon) {
+      return {list("View distance", s.view_distance, VIEW_DISTANCES.size(),
+                   info(s.view_distance).label),
+              choice("Style", s.c64_style, "Detailed", "C64"),
+              list("Jagged rock", s.jagged, JAGGED_LABELS.size(),
+                   JAGGED_LABELS[static_cast<size_t>(s.jagged)]),
+              toggle("Grid lines", s.grid_lines),
+              toggle("Smooth colors", s.smooth_colors),
+              toggle("Headlight", s.headlight),
+              toggle("Mist", s.ground_fog),
+              toggle("Rock texture", s.ground_texture)};
+    }
     return {list("View distance", s.view_distance, VIEW_DISTANCES.size(),
                  info(s.view_distance).label),
             choice("Style", s.c64_style, "Detailed", "C64"),
@@ -122,7 +142,7 @@ std::vector<Menu::Item> Menu::make_items(Page page)
   case Page::SOUND:
     return {toggle("Music", s.music), toggle("Atmosphere", s.atmosphere)};
   case Page::HEADSET:
-    if (fractalus) { // aims with the ship
+    if (!koronis) { // aims with the ship
       return {choice("Around cockpit", s.black_surroundings, "Planet", "Black")};
     }
     return {choice("Around cockpit", s.black_surroundings, "Rift", "Black"),

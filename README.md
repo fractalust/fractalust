@@ -2,7 +2,8 @@
 
 Runs the Commodore 64 version of Koronis Rift (Lucasfilm Games, 1985) on
 Linux, written in C++20 with SDL3 and OpenGL 3.3. It also runs
-[Rescue on Fractalus!](#rescue-on-fractalus), which has the same fractal landscapes.
+[Rescue on Fractalus!](#rescue-on-fractalus) and [The Eidolon](#the-eidolon), which
+have the same fractal landscapes.
 
 The original program runs on an emulated 6510, VIC-II, SID and CIA from
 [floooh/chips](https://github.com/floooh/chips). Disk access is native: the
@@ -87,6 +88,35 @@ time of day, the photo from orbit, the menu with its own savegames, `--vr`, and 
 cockpit, which is that of the Valkyrie here. Reverse gear and aiming with the head are
 only in Koronis Rift. [docs/fractalus.md](docs/fractalus.md) explains how the game works and
 what is different.
+
+## The Eidolon
+
+Start it with its image, a `.d64` or a `.zip` with it:
+
+    nix run .#with-vice-roms -- --skip-intro ../The-Eidolon_C64_EN.zip
+
+You drive a strange machine through caves, which are the same kind of fractal landscape,
+but as the ceiling. Each of the eight levels ends with a dragon:
+
+1. On the title screen press fire, then F1 (only A with a gamepad).
+2. Capture gold fireballs for energy. Red ones are deadly, evade or shoot them.
+3. The guardians have jewels. Shoot a guardian until it is defeated, then capture its jewel.
+4. In front of the barrier the rock glows in the color of the jewel that opens it.
+5. Defeat the dragon behind it, before the time runs out, and drive on.
+
+| Key    | Function          | Gamepad                | Function                |
+|--------|-------------------|------------------------|-------------------------|
+| Cursor | Drive and turn    | Left stick, right stick| Drive and turn, turn    |
+| Ctrl   | Shoot             | A or right trigger     | Start, shoot            |
+| 1 to 4 | Red, gold, green, blue fireballs | D-pad left, up, right, down | The same in this order |
+| Space  | Capture what is straight ahead | X         | Capture                 |
+| P      | Pause             | Start                  | Menu                    |
+| Y      | Hold: map         | Y                      | Hold: map               |
+
+There is no cockpit. The instruments are on a panel that floats at the bottom of the
+view, F4 or LB hides it. With `--vr` it is in front of you, below the line of sight, and
+the caves are all around. Fireballs light the rock, and flashes of the whole view are
+steady instead of flickering. [docs/eidolon.md](docs/eidolon.md) explains how the game works.
 
 ## Graphics
 
@@ -331,7 +361,8 @@ use the buttons below the view while driving, move the crosshair to the
 bottom and press fire while still holding down.
 
 Saved games are stored in `~/.local/share/koronisrift/`, those of the menu in
-`states/` there, or `fractalus/states/` for Rescue on Fractalus!. The disk image is never written to.
+`states/` there, `fractalus/states/` for Rescue on Fractalus! and `eidolon/states/` for
+The Eidolon. The disk image is never written to.
 
 ## Building
 

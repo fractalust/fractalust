@@ -1,0 +1,51 @@
+; SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+; Symbols of The Eidolon for tools/disasm.py: ADDR NAME [; COMMENT]
+
+; Loaders, both are served natively
+123d fast_load ; Y is the number of the file
+4c9d load_file ; X, Y are the name, $80/$81 the address
+
+; Main loop
+4a03 frame_begin
+4ac3 frame_begin_2
+4ab9 frame_done
+4b4c frame_done_2
+6320 set_rock_color ; interrupt
+63ca show_frame ; interrupt
+9f60 set_view_color
+
+; Drawing
+5e7b draw_objects
+61bc draw_beam
+5c39 draw_explosion
+5ddb plot ; X - $30, Y - $40
+d78e draw_creature_part
+
+; State
+8668 slot_zone
+8674 slot_size
+8680 slot_color
+8698 slot_screen_x
+86a4 slot_screen_y
+86b0 slot_x_low
+86bc slot_x
+86c8 slot_y_low
+86d4 slot_y
+8728 slot_unused
+8795 wanted_view_color
+879b slot
+87b0 glow_color
+8827 camera_x
+8829 camera_y
+882f heading
+8834 level
+8839 is_playing
+883a is_paused
+883c dragon_alive
+885a flash_color
+885b rock_color
+9192 fireball_colors
+9fdc view_color
+cd8d map
+cec5 not_last_level
+cecc noise

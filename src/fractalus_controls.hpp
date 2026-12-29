@@ -5,23 +5,14 @@
 
 #pragma once
 
-#include <cstdint>
-#include <vector>
-
 #include "rift_controls.hpp"
 
 class FractalusControls
 {
 public:
-  struct Input
-  {
-    uint8_t joystick = 0;
-    std::vector<int> keys; // held down, of the C64
-  };
-
   /** To be called for each picture. In flight the D-pad is for the systems of the ship,
       before that it selects the level. */
-  Input update(PadState const& pad, bool in_flight);
+  PadInput update(PadState const& pad, bool in_flight);
 
 private:
   static constexpr int PERIOD = 8; // pictures

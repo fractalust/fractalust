@@ -6,6 +6,7 @@
 #include <cmath>
 #include <iterator>
 
+#include "eidolon.hpp"
 #include "fractalus.hpp"
 #include "shapes.hpp"
 
@@ -161,6 +162,26 @@ void split_edge(EdgeOffsets& offsets, int from, int to, uint8_t from_height, uin
   split_edge(offsets, middle, to, height, to_height, amount);
 }
 
+/** The same for The Eidolon, $99AA. There the middle only moves up, which makes the
+    arches of the caves. */
+void raise_edge(EdgeOffsets& offsets, int from, int to, uint8_t from_flags, uint8_t to_flags,
+                float amount)
+{
+  constexpr int SPIKE = 0xfc; // the game draws a gap in the ceiling
+  if (to - from < 2) {
+    return;
+  }
+  int const middle = (from + to) / 2;
+  auto const flags = static_cast<uint8_t>(from_flags + to_flags);
+  float offset = (offsets[static_cast<size_t>(from)] + offsets[static_cast<size_t>(to)]) / 2;
+  if (flags & 0x80) {
+    offset += static_cast<float>(to - from) * amount * (flags >= SPIKE ? 1.5f : 1.0f);
+  }
+  offsets[static_cast<size_t>(middle)] = offset;
+  raise_edge(offsets, from, middle, from_flags, flags, amount);
+  raise_edge(offsets, middle, to, flags, to_flags, amount);
+}
+
 } // namespace
 
 bool is_rift_code(GameMemory memory)
@@ -168,6 +189,9 @@ bool is_rift_code(GameMemory memory)
   uint8_t const* const ram = memory.ram;
   if (memory.is_fractalus()) {
     return fractalus::is_code(ram);
+  }
+  if (memory.is_eidolon()) {
+    return eidolon::is_code(ram);
   }
   constexpr uint8_t FRAME_BEGIN[] = {0x20, 0xcb, 0x1a};             // jsr move_rover
   constexpr uint8_t FRAME_DONE[] = {0x8d, 0xb9, 0xfe};              // sta swap_request
@@ -177,12 +201,22 @@ bool is_rift_code(GameMemory memory)
 
 bool is_rift_paused(GameMemory memory)
 {
-  return memory.is_fractalus() ? fractalus::is_waiting(memory.ram) : memory.ram[PAUSED] != 0;
+  switch (memory.game) {
+  case Game::FRACTALUS: return fractalus::is_waiting(memory.ram);
+  case Game::EIDOLON: return eidolon::is_paused(memory.ram);
+  case Game::KORONIS_RIFT: break;
+  }
+  return memory.ram[PAUSED] != 0;
 }
 
 bool is_rift_attack(GameMemory memory)
 {
-  return memory.is_fractalus() ? fractalus::is_attack(memory.ram) : memory.ram[ENEMIES] & 0x80;
+  switch (memory.game) {
+  case Game::FRACTALUS: return fractalus::is_attack(memory.ram);
+  case Game::EIDOLON: return eidolon::is_attack(memory.ram);
+  case Game::KORONIS_RIFT: break;
+  }
+  return memory.ram[ENEMIES] & 0x80;
 }
 
 RiftFrame read_rift_frame(c64_t const& sys)
@@ -227,11 +261,17 @@ uint8_t rift_sky_color(GameMemory memory)
   if (memory.is_fractalus()) {
     return fractalus::sky_color(ram);
   }
+  if (memory.is_eidolon()) {
+    return 0; // there is none
+  }
   return ram[is_rift_sky_flash(ram) ? FLASH_COLOR : SKY_COLOR] & 15;
 }
 
 bool is_rift_sky_flash(GameMemory memory)
 {
+  if (memory.is_eidolon()) {
+    return false;
+  }
   return memory.is_fractalus() ? fractalus::is_flash(memory.ram) : memory.ram[FLASH_COUNT] != 0;
 }
 
@@ -483,6 +523,9 @@ int rift_cell_height(GameMemory memory, int x, int y)
   if (memory.is_fractalus()) {
     return fractalus::cell_height(ram, x, y);
   }
+  if (memory.is_eidolon()) {
+    return eidolon::cell_height(ram, x, y);
+  }
   uint8_t const value = ram[HEIGHT_TILE + ((x + 4 + 16 * (y + 4)) & 0xff)];
   bool mountain = true; // around the map
   if (x >= 64 && x < 128 && y >= -1 && y <= 46) {
@@ -507,9 +550,16 @@ constexpr GustWave GUSTS[] = {{0.25, 13, 0}, {0.15, 7.3, 1}, {0.1, 29, 2}};
 
 double rift_wind_from(GameMemory memory)
 {
-  bool const fractalus = memory.is_fractalus();
-  uint8_t const* const map = memory.ram + (fractalus ? fractalus::HEIGHTS : RIFT_MAP);
-  int const size = fractalus ? fractalus::HEIGHTS_SIZE : RIFT_MAP_SIZE;
+  uint16_t addr = RIFT_MAP;
+  int size = RIFT_MAP_SIZE;
+  if (memory.is_fractalus()) {
+    addr = fractalus::HEIGHTS;
+    size = fractalus::HEIGHTS_SIZE;
+  } else if (memory.is_eidolon()) {
+    addr = eidolon::NOISE; // the map changes when something is collected
+    size = eidolon::MAP_SIZE;
+  }
+  uint8_t const* const map = memory.ram + addr;
   uint32_t hash = 2166136261;
   for (int i = 0; i < size; ++i) {
     hash = (hash ^ map[i]) * 16777619;
@@ -570,6 +620,9 @@ RiftWind rift_wind(GameMemory memory, RiftCamera const& camera, double time)
   wind.right = static_cast<float>(std::sin(from - camera.heading));
   wind.enclosed = static_cast<float>(std::min(all_mountains / all / DENSE, 1.0));
   wind.sheltered = static_cast<float>(std::min(upwind_mountains / upwind / DENSE, 1.0));
+  if (memory.is_eidolon()) { // only a draft in the caves
+    wind.enclosed = wind.sheltered = 1;
+  }
   return wind;
 }
 
@@ -582,6 +635,14 @@ bool Landscape::update(GameMemory memory)
   };
   if (memory.is_fractalus()) {
     add(fractalus::HEIGHTS, fractalus::HEIGHTS_SIZE);
+  } else if (memory.is_eidolon()) {
+    // Not what is in the cells, that changes often
+    for (int y = 0; y < eidolon::WORLD_SIZE; ++y) {
+      for (int x = 0; x < eidolon::WORLD_SIZE; ++x) {
+        source.push_back(static_cast<uint8_t>(eidolon::cell_height(ram, x, y)));
+        source.push_back(eidolon::cell_flags(ram, x, y));
+      }
+    }
   } else {
     add(HEIGHT_TILE, 0x100);
     add(RIFT_MAP, RIFT_MAP_SIZE);
@@ -647,15 +708,24 @@ void Landscape::build(GameMemory memory)
 {
   uint8_t const* const ram = memory.ram;
   m_periodic = memory.is_fractalus();
-  m_cells_x = m_periodic ? fractalus::WORLD_SIZE : CHUNKS_X * CHUNK;
-  m_cells_y = m_periodic ? fractalus::WORLD_SIZE : CHUNKS_Y * CHUNK;
+  bool const cave = memory.is_eidolon();
+  if (cave) {
+    m_min_x = m_min_y = -CAVE_MARGIN;
+    m_cells_x = m_cells_y = eidolon::WORLD_SIZE + 2 * CAVE_MARGIN;
+  } else {
+    m_min_x = m_periodic ? 0 : MIN_X;
+    m_min_y = m_periodic ? 0 : MIN_Y;
+    m_cells_x = m_periodic ? fractalus::WORLD_SIZE : CHUNKS_X * CHUNK;
+    m_cells_y = m_periodic ? fractalus::WORLD_SIZE : CHUNKS_Y * CHUNK;
+  }
   int const CELLS_X = m_cells_x;
   int const CELLS_Y = m_cells_y;
   int const CORNERS_X = CELLS_X + 1;
   int const CORNERS_Y = CELLS_Y + 1;
   // The middle of an edge moves by a quarter of the edge's columns, in lines. That is
   // 1/8 of the length, or 1/4 with the wider columns and larger heights of Fractalus.
-  float const amount = static_cast<float>(CELL_HEIGHT) / (m_periodic ? 4 : 8) / DETAIL;
+  // The caves have half of the length.
+  float const amount = static_cast<float>(CELL_HEIGHT) / (cave ? 2 : m_periodic ? 4 : 8) / DETAIL;
 
   std::vector<uint8_t> corners(static_cast<size_t>(CORNERS_X * CORNERS_Y));
   auto const corner = [&](int x, int y) -> uint8_t& {
@@ -666,7 +736,7 @@ void Landscape::build(GameMemory memory)
       corner(x, y) = static_cast<uint8_t>(rift_cell_height(memory, min_x() + x, min_y() + y));
     }
   }
-  for (int i = 0; !m_periodic && i <= std::min<int>(ram[HULK_LAST], 7); ++i) {
+  for (int i = 0; !m_periodic && !cave && i <= std::min<int>(ram[HULK_LAST], 7); ++i) {
     int const x = ram[HULK_X + i] - MIN_X;
     int const y = ram[HULK_Y + i] - MIN_Y;
     if (ram[HULK_EXISTS + i] && x >= 0 && x < CORNERS_X && y >= 0 && y < CORNERS_Y) {
@@ -676,7 +746,12 @@ void Landscape::build(GameMemory memory)
 
   auto const edge = [&](int x0, int y0, int x1, int y1) {
     EdgeOffsets offsets{};
-    split_edge(offsets, 0, DETAIL, corner(x0, y0), corner(x1, y1), amount);
+    if (cave) {
+      raise_edge(offsets, 0, DETAIL, eidolon::cell_flags(ram, min_x() + x0, min_y() + y0),
+                 eidolon::cell_flags(ram, min_x() + x1, min_y() + y1), amount);
+    } else {
+      split_edge(offsets, 0, DETAIL, corner(x0, y0), corner(x1, y1), amount);
+    }
     return offsets;
   };
 

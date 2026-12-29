@@ -9,6 +9,8 @@
 
 #include "chips.h"
 #include "drive.hpp"
+#include "eidolon.hpp"
+#include "eidolon_controls.hpp"
 #include "fractalus_controls.hpp"
 #include "rift.hpp"
 #include "rift_controls.hpp"
@@ -51,11 +53,18 @@ public:
   /** What the visible picture of a rift shows, serial 0 if there was none yet */
   RiftFrame const& rift_frame() const { return m_rift; }
 
+  /** Creatures and effects of The Eidolon in the visible picture */
+  eidolon::Drawing const& drawing() const { return m_artist.drawing(); }
+
   /** C64 colors of the landscape in the visible picture */
   uint8_t ground_color() const;
+
+  /** The Eidolon flashes by switching between two colors 50 times a second. This is
+   *  the one of the frame before, for a steady mix. */
+  uint8_t previous_ground_color() const { return m_previous_rock.value_or(ground_color()); }
   uint8_t ridge_color() const;
 
-  /** The visible picture shows a rift, or the planet of Fractalus */
+  /** The visible picture shows a rift, the planet of Fractalus, or a cave of The Eidolon */
   bool in_rift() const;
 
   /** Run until the instruction at addr in RAM is about to be executed, false
@@ -126,8 +135,11 @@ public:
 private:
   static void on_tick(void* user_data, uint64_t pins);
   void on_rift_instruction(uint16_t addr);
+  void on_eidolon_instruction(uint16_t addr);
   static void on_audio(float const* samples, int count, void* user_data);
   void handle_trap();
+  /** To the address in the file if there is no other one */
+  bool load_file(std::string const& name, std::optional<uint16_t> address = {});
   std::string file_name() const;
 
   Drive m_drive;
@@ -137,6 +149,9 @@ private:
   Trace* m_trace = nullptr;
   RiftControls m_controls;
   FractalusControls m_fractalus_controls;
+  EidolonControls m_eidolon_controls;
+  eidolon::Artist m_artist;
+  std::optional<uint8_t> m_previous_rock;
   std::vector<int> m_pad_keys; // held down by the gamepad
   std::optional<RiftAim> m_head_aim;
   bool m_reverse = false;

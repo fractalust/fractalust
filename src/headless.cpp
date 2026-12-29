@@ -28,7 +28,7 @@ namespace {
 constexpr char USAGE[] =
   "Usage: koronis-headless ROM_DIR IMAGE SAVE_DIR [COMMAND]...\n"
   "\n"
-  "IMAGE is Koronis Rift or Rescue on Fractalus!, as .d64, .t64 or .zip\n"
+  "IMAGE is Koronis Rift, Rescue on Fractalus! or The Eidolon, as .d64, .t64 or .zip\n"
   "\n"
   "Commands, times are emulated seconds:\n"
   "  skip-intro      Answer the crack intro and trainer pages\n"

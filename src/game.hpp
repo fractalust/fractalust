@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
 
-// The games that are supported, both use the same fractal landscapes
+// The games that are supported, all use the same fractal landscapes
 
 #pragma once
 
@@ -9,7 +9,9 @@
 enum class Game : uint32_t {
   KORONIS_RIFT = 0, // the numbers are in saved states
   FRACTALUS = 1,    // Rescue on Fractalus!
+  EIDOLON = 2,
 };
+constexpr uint32_t GAME_COUNT = 3;
 
 struct GameInfo
 {
@@ -20,6 +22,10 @@ struct GameInfo
 
 constexpr GameInfo info(Game game)
 {
-  return game == Game::FRACTALUS ? GameInfo{"Rescue on Fractalus!", "RESCUE ON FRACT.", true}
-                                 : GameInfo{"Koronis Rift", "KORONIS RIFT+", false};
+  switch (game) {
+  case Game::FRACTALUS: return {"Rescue on Fractalus!", "RESCUE ON FRACT.", true};
+  case Game::EIDOLON: return {"The Eidolon", "THE EIDOLON", false};
+  case Game::KORONIS_RIFT: break;
+  }
+  return {"Koronis Rift", "KORONIS RIFT+", false};
 }

@@ -75,9 +75,9 @@ std::vector<SaveStates::Entry> SaveStates::list() const
 #endif
     std::array<char, 32> time{};
     std::strftime(time.data(), time.size(), "%Y-%m-%d %H:%M", &local);
-    bool const fractalus = Machine::state_game(header) == Game::FRACTALUS;
+    bool const has_levels = Machine::state_game(header) != Game::KORONIS_RIFT;
     std::string const place =
-      *rift ? (fractalus ? "Level " : "Rift ") + std::to_string(*rift) : "Intro";
+      *rift ? (has_levels ? "Level " : "Rift ") + std::to_string(*rift) : "Intro";
     found.emplace_back(mtime, number,
                        Entry{path, place + std::string(place.size() < 9 ? 9 - place.size() : 1, ' ') + time.data()});
   });

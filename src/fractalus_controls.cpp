@@ -11,10 +11,10 @@ int FractalusControls::pulse(float value) const
   return static_cast<int>(m_count % PERIOD) >= pressed ? 0 : value > 0 ? 1 : -1;
 }
 
-FractalusControls::Input FractalusControls::update(PadState const& pad, bool in_flight)
+PadInput FractalusControls::update(PadState const& pad, bool in_flight)
 {
   constexpr float THRUST = 0.5f;
-  Input input;
+  PadInput input;
   ++m_count;
   int const x = pulse(pad.move_x);
   int const y = pulse(pad.move_y);

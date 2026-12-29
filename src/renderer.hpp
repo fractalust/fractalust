@@ -3,9 +3,11 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <optional>
 #include <vector>
 
+#include "cave.hpp"
 #include "cockpit.hpp"
 #include "machine.hpp"
 #include "minimap.hpp"
@@ -195,6 +197,18 @@ private:
   void draw_cockpit_3d(Machine const& machine, RiftView const& view, double time,
                        vr::Eye const& eye, bool shutters);
 
+  /** The caves of The Eidolon with everything in them */
+  void draw_cave(Machine const& machine, RiftView const& view, double time, Matrix const& matrix,
+                 bool all_around);
+  /** The cave fills the window, with the instruments at the bottom */
+  void draw_cave_window(Machine const& machine, RiftView const& view, double time, int width,
+                        int height);
+
+  /** Show what is in the framebuffer of the C64 style in the current viewport */
+  void draw_blocks();
+
+  CaveRenderer& cave();
+  std::unique_ptr<CaveRenderer> m_cave; // created when needed
   Game m_game = Game::KORONIS_RIFT; // of the current picture
   ViewWindow m_view = view_window(Game::KORONIS_RIFT);
   unsigned m_picture_program = 0;

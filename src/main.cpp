@@ -54,8 +54,8 @@ constexpr SDL_Keycode MINIMAP_KEY = SDLK_Y; // only in a rift
 constexpr char USAGE[] =
   "Usage: koronisrift [OPTION]... [IMAGE]\n"
   "\n"
-  "  IMAGE             Koronis Rift or Rescue on Fractalus!, as .d64, .t64 or a\n"
-  "                    .zip with one of these. Default KORONISR.D64\n"
+  "  IMAGE             Koronis Rift, Rescue on Fractalus! or The Eidolon, as\n"
+  "                    .d64, .t64 or a .zip with one of these. Default KORONISR.D64\n"
   "  --rom-dir DIR     Directory with the C64 ROMs, as shipped with VICE:\n"
   "                    basic-901226-01.bin, kernal-901227-03.bin and\n"
   "                    chargen-901225-01.bin. Default $KORONISRIFT_ROM_DIR\n"
@@ -80,7 +80,12 @@ constexpr char USAGE[] =
   "Rescue on Fractalus!, keys: , and . thrust, L land, S systems, A airlock,\n"
   "B boosters, Space pause. On the title F3 and F5 select the level, Ctrl launches\n"
   "Gamepad: left stick flies, right stick up and down: thrust, A shoots,\n"
-  "D-pad down: land, left: systems, right: airlock, up: boosters\n";
+  "D-pad down: land, left: systems, right: airlock, up: boosters\n"
+  "\n"
+  "The Eidolon, keys: 1 to 4 select red, gold, green or blue fireballs, Ctrl shoots,\n"
+  "Space captures, P pause. On the title Ctrl, then F1. Hold Y: map\n"
+  "Gamepad: sticks drive and turn, A starts and shoots, X captures,\n"
+  "D-pad left: red, up: gold, right: green, down: blue\n";
 
 struct Options
 {
@@ -457,7 +462,12 @@ std::string default_save_dir()
 /** Each game has its own list */
 std::filesystem::path states_dir(std::filesystem::path const& save_dir, Game game)
 {
-  return game == Game::FRACTALUS ? save_dir / "fractalus" / "states" : save_dir / "states";
+  switch (game) {
+  case Game::FRACTALUS: return save_dir / "fractalus" / "states";
+  case Game::EIDOLON: return save_dir / "eidolon" / "states";
+  case Game::KORONIS_RIFT: break;
+  }
+  return save_dir / "states";
 }
 
 App::App(Options const& opts)

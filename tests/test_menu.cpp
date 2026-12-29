@@ -253,21 +253,41 @@ int main()
   press({CONFIRM, DOWN, CONFIRM});
   CHECK(!menu.is_open() && menu.quit_requested());
 
-  // The headset has a page with two more settings
+  // The headset page switches VR off, on and auto, and shows headset settings when active
   CHECK(!settings.black_surroundings && !settings.head_aim);
   Menu vr_menu(states, machine, settings, true);
+  CHECK(!vr_menu.has_headset() && vr_menu.headset_mode() == HeadsetMode::OFF);
   vr_menu.open();
-  for (auto const input : {UP, UP, UP, CONFIRM, CONFIRM}) {
+  for (auto const input : {UP, UP, UP, CONFIRM}) {
     vr_menu.input(input);
   }
   CHECK(vr_menu.page() == Menu::Page::HEADSET);
-  CHECK(settings.black_surroundings && vr_menu.items()[0] == "Around cockpit: Black");
+  CHECK((vr_menu.items() == std::vector<std::string>{"VR headset: Off"}));
+  vr_menu.input(RIGHT);
+  CHECK(vr_menu.take_headset_request() == HeadsetMode::ON);
+  CHECK(!vr_menu.take_headset_request());
+  CHECK(vr_menu.headset_mode() == HeadsetMode::OFF);
+  vr_menu.set_headset_mode(HeadsetMode::ON, "Headset on");
+  CHECK(vr_menu.has_headset() && vr_menu.message() == "Headset on");
+  CHECK(vr_menu.items().size() == 3 && vr_menu.items()[0] == "VR headset: On");
   vr_menu.input(LEFT);
-  CHECK(!settings.black_surroundings && vr_menu.items()[0] == "Around cockpit: Rift");
-  vr_menu.input(DOWN);
-  CHECK(vr_menu.items()[1] == "Aim: Joystick");
+  CHECK(vr_menu.take_headset_request() == HeadsetMode::OFF);
   vr_menu.input(CONFIRM);
-  CHECK(settings.head_aim && vr_menu.items()[1] == "Aim: Head");
+  CHECK(vr_menu.take_headset_request() == HeadsetMode::AUTO);
+  vr_menu.set_headset_mode(HeadsetMode::AUTO, "VR headset auto");
+  CHECK(vr_menu.has_headset() && vr_menu.items()[0] == "VR headset: Auto");
+  CHECK(vr_menu.message() == "VR headset auto");
+  vr_menu.input(DOWN);
+  vr_menu.input(CONFIRM);
+  CHECK(settings.black_surroundings && vr_menu.items()[1] == "Around cockpit: Black");
+  vr_menu.input(LEFT);
+  CHECK(!settings.black_surroundings && vr_menu.items()[1] == "Around cockpit: Rift");
+  vr_menu.input(DOWN);
+  CHECK(vr_menu.items()[2] == "Aim: Joystick");
+  vr_menu.input(CONFIRM);
+  CHECK(settings.head_aim && vr_menu.items()[2] == "Aim: Head");
+  vr_menu.set_headset_mode(HeadsetMode::OFF, "VR headset off");
+  CHECK(!vr_menu.has_headset() && vr_menu.items().size() == 1 && vr_menu.selected() == 0);
   vr_menu.input(BACK);
   CHECK(vr_menu.page() == Menu::Page::MAIN && vr_menu.selected() == 7);
 

@@ -41,9 +41,22 @@ so that looking at the edge of the window doesn't move it.
 
 ## OpenXR
 
+The same switch is in the pause menu once the game is running: Headset...,
+VR headset, with Off, On and Auto. On starts the session and Off ends it. Auto
+keeps the session up and draws the ordinary window while the headset is not
+worn, returning to the headset when it is put back on. The choice is for this
+run and is not saved. On SteamVR, Auto follows the proximity sensor read by a
+side process (`--openvr-wear`) so the OpenXR session stays the only client in
+the game; the sensor is trusted after it has once read as covered. A headset
+without one follows standby. Other runtimes use `XR_EXT_user_presence` when
+available, and otherwise whether the session is showing the picture. If the
+headset exits or goes to sleep, the game continues in the window.
+
 The window's context is GLX, or EGL if the runtime has `XR_MNDX_egl_enable` as
 Monado and WiVRn do. `--vr` prefers X11 because SteamVR has only GLX. Colors are
-already sRGB and copied to an sRGB swapchain without conversion.
+already sRGB and copied to an sRGB swapchain without conversion. The mirror copy
+to the window uses a textured quad so it works when the window's default
+framebuffer is multisampled.
 
 `xrWaitFrame()` sets the pace instead of vsync. The game still runs at the speed
 of the sound card.

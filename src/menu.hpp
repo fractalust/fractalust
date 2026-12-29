@@ -18,6 +18,9 @@
 
 inline constexpr std::array<char const*, 3> JAGGED_LABELS = {"Original", "More", "Most"};
 
+enum class HeadsetMode { OFF, ON, AUTO };
+inline constexpr std::array<char const*, 3> HEADSET_MODE_LABELS = {"Off", "On", "Auto"};
+
 struct Settings
 {
   bool fullscreen = false;
@@ -53,8 +56,9 @@ public:
   enum class Page { MAIN, SAVE, OVERWRITE, LOAD, CONTROLS, DISPLAY, GRAPHICS, SOUND, HEADSET,
                     SYMBOLS, QUIT };
 
-  /** Settings for a headset are only shown with vr */
-  Menu(SaveStates states, Machine& machine, Settings& settings, bool vr = false);
+  /** Settings for a headset are only shown with vr_available */
+  Menu(SaveStates states, Machine& machine, Settings& settings, bool vr_available = false,
+       HeadsetMode headset = HeadsetMode::OFF);
 
   void open();
   void close() { m_open = false; }
@@ -67,12 +71,19 @@ public:
   /** The machine is a different one since the last call */
   bool take_loaded();
 
+  /** A headset mode chosen in the menu since the last call */
+  std::optional<HeadsetMode> take_headset_request();
+
+  /** Apply the active headset mode and optional status message */
+  void set_headset_mode(HeadsetMode mode, std::string message = {});
+
   /** The user wants to leave the program */
   bool quit_requested() const { return m_quit; }
 
   Page page() const { return m_page; }
   Settings const& settings() const { return m_settings; }
-  bool has_headset() const { return m_vr; }
+  bool has_headset() const { return m_headset != HeadsetMode::OFF; }
+  HeadsetMode headset_mode() const { return m_headset; }
   std::string title() const;
   std::vector<std::string> const& items() const { return m_items; }
   int selected() const { return m_selected; }
@@ -98,7 +109,9 @@ private:
   SaveStates m_states;
   Machine& m_machine;
   Settings& m_settings;
-  bool m_vr;
+  bool m_vr_available;
+  HeadsetMode m_headset;
+  std::optional<HeadsetMode> m_headset_request;
   bool m_open = false;
   bool m_loaded = false;
   bool m_quit = false;

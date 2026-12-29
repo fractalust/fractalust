@@ -64,7 +64,8 @@ constexpr char USAGE[] =
   "  --skip-intro      Go directly to the game, without crack intro and trainer\n"
   "  --original        Start with the original graphics\n"
   "  --fullscreen      Start in fullscreen, even if it was not the last time\n"
-  "  --vr              Use a head-mounted display with OpenXR\n"
+  "  --vr              Use a head-mounted display with OpenXR (the menu can\n"
+  "                    switch it on, off or to auto)\n"
   "  --verbose         Log disk access\n"
   "  -h, --help        Show this help\n"
   "  --version         Show the version\n"
@@ -405,6 +406,28 @@ void save_settings(std::filesystem::path const& path, Settings const& settings)
   }
 }
 
+constexpr bool OPENXR_AVAILABLE =
+#ifdef FRACTALUST_OPENXR
+  true;
+#else
+  false;
+#endif
+
+// The first clause, short enough for the menu's footer. The full text goes to stderr.
+std::string headset_note(std::string error)
+{
+  if (error.size() > 60) {
+    size_t const cut = error.find_first_of(";(");
+    if (cut != std::string::npos && cut > 0) {
+      error.resize(error[cut] == '(' && error[cut - 1] == ' ' ? cut - 1 : cut);
+    }
+  }
+  if (!error.empty() && error[0] >= 'a' && error[0] <= 'z') {
+    error[0] = static_cast<char>(error[0] - 32);
+  }
+  return error;
+}
+
 class App
 {
 public:
@@ -420,6 +443,11 @@ private:
   /** The last one used, null if there is none */
   SDL_Gamepad* current_gamepad() const;
   void set_fullscreen(bool fullscreen);
+  void set_window_vsync();
+  std::string start_headset();
+  void set_headset(HeadsetMode mode);
+  bool vr_controls() const;
+  void note_auto_view(bool in_headset);
   /** Hide the mouse cursor if it was not used for a while */
   void update_cursor();
   void after_menu();
@@ -453,6 +481,8 @@ private:
   GlWindow m_window;
   Renderer m_renderer;
   Overlay m_overlay;
+  HeadsetMode m_headset = HeadsetMode::OFF;
+  bool m_auto_in_headset = true; // so Auto logs the first time the headset comes off
   std::unique_ptr<VrSession> m_vr; // needs the window
   RiftMotion m_motion;
   double m_clock = 0; // emulated time as shown
@@ -513,11 +543,11 @@ App::App(Options const& opts, std::filesystem::path const& save_dir)
     m_settings(load_settings(m_settings_path)),
     m_machine(Roms::load(opts.rom_dir), Drive(load_medium(opts.disk), save_dir), SAMPLE_RATE,
               [this](float const* s, int n) { queue_audio(s, n); }),
-    m_menu(SaveStates(states_dir(save_dir, m_machine.game())), m_machine, m_settings, opts.vr),
+    m_menu(SaveStates(states_dir(save_dir, m_machine.game())), m_machine, m_settings,
+           OPENXR_AVAILABLE),
     m_window(info(m_machine.game()).title, WINDOW_WIDTH, WINDOW_HEIGHT,
              SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
-               (opts.fullscreen || m_settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0),
-             !opts.vr) // the headset has its own, for mirror()
+               (opts.fullscreen || m_settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0))
 {
   m_port2 = info(m_machine.game()).port2;
   m_machine.set_verbose(opts.verbose);
@@ -527,11 +557,13 @@ App::App(Options const& opts, std::filesystem::path const& save_dir)
   }
 
   if (opts.vr) {
-    m_vr = std::make_unique<VrSession>();
-    SDL_Log("OpenXR: %s", m_vr->description().c_str());
-    SDL_GL_SetSwapInterval(0); // the headset sets the pace
-  } else if (!SDL_GL_SetSwapInterval(-1)) { // adaptive
-    SDL_GL_SetSwapInterval(1);
+    if (std::string const error = start_headset(); !error.empty()) {
+      throw std::runtime_error(error);
+    }
+    m_headset = HeadsetMode::ON;
+    m_menu.set_headset_mode(HeadsetMode::ON);
+  } else {
+    set_window_vsync();
   }
 
   // No sound before this point, the boot process runs at full speed
@@ -607,8 +639,82 @@ void App::update_cursor()
   }
 }
 
+void App::set_window_vsync()
+{
+  if (!SDL_GL_SetSwapInterval(-1)) { // adaptive
+    SDL_GL_SetSwapInterval(1);
+  }
+}
+
+std::string App::start_headset()
+{
+  try {
+    m_window.make_current();
+    // Read on each joystick event, so this still applies to devices opened at startup.
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    auto vr = std::make_unique<VrSession>();
+    SDL_Log("OpenXR: %s", vr->description().c_str());
+    m_vr = std::move(vr);
+    SDL_GL_SetSwapInterval(0); // the headset sets the pace
+    return {};
+  } catch (std::exception const& err) {
+    return err.what();
+  }
+}
+
+bool App::vr_controls() const
+{
+  return m_vr && (m_headset != HeadsetMode::AUTO || m_vr->worn());
+}
+
+void App::note_auto_view(bool in_headset)
+{
+  if (m_headset != HeadsetMode::AUTO || m_auto_in_headset == in_headset) {
+    return;
+  }
+  m_auto_in_headset = in_headset;
+  fprintf(stderr, "fractalust: headset %s, %s\n", in_headset ? "on" : "off",
+          in_headset ? "VR" : "window");
+}
+
+void App::set_headset(HeadsetMode mode)
+{
+  if (m_headset == mode) {
+    return;
+  }
+  bool const want = mode != HeadsetMode::OFF;
+  if (want && !m_vr) {
+    if (std::string const error = start_headset(); !error.empty()) {
+      fprintf(stderr, "fractalust: headset: %s\n", error.c_str());
+      m_menu.set_headset_mode(m_headset, headset_note(error));
+      return;
+    }
+  } else if (!want && m_vr) {
+    m_window.make_current();
+    m_vr.reset();
+    m_machine.set_head_aim(std::nullopt);
+    set_window_vsync();
+  }
+  m_headset = mode;
+  if (mode == HeadsetMode::AUTO) {
+    m_auto_in_headset = true;
+  }
+  std::string message;
+  if (!want) {
+    message = "VR headset off";
+  } else if (mode == HeadsetMode::AUTO) {
+    message = "VR headset auto";
+  } else {
+    message = m_vr->description();
+  }
+  m_menu.set_headset_mode(mode, std::move(message));
+}
+
 void App::after_menu()
 {
+  if (auto const mode = m_menu.take_headset_request()) {
+    set_headset(*mode);
+  }
   if (m_menu.take_loaded()) {
     m_motion.reset();
     m_clock = m_machine.time();
@@ -683,7 +789,7 @@ void App::handle_event(SDL_Event const& event)
     (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F12 && !event.key.repeat) ||
     (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
      event.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK);
-  if (m_vr && recenters) {
+  if (vr_controls() && recenters) {
     m_vr->recenter();
     return;
   }
@@ -940,8 +1046,19 @@ void App::tick(uint64_t& last)
   // Use the same predicted head orientation for input and for both eyes.
   std::optional<vr::Eyes> eyes;
   if (m_vr) {
-    eyes = m_vr->begin_frame();
-    m_quit |= m_vr->exit_requested();
+    vr::Eyes vr_eyes{};
+    switch (m_vr->begin_frame(vr_eyes, m_headset == HeadsetMode::AUTO)) {
+    case VrSession::Step::IDLE:
+    case VrSession::Step::SKIP:
+      break;
+    case VrSession::Step::WINDOW:
+      note_auto_view(false);
+      break;
+    case VrSession::Step::RENDER:
+      note_auto_view(true);
+      eyes = vr_eyes;
+      break;
+    }
     m_machine.set_head_aim(eyes && m_settings.head_aim ? std::optional{head_aim(*eyes)}
                                                      : std::nullopt);
   }
@@ -988,6 +1105,11 @@ void App::run()
 
 int main(int argc, char** argv)
 try {
+  // Side process for SteamVR's proximity sensor: a second VR_Init in the game
+  // process makes SteamVR drop the headset session.
+  if (argc > 1 && std::string_view(argv[1]) == "--openvr-wear") {
+    return openvr_wear_report();
+  }
   auto const opts = parse_args(argc, argv);
   if (!opts) {
     fputs(USAGE, stdout);

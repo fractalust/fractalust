@@ -8,12 +8,16 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <optional>
 #include <string_view>
 #include <vector>
 
 #include "gl_api.hpp"
+#include "renderer.hpp"
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -44,10 +48,176 @@ typedef unsigned int EGLenum;
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
 
+#if defined(FRACTALUST_OPENVR) && !defined(_WIN32)
+#include <fcntl.h>
+#include <openvr/openvr.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char** environ;
+#endif
+
 namespace {
 
 constexpr int SAMPLES = 4;
 constexpr auto STEREO = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
+
+constexpr char MIRROR_VERTEX[] = R"(#version 330 core
+uniform vec4 uv_rect;
+out vec2 uv;
+void main()
+{
+  vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  uv = mix(uv_rect.xy, uv_rect.zw, p);
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+)";
+
+constexpr char MIRROR_FRAGMENT[] = R"(#version 330 core
+uniform sampler2D eye_texture;
+in vec2 uv;
+out vec4 color;
+void main()
+{
+  color = texture(eye_texture, uv);
+}
+)";
+
+// SteamVR's proximity button, from a side process. A second VR_Init in this
+// process is the OpenXR session's own client: SteamVR rejects it and the
+// headset stops being the scene. A headset without that sensor falls back
+// to standby. The button counts only after it has once read as covered, so
+// a stuck clear reading cannot hide the headset.
+struct Wear
+{
+  bool listening = false;
+  bool has_sensor = false;
+  bool seen_covered = false;
+  bool near = false;
+  bool standby_known = false;
+  bool in_standby = false;
+  bool announced = false;
+#if defined(FRACTALUST_OPENVR) && !defined(_WIN32)
+  int fd = -1;
+  pid_t pid = 0;
+#endif
+
+  void start(char const* runtime)
+  {
+#if defined(FRACTALUST_OPENVR) && !defined(_WIN32)
+    if (!runtime || !std::strstr(runtime, "SteamVR")) {
+      return;
+    }
+    int sp[2] = {-1, -1};
+    if (pipe(sp) != 0) {
+      return;
+    }
+    char exe[4096];
+    ssize_t const n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (n < 0) {
+      close(sp[0]);
+      close(sp[1]);
+      return;
+    }
+    exe[n] = 0;
+    char flag[] = "--openvr-wear";
+    char* args[] = {exe, flag, nullptr};
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_adddup2(&actions, sp[1], STDOUT_FILENO);
+    posix_spawn_file_actions_addclose(&actions, sp[0]);
+    posix_spawn_file_actions_addclose(&actions, sp[1]);
+    int const rc = posix_spawn(&pid, exe, &actions, nullptr, args, environ);
+    posix_spawn_file_actions_destroy(&actions);
+    close(sp[1]);
+    if (rc != 0) {
+      close(sp[0]);
+      pid = 0;
+      fprintf(stderr, "fractalust: the proximity sensor is not readable\n");
+      return;
+    }
+    fd = sp[0];
+    fcntl(fd, F_SETFL, O_NONBLOCK);
+    listening = true;
+#else
+    (void)runtime;
+#endif
+  }
+
+  void stop()
+  {
+#if defined(FRACTALUST_OPENVR) && !defined(_WIN32)
+    if (pid > 0) {
+      kill(pid, SIGTERM);
+      waitpid(pid, nullptr, 0);
+      pid = 0;
+    }
+    if (fd >= 0) {
+      close(fd);
+    }
+    fd = -1;
+    listening = false;
+#endif
+  }
+
+  void poll()
+  {
+#if defined(FRACTALUST_OPENVR) && !defined(_WIN32)
+    if (fd < 0) {
+      return;
+    }
+    unsigned char byte = 0;
+    bool got = false;
+    while (true) {
+      ssize_t const n = read(fd, &byte, 1);
+      if (n == 1) {
+        got = true;
+        continue;
+      }
+      if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
+        close(fd);
+        fd = -1;
+        if (pid > 0) {
+          waitpid(pid, nullptr, 0);
+          pid = 0;
+        }
+        listening = false;
+        has_sensor = false;
+        standby_known = false;
+        return;
+      }
+      break;
+    }
+    if (!got || (byte & 0x01) == 0) {
+      return;
+    }
+    // bit 0 sample, bit 1 sensor, bit 2 covered, bit 3 standby known, bit 4 in standby
+    if (byte & 0x02) {
+      has_sensor = true;
+      near = (byte & 0x04) != 0;
+      if (near) {
+        seen_covered = true;
+      }
+      standby_known = false;
+    } else {
+      has_sensor = false;
+      standby_known = (byte & 0x08) != 0;
+      in_standby = (byte & 0x10) != 0;
+    }
+    if (announced) {
+      return;
+    }
+    if (has_sensor && seen_covered) {
+      fprintf(stderr, "fractalust: auto follows the proximity sensor\n");
+      announced = true;
+    } else if (!has_sensor && standby_known) {
+      fprintf(stderr, "fractalust: no proximity sensor; auto follows standby\n");
+      announced = true;
+    }
+#endif
+  }
+};
 
 #if defined(_WIN32)
 // SDL loads opengl32.dll dynamically; read the current WGL context from it.
@@ -219,11 +389,17 @@ struct VrSession::Impl
   XrEnvironmentBlendMode blend_mode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
   std::string description;
   bool running = false;
-  bool exit_requested = false;
+  bool frame_begun = false;
+  bool presence_ext = false;
+  bool user_present = true;
   bool recenter = false;
+  Wear wear;
+  XrSessionState session_state = XR_SESSION_STATE_UNKNOWN;
   XrTime display_time = 0;
   std::array<XrView, 2> views{};
   std::array<Target, 2> targets{};
+  GLuint mirror_program = 0;
+  GLuint mirror_vao = 0;
   vr::Matrix seat = vr::pose(0, 0, 0, 1, {0, 0, 0}); // in the space of the runtime
 
   Impl() = default;
@@ -232,15 +408,32 @@ struct VrSession::Impl
   ~Impl();
 
   void check(XrResult result, std::string const& what) const;
-  void create_instance(bool egl);
+  bool create_instance(bool egl);
   void create_target(Target& target, XrViewConfigurationView const& config, int64_t format);
   void init();
   void poll();
   void end(bool show);
+  bool worn() const
+  {
+    // A clear button is "off" only after the sensor has been covered once.
+    if (wear.has_sensor && wear.seen_covered) {
+      return wear.near;
+    }
+    if (!wear.has_sensor && wear.standby_known) {
+      return !wear.in_standby;
+    }
+    if (presence_ext) {
+      return user_present;
+    }
+    return session_state == XR_SESSION_STATE_VISIBLE ||
+           session_state == XR_SESSION_STATE_FOCUSED;
+  }
 };
 
 VrSession::Impl::~Impl()
 {
+  glDeleteVertexArrays(1, &mirror_vao);
+  glDeleteProgram(mirror_program);
   for (Target& target : targets) {
     glDeleteFramebuffers(1, &target.draw_buffer);
     glDeleteFramebuffers(1, &target.resolved_buffer);
@@ -255,6 +448,7 @@ VrSession::Impl::~Impl()
   if (instance != XR_NULL_HANDLE) {
     xrDestroyInstance(instance);
   }
+  wear.stop();
 }
 
 void VrSession::Impl::check(XrResult result, std::string const& what) const
@@ -269,7 +463,7 @@ void VrSession::Impl::check(XrResult result, std::string const& what) const
   throw std::runtime_error("OpenXR: " + what + ": " + name);
 }
 
-void VrSession::Impl::create_instance(bool egl)
+bool VrSession::Impl::create_instance(bool egl)
 {
   uint32_t count = 0;
   if (XR_FAILED(xrEnumerateInstanceExtensionProperties(nullptr, 0, &count, nullptr))) {
@@ -295,6 +489,12 @@ void VrSession::Impl::create_instance(bool egl)
                                (egl ? ", try SDL_VIDEO_DRIVER=x11" : ""));
     }
   }
+  bool const presence_available = std::any_of(available.begin(), available.end(), [](auto const& e) {
+    return std::string_view(e.extensionName) == XR_EXT_USER_PRESENCE_EXTENSION_NAME;
+  });
+  if (presence_available) {
+    extensions.push_back(XR_EXT_USER_PRESENCE_EXTENSION_NAME);
+  }
 
   XrInstanceCreateInfo info{};
   info.type = XR_TYPE_INSTANCE_CREATE_INFO;
@@ -310,6 +510,7 @@ void VrSession::Impl::create_instance(bool egl)
   }
   check(result, "cannot connect to the runtime, is it running? Start SteamVR from Steam first, its "
                 "log is logs/xrclient_fractalust.txt there");
+  return presence_available;
 }
 
 void VrSession::Impl::create_target(Target& target, XrViewConfigurationView const& config,
@@ -341,6 +542,9 @@ void VrSession::Impl::create_target(Target& target, XrViewConfigurationView cons
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, target.width, target.height, 0, GL_RGBA,
                GL_UNSIGNED_BYTE, nullptr);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   glGenFramebuffers(1, &target.resolved_buffer);
   glBindFramebuffer(GL_FRAMEBUFFER, target.resolved_buffer);
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target.resolved, 0);
@@ -369,12 +573,13 @@ void VrSession::Impl::create_target(Target& target, XrViewConfigurationView cons
 
 void VrSession::Impl::init()
 {
+  bool presence_available = false;
 #if defined(_WIN32)
   auto const wgl = wgl_binding();
   if (!wgl) {
     throw std::runtime_error("OpenXR: the window has no current OpenGL/WGL context");
   }
-  create_instance(false);
+  presence_available = create_instance(false);
 #else
   preload_libraries();
   auto const glx = glx_binding();
@@ -382,7 +587,7 @@ void VrSession::Impl::init()
   if (!glx && !egl) {
     throw std::runtime_error("OpenXR: the window uses neither GLX nor EGL");
   }
-  create_instance(egl.has_value());
+  presence_available = create_instance(egl.has_value());
 #endif
   XrInstanceProperties runtime{};
   runtime.type = XR_TYPE_INSTANCE_PROPERTIES;
@@ -393,9 +598,16 @@ void VrSession::Impl::init()
   system_info.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
   check(xrGetSystem(instance, &system_info, &system),
         std::string("no headset found by ") + runtime.runtimeName);
+  XrSystemUserPresencePropertiesEXT presence{};
+  presence.type = XR_TYPE_SYSTEM_USER_PRESENCE_PROPERTIES_EXT;
   XrSystemProperties headset{};
   headset.type = XR_TYPE_SYSTEM_PROPERTIES;
+  if (presence_available) {
+    headset.next = &presence;
+  }
   check(xrGetSystemProperties(instance, system, &headset), "no headset properties");
+  // Kept for a runtime that has neither SteamVR's sensor nor its standby.
+  presence_ext = presence_available && presence.supportsUserPresence != XR_FALSE;
 
   // It is an error to create a session without asking for this
   PFN_xrGetOpenGLGraphicsRequirementsKHR get_requirements = nullptr;
@@ -448,6 +660,8 @@ void VrSession::Impl::init()
   for (size_t i = 0; i < 2; ++i) {
     create_target(targets[i], configs[i], GL_SRGB8_ALPHA8);
   }
+  mirror_program = link_program(MIRROR_VERTEX, MIRROR_FRAGMENT);
+  glGenVertexArrays(1, &mirror_vao);
   description = std::string(runtime.runtimeName) + ", " + headset.systemName + ", " +
                 std::to_string(targets[0].width) + "x" + std::to_string(targets[0].height) +
                 " per eye, " +
@@ -456,21 +670,38 @@ void VrSession::Impl::init()
 #else
                 (glx ? "GLX" : "EGL");
 #endif
+  wear.start(runtime.runtimeName);
+  if (!wear.listening && !presence_ext) {
+    fprintf(stderr, "fractalust: headset has no presence sensor; auto follows whether it is "
+                    "showing the picture\n");
+  }
 }
 
 void VrSession::Impl::poll()
 {
+  wear.poll();
   XrEventDataBuffer event{};
   event.type = XR_TYPE_EVENT_DATA_BUFFER;
   while (xrPollEvent(instance, &event) == XR_SUCCESS) {
-    if (event.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) {
-      switch (reinterpret_cast<XrEventDataSessionStateChanged const&>(event).state) {
+    if (event.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING &&
+        reinterpret_cast<XrEventDataReferenceSpaceChangePending const&>(event).referenceSpaceType ==
+          XR_REFERENCE_SPACE_TYPE_LOCAL) {
+      seat = vr::pose(0, 0, 0, 1, {0, 0, 0}); // recentered with the runtime's own means
+      recenter = false;
+    } else if (event.type == XR_TYPE_EVENT_DATA_USER_PRESENCE_CHANGED_EXT) {
+      auto const& presence = reinterpret_cast<XrEventDataUserPresenceChangedEXT const&>(event);
+      if (presence.session == session) {
+        user_present = presence.isUserPresent != XR_FALSE;
+      }
+    } else if (event.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) {
+      auto const state = reinterpret_cast<XrEventDataSessionStateChanged const&>(event).state;
+      session_state = state;
+      switch (state) {
       case XR_SESSION_STATE_READY: {
         XrSessionBeginInfo info{};
         info.type = XR_TYPE_SESSION_BEGIN_INFO;
         info.primaryViewConfigurationType = STEREO;
-        check(xrBeginSession(session, &info), "cannot begin the session");
-        running = true;
+        running = XR_SUCCEEDED(xrBeginSession(session, &info));
         break;
       }
       case XR_SESSION_STATE_STOPPING:
@@ -479,15 +710,13 @@ void VrSession::Impl::poll()
         break;
       case XR_SESSION_STATE_EXITING:
       case XR_SESSION_STATE_LOSS_PENDING:
-        running = false;
-        exit_requested = true;
+        running = false; // the game goes on in the window
         break;
       default:
         break;
       }
     } else if (event.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING) {
       running = false;
-      exit_requested = true;
     }
     event = {};
     event.type = XR_TYPE_EVENT_DATA_BUFFER;
@@ -496,6 +725,10 @@ void VrSession::Impl::poll()
 
 void VrSession::Impl::end(bool show)
 {
+  if (!frame_begun) {
+    return;
+  }
+  frame_begun = false;
   std::array<XrCompositionLayerProjectionView, 2> layer_views{};
   for (size_t i = 0; i < 2; ++i) {
     layer_views[i].type = XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW;
@@ -516,7 +749,7 @@ void VrSession::Impl::end(bool show)
   info.environmentBlendMode = blend_mode;
   info.layerCount = show ? 1 : 0;
   info.layers = show ? &layers : nullptr;
-  check(xrEndFrame(session, &info), "cannot show a frame");
+  xrEndFrame(session, &info);
 }
 
 VrSession::VrSession() : m_impl(std::make_unique<Impl>())
@@ -531,22 +764,32 @@ std::string const& VrSession::description() const
   return m_impl->description;
 }
 
-std::optional<vr::Eyes> VrSession::begin_frame()
+VrSession::Step VrSession::begin_frame(vr::Eyes& eyes, bool window_when_off)
 {
   Impl& s = *m_impl;
   s.poll();
   if (!s.running) {
-    return std::nullopt;
+    return Step::IDLE;
   }
   XrFrameWaitInfo wait_info{};
   wait_info.type = XR_TYPE_FRAME_WAIT_INFO;
   XrFrameState state{};
   state.type = XR_TYPE_FRAME_STATE;
-  s.check(xrWaitFrame(s.session, &wait_info, &state), "cannot wait for a frame");
+  if (XR_FAILED(xrWaitFrame(s.session, &wait_info, &state))) {
+    return Step::IDLE;
+  }
   XrFrameBeginInfo begin_info{};
   begin_info.type = XR_TYPE_FRAME_BEGIN_INFO;
-  s.check(xrBeginFrame(s.session, &begin_info), "cannot begin a frame");
+  if (XR_FAILED(xrBeginFrame(s.session, &begin_info))) {
+    return Step::IDLE;
+  }
+  s.frame_begun = true;
   s.display_time = state.predictedDisplayTime;
+  // Still waited, so the runtime keeps the session. The window draws instead.
+  if (window_when_off && !s.worn()) {
+    s.end(false);
+    return Step::WINDOW;
+  }
 
   XrViewLocateInfo locate_info{};
   locate_info.type = XR_TYPE_VIEW_LOCATE_INFO;
@@ -561,7 +804,7 @@ std::optional<vr::Eyes> VrSession::begin_frame()
       XR_FAILED(xrLocateViews(s.session, &locate_info, &view_state, 2, &count, s.views.data())) ||
       count != 2 || !(view_state.viewStateFlags & XR_VIEW_STATE_ORIENTATION_VALID_BIT)) {
     s.end(false);
-    return std::nullopt;
+    return Step::SKIP;
   }
   if (!(view_state.viewStateFlags & XR_VIEW_STATE_POSITION_VALID_BIT)) {
     for (XrView& view : s.views) {
@@ -573,14 +816,18 @@ std::optional<vr::Eyes> VrSession::begin_frame()
     s.recenter = false;
     s.seat = vr::level_seat(to_matrix(s.views[0].pose), to_matrix(s.views[1].pose));
   }
-  vr::Eyes eyes;
   for (size_t i = 0; i < 2; ++i) {
     XrFovf const& fov = s.views[i].fov;
     eyes[i] = {vr::multiply(vr::inverse(to_matrix(s.views[i].pose)), s.seat),
                std::tan(fov.angleLeft), std::tan(fov.angleRight), std::tan(fov.angleUp),
                std::tan(fov.angleDown)};
   }
-  return eyes;
+  return Step::RENDER;
+}
+
+bool VrSession::worn() const
+{
+  return m_impl->worn();
 }
 
 void VrSession::begin_eye(int eye)
@@ -603,21 +850,24 @@ void VrSession::end_eye(int eye)
   XrSwapchainImageAcquireInfo acquire_info{};
   acquire_info.type = XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO;
   uint32_t index = 0;
-  m_impl->check(xrAcquireSwapchainImage(target.swapchain, &acquire_info, &index),
-                "cannot acquire an image");
+  if (XR_FAILED(xrAcquireSwapchainImage(target.swapchain, &acquire_info, &index))) {
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    return;
+  }
   XrSwapchainImageWaitInfo wait_info{};
   wait_info.type = XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO;
   wait_info.timeout = XR_INFINITE_DURATION;
-  m_impl->check(xrWaitSwapchainImage(target.swapchain, &wait_info), "cannot wait for an image");
-  glBindFramebuffer(GL_FRAMEBUFFER, target.swapchain_buffer);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
-                         target.images.at(index).image, 0);
-  glDisable(GL_FRAMEBUFFER_SRGB);
-  copy(target.resolved_buffer, target.swapchain_buffer);
+  if (XR_SUCCEEDED(xrWaitSwapchainImage(target.swapchain, &wait_info)) &&
+      index < target.images.size()) {
+    glBindFramebuffer(GL_FRAMEBUFFER, target.swapchain_buffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                           target.images[index].image, 0);
+    glDisable(GL_FRAMEBUFFER_SRGB);
+    copy(target.resolved_buffer, target.swapchain_buffer);
+  }
   XrSwapchainImageReleaseInfo release_info{};
   release_info.type = XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO;
-  m_impl->check(xrReleaseSwapchainImage(target.swapchain, &release_info),
-                "cannot release an image");
+  xrReleaseSwapchainImage(target.swapchain, &release_info);
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
@@ -638,17 +888,34 @@ int VrSession::height(int eye) const
 
 void VrSession::mirror(int width, int height)
 {
+  if (width < 1 || height < 1) {
+    return;
+  }
   Impl::Target const& target = m_impl->targets[0];
   double const scale = std::max(static_cast<double>(width) / target.width,
                                 static_cast<double>(height) / target.height);
-  int const w = std::min(target.width, static_cast<int>(width / scale));
-  int const h = std::min(target.height, static_cast<int>(height / scale));
-  int const x = (target.width - w) / 2;
-  int const y = (target.height - h) / 2;
-  glBindFramebuffer(GL_READ_FRAMEBUFFER, target.resolved_buffer);
-  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-  glBlitFramebuffer(x, y, x + w, y + h, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+  double const w = std::min(static_cast<double>(target.width), width / scale);
+  double const h = std::min(static_cast<double>(target.height), height / scale);
+  float const u0 = static_cast<float>((target.width - w) * 0.5 / target.width);
+  float const v0 = static_cast<float>((target.height - h) * 0.5 / target.height);
+  float const u1 = static_cast<float>((target.width + w) * 0.5 / target.width);
+  float const v1 = static_cast<float>((target.height + h) * 0.5 / target.height);
+  // Textured quad instead of glBlitFramebuffer so mirroring works when the
+  // window's default framebuffer is multisampled (VR toggled on at runtime).
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  glViewport(0, 0, width, height);
+  glDisable(GL_SCISSOR_TEST);
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_BLEND);
+  glDisable(GL_FRAMEBUFFER_SRGB);
+  glUseProgram(m_impl->mirror_program);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, target.resolved);
+  glUniform1i(glGetUniformLocation(m_impl->mirror_program, "eye_texture"), 0);
+  glUniform4f(glGetUniformLocation(m_impl->mirror_program, "uv_rect"), u0, v0, u1, v1);
+  glBindVertexArray(m_impl->mirror_vao);
+  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+  glBindVertexArray(0);
 }
 
 void VrSession::recenter()
@@ -656,9 +923,56 @@ void VrSession::recenter()
   m_impl->recenter = true;
 }
 
-bool VrSession::exit_requested() const
+int openvr_wear_report()
 {
-  return m_impl->exit_requested;
+#if defined(FRACTALUST_OPENVR) && !defined(_WIN32)
+  preload_libraries();
+  vr::EVRInitError err = vr::VRInitError_None;
+  vr::IVRSystem* system = vr::VR_Init(&err, vr::VRApplication_Background);
+  if (err != vr::VRInitError_None || !system) {
+    return 1;
+  }
+  unsigned char last = 0xff;
+  while (getppid() != 1) {
+    vr::VREvent_t event;
+    while (system->PollNextEvent(&event, sizeof event)) {
+      (void)event;
+    }
+    vr::ETrackedPropertyError error = vr::TrackedProp_Success;
+    bool const has = system->GetBoolTrackedDeviceProperty(
+      vr::k_unTrackedDeviceIndex_Hmd, vr::Prop_ContainsProximitySensor_Bool, &error);
+    unsigned char byte = 0x01;
+    if (error == vr::TrackedProp_Success && has) {
+      vr::VRControllerState_t state{};
+      byte |= 0x02;
+      if (system->GetControllerState(vr::k_unTrackedDeviceIndex_Hmd, &state, sizeof state) &&
+          (state.ulButtonPressed & vr::ButtonMaskFromId(vr::k_EButton_ProximitySensor)) != 0) {
+        byte |= 0x04;
+      }
+    } else if (error == vr::TrackedProp_Success) {
+      auto const level = system->GetTrackedDeviceActivityLevel(vr::k_unTrackedDeviceIndex_Hmd);
+      if (level != vr::k_EDeviceActivityLevel_Unknown) {
+        byte |= 0x08;
+        if (level == vr::k_EDeviceActivityLevel_Standby) {
+          byte |= 0x10;
+        }
+      }
+    } else {
+      byte = 0;
+    }
+    if (byte != 0 && byte != last) {
+      if (write(STDOUT_FILENO, &byte, 1) != 1) {
+        break;
+      }
+      last = byte;
+    }
+    usleep(20000);
+  }
+  vr::VR_Shutdown();
+  return 0;
+#else
+  return 1;
+#endif
 }
 
 #else // without OpenXR
@@ -675,7 +989,8 @@ VrSession::VrSession()
 
 VrSession::~VrSession() = default;
 std::string const& VrSession::description() const { return m_impl->description; }
-std::optional<vr::Eyes> VrSession::begin_frame() { return std::nullopt; }
+VrSession::Step VrSession::begin_frame(vr::Eyes&, bool) { return Step::IDLE; }
+bool VrSession::worn() const { return false; }
 void VrSession::begin_eye(int) {}
 void VrSession::end_eye(int) {}
 void VrSession::end_frame() {}
@@ -683,6 +998,6 @@ int VrSession::width(int) const { return 0; }
 int VrSession::height(int) const { return 0; }
 void VrSession::mirror(int, int) {}
 void VrSession::recenter() {}
-bool VrSession::exit_requested() const { return false; }
+int openvr_wear_report() { return 1; }
 
 #endif

@@ -50,3 +50,8 @@ GlWindow::~GlWindow()
   SDL_GL_DestroyContext(m_context);
   SDL_DestroyWindow(m_window);
 }
+
+void GlWindow::make_current() const
+{
+  SDL_GL_MakeCurrent(m_window, m_context);
+}

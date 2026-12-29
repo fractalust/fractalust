@@ -345,8 +345,13 @@ it, so aiming is the same. Everything outside of the rifts, and the original
 graphics, are a flat screen. F12 or pressing the right stick makes the current
 place and direction of the head the new center.
 
-With `--vr` the pause menu (F10 or Start) has a page "Headset..." with two more
-settings.
+The same switch is in the pause menu (F10 or Start) under "Headset...":
+"VR headset" cycles between Off, On and Auto. Auto keeps the OpenXR session
+running and shows the ordinary window while the headset is not worn, returning
+to the headset when it is put back on. The choice is for this run only.
+
+When a headset is active, "Headset..." has two more settings in Koronis Rift
+(only "Around cockpit" in Rescue on Fractalus!):
 
 - Change "Aim" from "Joystick" to "Head" to aim where you look. The crosshair
   follows the direction of the headset up to the edges of the cockpit window.

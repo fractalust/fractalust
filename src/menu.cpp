@@ -18,8 +18,10 @@ void step_value(T& value, size_t count, int step)
 
 } // namespace
 
-Menu::Menu(SaveStates states, Machine& machine, Settings& settings, bool vr)
-  : m_states(std::move(states)), m_machine(machine), m_settings(settings), m_vr(vr)
+Menu::Menu(SaveStates states, Machine& machine, Settings& settings, bool vr_available,
+           HeadsetMode headset)
+  : m_states(std::move(states)), m_machine(machine), m_settings(settings),
+    m_vr_available(vr_available), m_headset(headset)
 {}
 
 void Menu::open()
@@ -32,6 +34,25 @@ void Menu::open()
 bool Menu::take_loaded()
 {
   return std::exchange(m_loaded, false);
+}
+
+std::optional<HeadsetMode> Menu::take_headset_request()
+{
+  return std::exchange(m_headset_request, std::nullopt);
+}
+
+void Menu::set_headset_mode(HeadsetMode mode, std::string message)
+{
+  m_headset = mode;
+  if (m_open && !m_actions.empty()) {
+    show(m_page, m_selected);
+    if (m_selected >= static_cast<int>(m_items.size())) {
+      m_selected = std::max(0, static_cast<int>(m_items.size()) - 1);
+    }
+  }
+  if (!message.empty()) {
+    m_message = std::move(message);
+  }
 }
 
 void Menu::refresh()
@@ -89,7 +110,7 @@ std::vector<Menu::Item> Menu::make_items(Page page)
     items.push_back(link("Display...", Page::DISPLAY));
     items.push_back(link("Graphics...", Page::GRAPHICS));
     items.push_back(link("Sound...", Page::SOUND));
-    if (m_vr && !eidolon) { // without a cockpit, and it aims with the machine
+    if (m_vr_available) {
       items.push_back(link("Headset...", Page::HEADSET));
     }
     items.push_back(link(koronis ? "Symbols..." : "Instruments...", Page::SYMBOLS));
@@ -142,12 +163,25 @@ std::vector<Menu::Item> Menu::make_items(Page page)
             toggle("Shadows", s.shadows)};
   case Page::SOUND:
     return {toggle("Music", s.music), toggle("Atmosphere", s.atmosphere)};
-  case Page::HEADSET:
-    if (!koronis) { // aims with the ship
-      return {choice("Around cockpit", s.black_surroundings, "Planet", "Black")};
+  case Page::HEADSET: {
+    std::vector<Item> items = {
+      {std::string("VR headset: ") + HEADSET_MODE_LABELS[static_cast<size_t>(m_headset)],
+       [this](int step) {
+         HeadsetMode next = m_headset;
+         step_value(next, HEADSET_MODE_LABELS.size(), step);
+         m_headset_request = next;
+       },
+       {}}};
+    if (has_headset() && !eidolon) {
+      if (!koronis) { // aims with the ship
+        items.push_back(choice("Around cockpit", s.black_surroundings, "Planet", "Black"));
+      } else {
+        items.push_back(choice("Around cockpit", s.black_surroundings, "Rift", "Black"));
+        items.push_back(choice("Aim", s.head_aim, "Joystick", "Head"));
+      }
     }
-    return {choice("Around cockpit", s.black_surroundings, "Rift", "Black"),
-            choice("Aim", s.head_aim, "Joystick", "Head")};
+    return items;
+  }
   case Page::SAVE:
   case Page::OVERWRITE:
   case Page::LOAD:

@@ -16,6 +16,7 @@ public:
   GlWindow& operator=(GlWindow const&) = delete;
 
   SDL_Window* get() const { return m_window; }
+  void make_current() const;
 
 private:
   SDL_Window* m_window = nullptr;

@@ -62,7 +62,7 @@
             inherit version;
             src = source;
             nativeBuildInputs = [ pkgs.cmake pkgs.ninja ];
-            buildInputs = [ pkgs.sdl3 pkgs.openxr-loader pkgs.libglvnd ];
+            buildInputs = [ pkgs.sdl3 pkgs.openxr-loader pkgs.openvr pkgs.libglvnd ];
             cmakeFlags = [ "-DPROJECT_VERSION_FULL=${version}" ];
             doCheck = true;
             postFixup = ''

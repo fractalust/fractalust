@@ -1,16 +1,62 @@
-# Koronis Rift
+# Fractalust
 
-Runs the Commodore 64 version of Koronis Rift (Lucasfilm Games, 1985) on
-Linux, written in C++20 with SDL3 and OpenGL 3.3. It also runs
-[Rescue on Fractalus!](#rescue-on-fractalus) and [The Eidolon](#the-eidolon), which
-have the same fractal landscapes.
+Runs the games of Lucasfilm Games with fractal landscapes, in their versions for the
+Commodore 64, with new graphics on Linux, Windows, in the web browser and on R36S handhelds:
 
-The original program runs on an emulated 6510, VIC-II, SID and CIA from
-[floooh/chips](https://github.com/floooh/chips). Disk access is native: the
-KERNAL calls the game loads and saves with are intercepted and served straight
-from the `.d64` image, so there is no 1541 emulation and no loading time.
+| Game | | How it works |
+|------|---|---|
+| [Koronis Rift](#koronis-rift) | Loot the wrecks of an ancient war with a rover | [docs/engine.md](docs/engine.md) |
+| [Rescue on Fractalus!](#rescue-on-fractalus) | Fly over mountains and pick up lost pilots | [docs/fractalus.md](docs/fractalus.md) |
+| [The Eidolon](#the-eidolon) | Explore caves full of creatures and dragons | [docs/eidolon.md](docs/eidolon.md) |
 
-## The game
+All of them have smooth motion in the resolution of the window, savegames at any time,
+gamepad controls and support for headsets. It is written in C++20 with SDL3 and OpenGL 3.3.
+
+The original programs run on an emulated 6510, VIC-II, SID and CIA from
+[floooh/chips](https://github.com/floooh/chips). Disk and tape access is native: the
+loading and saving of the games is intercepted and served straight from the image, so
+there is no 1541 emulation and no loading time.
+
+## Running
+
+You need an image of the game, which is not included: a `.d64`, a `.t64` or a `.zip` with
+one of them. The game is detected from it. The supported Koronis Rift is the Remember
+release (`KORONISR.D64`, main program `KORONIS RIFT+`).
+
+    nix run .#with-vice-roms -- --skip-intro ../KORONISR.D64
+    nix run .#with-vice-roms -- --skip-intro ../Rescue-on-Fractalus_C64_EN.zip
+    nix run .#with-vice-roms -- --skip-intro ../The-Eidolon_C64_EN.zip
+
+The C64 ROMs are not included either, that package takes them from VICE. The
+default package needs `--rom-dir` or `$FRACTALUST_ROM_DIR`. See `--help` for
+all options.
+
+These keys are the same in all games, the others are explained with each game:
+
+| Key              | Function                             |
+|------------------|--------------------------------------|
+| Cursor keys      | Joystick                             |
+| Ctrl             | Fire                                 |
+| Space            | Pause, but not in The Eidolon        |
+| Escape           | RUN/STOP, in Koronis Rift quits the game when paused |
+| Y                | Photo from orbit or map while held   |
+| F2               | New or original graphics             |
+| F4               | 3D cockpit, or the panel of The Eidolon |
+| Tab              | Fast forward while held              |
+| F9               | Swap joystick port                   |
+| F10              | Menu                                 |
+| F11, Alt-Enter   | Fullscreen                           |
+| F12              | With `--vr`: look straight ahead     |
+
+Saved games are stored in `~/.local/share/fractalust/`, those of the menu in
+`states/` there, `fractalus/states/` for Rescue on Fractalus! and `eidolon/states/` for
+The Eidolon. The disk image is never written to.
+
+The program was called `koronisrift` before. Its directory with saved games and settings
+is renamed at the first start, unless `--save-dir` is used. `$KORONISRIFT_ROM_DIR` is now
+`$FRACTALUST_ROM_DIR`.
+
+## Koronis Rift
 
 The goal is to destroy the saucer base of the Guardians in rift 20, the last
 one. On the way there the rover needs better equipment, which is found in the
@@ -49,11 +95,37 @@ The numbers of hulks and saucers are from [docs/engine.md](docs/engine.md), the
 rest is from the manual, except where noted, and not checked against the code of
 the game.
 
+With a gamepad the rover does not follow the crosshair, both can be used at the
+same time:
+
+| Gamepad                  | In a rift                                       |
+|--------------------------|-------------------------------------------------|
+| Left stick               | Drive and turn, faster the further it is moved  |
+| Right stick              | Move the crosshair                              |
+| A or right trigger       | Shoot                                           |
+| D-pad                    | Select a button, up and down change the row     |
+| X                        | Press the selected button                       |
+| Y                        | Photo from orbit while held                     |
+| Right shoulder (RB)      | Headlight on or off                             |
+| Left shoulder (LB)       | Hide or show the cockpit                        |
+| Start                    | Menu, A selects and B goes back                 |
+| Back                     | New or original graphics                        |
+| Press right stick        | With `--vr`: look straight ahead                |
+
+A, X and Y are the lower, left and upper one of the four buttons, whatever is printed on
+them. Everywhere else sticks and D-pad are the joystick, A and X are fire. The
+buttons of the upper row are not available while saucers attack.
+
+Without the cockpit the rift fills the whole window, with any setting of "Picture", or is
+all around with `--vr`. Crosshair and shots stay. This and the headlight are only for the
+new graphics.
+
+With the keyboard the rover turns if the crosshair is at the left or right
+border, starts to drive if it is at the top and stops if it is at the bottom. To
+use the buttons below the view while driving, move the crosshair to the
+bottom and press fire while still holding down.
+
 ## Rescue on Fractalus!
-
-Start it with its image, a `.t64`, a `.d64` or a `.zip` with one of them:
-
-    nix run .#with-vice-roms -- --skip-intro ../Rescue-on-Fractalus_C64_EN.zip
 
 You fly a Valkyrie fighter over the mountains of Fractalus, to find pilots who were
 shot down, and bring them back to the mother ship:
@@ -91,10 +163,6 @@ what is different.
 
 ## The Eidolon
 
-Start it with its image, a `.d64` or a `.zip` with it:
-
-    nix run .#with-vice-roms -- --skip-intro ../The-Eidolon_C64_EN.zip
-
 You drive a strange machine through caves, which are the same kind of fractal landscape,
 but as the ceiling. Each of the eight levels ends with a dragon:
 
@@ -120,6 +188,10 @@ steady instead of flickering. "Shading: Smooth" in the graphics menu hides the e
 triangles, but keeps the light on the rock, unlike "Smooth colors". [docs/eidolon.md](docs/eidolon.md) explains how the game works.
 
 ## Graphics
+
+This and the following sections describe Koronis Rift. Most of it is the same in
+Rescue on Fractalus!. The Eidolon has fewer settings, as there is no sky and no ground
+outside. The menu only shows what the game has.
 
 The rifts are drawn with OpenGL: the game's map, camera and colors, but in the
 resolution of the window, with a longer view distance and smooth motion. Hulks,
@@ -305,88 +377,29 @@ left out if the window is too small.
   Display and Graphics.
 - Quit... leaves the program, after a question. Savegames are not made on their own.
 
-## Running
-
-You need the disk image, which is not included. The supported one is the
-Remember release (`KORONISR.D64`, main program `KORONIS RIFT+`).
-
-    nix run .#with-vice-roms -- --skip-intro ../KORONISR.D64
-
-The C64 ROMs are not included either, that package takes them from VICE. The
-default package needs `--rom-dir` or `$KORONISRIFT_ROM_DIR`. See `--help` for
-all options.
-
-| Key              | Function                             |
-|------------------|--------------------------------------|
-| Cursor keys      | Joystick (port 1)                    |
-| Ctrl             | Fire                                 |
-| Space            | Pause                                |
-| Escape           | RUN/STOP, quits the game when paused |
-| Y                | In a rift: photo from orbit while held |
-| F2               | New or original graphics             |
-| F4               | 3D cockpit view mode                 |
-| Tab              | Fast forward while held              |
-| F9               | Swap joystick port                   |
-| F10              | Menu                                 |
-| F11, Alt-Enter   | Fullscreen                           |
-| F12              | With `--vr`: look straight ahead     |
-
-With a gamepad the rover does not follow the crosshair, both can be used at the
-same time:
-
-| Gamepad                  | In a rift                                       |
-|--------------------------|-------------------------------------------------|
-| Left stick               | Drive and turn, faster the further it is moved  |
-| Right stick              | Move the crosshair                              |
-| A or right trigger       | Shoot                                           |
-| D-pad                    | Select a button, up and down change the row     |
-| X                        | Press the selected button                       |
-| Y                        | Photo from orbit while held                     |
-| Right shoulder (RB)      | Headlight on or off                             |
-| Left shoulder (LB)       | Hide or show the cockpit                        |
-| Start                    | Menu, A selects and B goes back                 |
-| Back                     | New or original graphics                        |
-| Press right stick        | With `--vr`: look straight ahead                |
-
-A, X and Y are the lower, left and upper one of the four buttons, whatever is printed on
-them. Everywhere else sticks and D-pad are the joystick, A and X are fire. The
-buttons of the upper row are not available while saucers attack.
-
-Without the cockpit the rift fills the whole window, with any setting of "Picture", or is
-all around with `--vr`. Crosshair and shots stay. This and the headlight are only for the
-new graphics.
-
-With the keyboard the rover turns if the crosshair is at the left or right
-border, starts to drive if it is at the top and stops if it is at the bottom. To
-use the buttons below the view while driving, move the crosshair to the
-bottom and press fire while still holding down.
-
-Saved games are stored in `~/.local/share/koronisrift/`, those of the menu in
-`states/` there, `fractalus/states/` for Rescue on Fractalus! and `eidolon/states/` for
-The Eidolon. The disk image is never written to.
-
 ## Building
 
     nix develop
     cmake -B build -G Ninja && cmake --build build && ctest --test-dir build
 
-OpenXR is used if CMake finds its loader, `-DKORONIS_OPENXR=OFF` turns it off.
+OpenXR is used if CMake finds its loader, `-DFRACTALUST_OPENXR=OFF` turns it off.
 
 ## Development
 
-`koronis-headless` runs the game from a script, faster than real time and
-always with the same result. This reaches the surface of the first rift:
+`fractalust-headless` runs the game from a script, faster than real time and
+always with the same result. It takes the images of all three games.
+This reaches the surface of the first rift of Koronis Rift:
 
-    build/koronis-headless ROM_DIR ../KORONISR.D64 SAVE_DIR skip-intro \
+    build/fractalust-headless ROM_DIR ../KORONISR.D64 SAVE_DIR skip-intro \
       run:25 joy:10 run:.3 joy:0 run:40 joy:10 run:.4 joy:0 run:80 \
       joy:10 run:.3 joy:0 run:50 shot:rift.ppm ram:rift.bin
 
 `music:on atmosphere:on wav:60:rift.wav` records a minute of sound with the
 additional music and wind.
 
-What is known about the games is in [docs/engine.md](docs/engine.md) and
-[docs/fractalus.md](docs/fractalus.md). The tools
-work on what `koronis-headless` writes, the game's code is not part of this
+What is known about the games is in [docs/engine.md](docs/engine.md),
+[docs/fractalus.md](docs/fractalus.md) and [docs/eidolon.md](docs/eidolon.md). The tools
+work on what `fractalust-headless` writes, the game's code is not part of this
 repository:
 
     # record 10 seconds and save the RAM at a fixed point of the main loop
@@ -412,7 +425,7 @@ shows the 3D cockpit. `vr:0,0,64:FILE.ppm` shows both eyes of a headset.
 `menu:ddaa` loads the newest one, which is faster than playing to that point.
 `padtype:ps5 menu::FILE.ppm` shows the menu with the buttons of that gamepad.
 
-The files on the disk:
+The files on the disk of Koronis Rift:
 
 - The data files `RA.` to `RT.` are the 20 rifts. `SP.`, `SC.` and `ST.` are
   loaded with the title screen and again for the Scoutcraft.

@@ -12,7 +12,7 @@ unsigned link_program(char const* vertex_source, char const* fragment_source);
 
 namespace {
 
-#ifdef KORONIS_GLES
+#ifdef FRACTALUST_GLES
 constexpr int DETAIL = 16; // quads per side of a cell
 #else
 constexpr int DETAIL = 32;

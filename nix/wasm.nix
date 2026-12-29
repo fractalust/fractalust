@@ -1,13 +1,13 @@
 # SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
 
 # The WebAssembly build: the game compiled with Emscripten into a web page
-# (index.html / koronisrift.html, koronisrift.js, koronisrift.wasm). SDL3 is
+# (index.html / fractalust.html, fractalust.js, fractalust.wasm). SDL3 is
 # built from source so nothing is downloaded during the build. The page asks
 # for the C64 ROMs and game disk; they are not part of the package. Drawing
 # is WebGL 2, which is OpenGL ES 3.0.
 #
-#   nix build .#koronisrift-wasm   the site, in result/
-#   nix run .#koronisrift-wasm     serve it locally and open a browser
+#   nix build .#fractalust-wasm   the site, in result/
+#   nix run .#fractalust-wasm     serve it locally and open a browser
 
 { pkgs
 , version
@@ -58,8 +58,8 @@ let
     };
   };
 
-  koronisriftWasm = pkgs.stdenv.mkDerivation {
-    pname = "koronisrift-wasm";
+  fractalustWasm = pkgs.stdenv.mkDerivation {
+    pname = "fractalust-wasm";
     inherit version;
     src = source;
     dontConfigure = true;
@@ -67,13 +67,13 @@ let
     nativeBuildInputs = [ emscripten pkgs.cmake pkgs.python3 ];
     buildPhase = ''
       runHook preBuild
-      ${setupEmCache "koronisrift"}
+      ${setupEmCache "fractalust"}
       emcmake cmake -S . -B build \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=$out \
         -DSDL3_ROOT=${sdl3Wasm} \
-        -DKORONIS_GLES=ON \
-        -DKORONIS_OPENXR=OFF \
+        -DFRACTALUST_GLES=ON \
+        -DFRACTALUST_OPENXR=OFF \
         -DBUILD_TESTING=OFF
       cmake --build build --parallel ''${NIX_BUILD_CORES:-1}
       runHook postBuild
@@ -85,21 +85,21 @@ let
     '';
     dontStrip = true;
     meta = {
-      description = "Koronis Rift as a web page (WebAssembly)";
+      description = "Fractalust as a web page (WebAssembly)";
       platforms = pkgs.lib.platforms.linux;
     };
   };
 
   serveApp = {
     type = "app";
-    program = toString (pkgs.writeShellScript "koronisrift-wasm-serve" ''
-      export PKG=${koronisriftWasm}
+    program = toString (pkgs.writeShellScript "fractalust-wasm-serve" ''
+      export PKG=${fractalustWasm}
       export PATH=${pkgs.python3}/bin:${pkgs.xdg-utils}/bin:$PATH
       exec bash ${source}/mk/wasm/scripts/serve.sh "$@"
     '');
-    meta.description = "Serve the WebAssembly build of Koronis Rift and open it in a browser";
+    meta.description = "Serve the WebAssembly build of Fractalust and open it in a browser";
   };
 
 in {
-  inherit sdl3Wasm koronisriftWasm serveApp;
+  inherit sdl3Wasm fractalustWasm serveApp;
 }

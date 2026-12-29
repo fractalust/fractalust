@@ -148,7 +148,7 @@ void Drive::command(std::string_view cmd)
     fs::remove(path, ec);
   }
 #ifdef __EMSCRIPTEN__
-  EM_ASM({ FS.syncfs(false, function(err) { if (err) console.warn("koronisrift: saving failed", err); }); });
+  EM_ASM({ FS.syncfs(false, function(err) { if (err) console.warn("fractalust: saving failed", err); }); });
 #endif
 }
 
@@ -164,7 +164,7 @@ bool Drive::save(std::string_view name, Bytes const& data)
   out.close();
 #ifdef __EMSCRIPTEN__
   if (!out.fail()) {
-    EM_ASM({ FS.syncfs(false, function(err) { if (err) console.warn("koronisrift: saving failed", err); }); });
+    EM_ASM({ FS.syncfs(false, function(err) { if (err) console.warn("fractalust: saving failed", err); }); });
   }
 #endif
   return !out.fail();

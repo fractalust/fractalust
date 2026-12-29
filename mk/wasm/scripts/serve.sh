@@ -3,14 +3,14 @@
 #
 # Serves the WebAssembly build and opens it in a browser.
 #
-# Env: PKG (the directory, default: the current one), KORONISRIFT_WASM_PORT
+# Env: PKG (the directory, default: the current one), FRACTALUST_WASM_PORT
 #      (default 8767; 0 is not supported), BROWSER.
 set -euo pipefail
 
 case "${1:-}" in
   --help|-h)
     echo "Usage: serve.sh"
-    echo "Env: PKG, KORONISRIFT_WASM_PORT, BROWSER"
+    echo "Env: PKG, FRACTALUST_WASM_PORT, BROWSER"
     exit 0
     ;;
   "") ;;
@@ -24,7 +24,7 @@ if [ -n "${PKG:-}" ]; then
   cd "$PKG"
 fi
 
-port="${KORONISRIFT_WASM_PORT:-8767}"
+port="${FRACTALUST_WASM_PORT:-8767}"
 
 port_file=$(mktemp)
 server_pid=
@@ -47,7 +47,7 @@ socketserver.TCPServer.allow_reuse_address = True
 try:
     httpd = socketserver.TCPServer(("127.0.0.1", port), NoCacheHandler)
 except OSError as e:
-    sys.stderr.write("error: cannot bind 127.0.0.1:%s (%s); set KORONISRIFT_WASM_PORT to a free port\n" % (port, e))
+    sys.stderr.write("error: cannot bind 127.0.0.1:%s (%s); set FRACTALUST_WASM_PORT to a free port\n" % (port, e))
     sys.exit(1)
 open(port_file, "w").write(str(httpd.server_address[1]))
 httpd.serve_forever()
@@ -63,9 +63,9 @@ if [ ! -s "$port_file" ]; then
   exit 1
 fi
 port=$(cat "$port_file")
-url="http://127.0.0.1:${port}/koronisrift.html?v=$(date +%s)"
+url="http://127.0.0.1:${port}/fractalust.html?v=$(date +%s)"
 
-echo "Serving Koronis Rift at $url  (Ctrl-C to stop)"
+echo "Serving Fractalust at $url  (Ctrl-C to stop)"
 echo "  Saves for this browser stay with 127.0.0.1:${port}. Choose the C64 ROMs and disk image in the page."
 
 if [ -n "${BROWSER:-}" ]; then

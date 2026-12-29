@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
 
 {
-  description = "Koronis Rift (C64) for Linux, Windows, WebAssembly and R36S";
+  description = "Fractalust: Koronis Rift, Rescue on Fractalus! and The Eidolon (C64) for Linux, Windows, WebAssembly and R36S";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -31,40 +31,40 @@
           };
           r36s = import ./nix/r36s.nix { inherit pkgs version source; };
         in {
-          default = self.packages.${system}.koronisrift;
+          default = self.packages.${system}.fractalust;
 
-          # Needs --rom-dir or $KORONISRIFT_ROM_DIR
-          koronisrift = pkgs.stdenv.mkDerivation {
-            pname = "koronisrift";
+          # Needs --rom-dir or $FRACTALUST_ROM_DIR
+          fractalust = pkgs.stdenv.mkDerivation {
+            pname = "fractalust";
             inherit version;
             src = source;
             nativeBuildInputs = [ pkgs.cmake pkgs.ninja ];
             buildInputs = [ pkgs.sdl3 pkgs.openxr-loader pkgs.libglvnd ];
             doCheck = true;
             postFixup = ''
-              patchelf --add-rpath ${openxrLibraryPath pkgs} $out/bin/koronisrift
+              patchelf --add-rpath ${openxrLibraryPath pkgs} $out/bin/fractalust
             '';
-            meta.mainProgram = "koronisrift";
+            meta.mainProgram = "fractalust";
           };
 
           # Uses the C64 ROMs from the VICE package
           with-vice-roms = pkgs.writeShellApplication {
-            name = "koronisrift";
+            name = "fractalust";
             text = ''
-              export KORONISRIFT_ROM_DIR="''${KORONISRIFT_ROM_DIR:-${pkgs.vice}/share/vice/C64}"
-              exec ${pkgs.lib.getExe self.packages.${system}.koronisrift} "$@"
+              export FRACTALUST_ROM_DIR="''${FRACTALUST_ROM_DIR:-${pkgs.vice}/share/vice/C64}"
+              exec ${pkgs.lib.getExe self.packages.${system}.fractalust} "$@"
             '';
           };
 
-          koronisrift-win64 = win.win64;
-          koronisrift-win64-zip = win.win64Zip;
+          fractalust-win64 = win.win64;
+          fractalust-win64-zip = win.win64Zip;
           sdl3-wasm = wasm.sdl3Wasm;
-          koronisrift-wasm = wasm.koronisriftWasm;
+          fractalust-wasm = wasm.fractalustWasm;
           arkos-sysroot = r36s.sysroot;
           sdl3-r36s = r36s.sdl3;
-          koronisrift-r36s = r36s.r36s;
-          koronisrift-r36s-portmaster = r36s.portmaster;
-          koronisrift-r36s-portmaster-zip = r36s.portmasterZip;
+          fractalust-r36s = r36s.r36s;
+          fractalust-r36s-portmaster = r36s.portmaster;
+          fractalust-r36s-portmaster-zip = r36s.portmasterZip;
         });
 
       apps = forLinux (system:
@@ -81,8 +81,8 @@
             sdlVersion = pkgs.sdl3.version;
           };
         in {
-          koronisrift-win64 = win.win64App;
-          koronisrift-wasm = wasm.serveApp;
+          fractalust-win64 = win.win64App;
+          fractalust-wasm = wasm.serveApp;
         });
 
       devShells = forLinux (system:
@@ -90,7 +90,7 @@
           pkgs = nixpkgs.legacyPackages.${system};
         in {
           default = pkgs.mkShell {
-            inputsFrom = [ self.packages.${system}.koronisrift ];
+            inputsFrom = [ self.packages.${system}.fractalust ];
             # For --vr with a program from build/
             shellHook = ''
               export LD_LIBRARY_PATH=${openxrLibraryPath pkgs}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}

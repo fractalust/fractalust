@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL.h>
@@ -38,7 +39,7 @@ namespace {
 void persist_files()
 {
 #ifdef __EMSCRIPTEN__
-  EM_ASM({ FS.syncfs(false, function(err) { if (err) console.warn("koronisrift: saving failed", err); }); });
+  EM_ASM({ FS.syncfs(false, function(err) { if (err) console.warn("fractalust: saving failed", err); }); });
 #endif
 }
 
@@ -52,13 +53,13 @@ constexpr uint64_t CURSOR_TIMEOUT = 3 * SDL_NS_PER_SECOND;
 constexpr SDL_Keycode MINIMAP_KEY = SDLK_Y; // only in a rift
 
 constexpr char USAGE[] =
-  "Usage: koronisrift [OPTION]... [IMAGE]\n"
+  "Usage: fractalust [OPTION]... [IMAGE]\n"
   "\n"
   "  IMAGE             Koronis Rift, Rescue on Fractalus! or The Eidolon, as\n"
   "                    .d64, .t64 or a .zip with one of these. Default KORONISR.D64\n"
   "  --rom-dir DIR     Directory with the C64 ROMs, as shipped with VICE:\n"
   "                    basic-901226-01.bin, kernal-901227-03.bin and\n"
-  "                    chargen-901225-01.bin. Default $KORONISRIFT_ROM_DIR\n"
+  "                    chargen-901225-01.bin. Default $FRACTALUST_ROM_DIR\n"
   "  --save-dir DIR    Directory for saved games\n"
   "  --skip-intro      Go directly to the game, without crack intro and trainer\n"
   "  --original        Start with the original graphics\n"
@@ -102,7 +103,7 @@ struct Options
 std::optional<Options> parse_args(int argc, char** argv)
 {
   Options opts;
-  if (char const* dir = SDL_getenv("KORONISRIFT_ROM_DIR")) {
+  if (char const* dir = SDL_getenv("FRACTALUST_ROM_DIR")) {
     opts.rom_dir = dir;
   }
   for (int i = 1; i < argc; ++i) {
@@ -136,7 +137,7 @@ std::optional<Options> parse_args(int argc, char** argv)
     }
   }
   if (opts.rom_dir.empty()) {
-    throw std::runtime_error("no C64 ROMs, use --rom-dir or $KORONISRIFT_ROM_DIR");
+    throw std::runtime_error("no C64 ROMs, use --rom-dir or $FRACTALUST_ROM_DIR");
   }
   return opts;
 }
@@ -455,11 +456,34 @@ private:
   uint64_t m_mouse_used = SDL_GetTicksNS();
 };
 
+/** The program was called koronisrift before. Its directory is renamed,
+    unless there is already something in the new one. */
+void adopt_old_saves(std::filesystem::path const& save_dir)
+{
+  namespace fs = std::filesystem;
+  fs::path const dir = save_dir.has_filename() ? save_dir : save_dir.parent_path();
+  fs::path const old = dir.parent_path() / "koronisrift";
+  std::error_code err;
+  if (!fs::is_directory(old, err) || !fs::is_empty(dir, err) || err) {
+    return;
+  }
+  fs::remove(dir, err); // only works while it is empty
+  if (!err) {
+    fs::rename(old, dir, err);
+  }
+  if (err) {
+    fprintf(stderr, "fractalust: can not move the saved games from %s: %s\n",
+            old.string().c_str(), err.message().c_str());
+    fs::create_directories(dir, err);
+  }
+}
+
 std::string default_save_dir()
 {
-  char* path = check(SDL_GetPrefPath("", "koronisrift"));
+  char* path = check(SDL_GetPrefPath("", "fractalust"));
   std::string result = path;
   SDL_free(path);
+  adopt_old_saves(result);
   return result;
 }
 
@@ -964,7 +988,7 @@ try {
     fputs(USAGE, stdout);
     return EXIT_SUCCESS;
   }
-  SDL_SetAppMetadata("Koronis Rift", "0.1.0", "koronisrift");
+  SDL_SetAppMetadata("Fractalust", "0.1.0", "fractalust");
 #if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
   if (opts->vr && !SDL_getenv("SDL_VIDEO_DRIVER") && !SDL_getenv("SDL_VIDEODRIVER")) {
     // SteamVR only supports GLX, that is X11
@@ -979,6 +1003,6 @@ try {
   App(*opts).run();
   return EXIT_SUCCESS;
 } catch (std::exception const& err) {
-  fprintf(stderr, "koronisrift: %s\n", err.what());
+  fprintf(stderr, "fractalust: %s\n", err.what());
   return EXIT_FAILURE;
 }

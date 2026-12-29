@@ -61,7 +61,7 @@ int main()
   CHECK(!disk.read("NONE"));
 
   auto const dir =
-    std::filesystem::temp_directory_path() / ("koronisrift-test-" + std::to_string(getpid()));
+    std::filesystem::temp_directory_path() / ("fractalust-test-" + std::to_string(getpid()));
   Drive drive(disk, dir);
   CHECK(!drive.open("NONE"));
   CHECK(drive.read().error);

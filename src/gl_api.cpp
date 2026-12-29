@@ -1,24 +1,24 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
 
-#define KORONIS_GL_API_IMPL
+#define FRACTALUST_GL_API_IMPL
 #include "gl_api.hpp"
 
 #include <stdexcept>
 #include <string_view>
 
-#if !(defined(KORONIS_GLES) && defined(EMSCRIPTEN))
+#if !(defined(FRACTALUST_GLES) && defined(EMSCRIPTEN))
 #include <SDL3/SDL.h>
 #endif
 
 namespace gl_api {
 
-#if !(defined(KORONIS_GLES) && defined(EMSCRIPTEN))
+#if !(defined(FRACTALUST_GLES) && defined(EMSCRIPTEN))
 
 #define X(type, name) type name = nullptr;
-KORONIS_GL_EXT_FUNCTIONS(X)
+FRACTALUST_GL_EXT_FUNCTIONS(X)
 #undef X
 #define X(name) decltype(&::gl##name) name = nullptr;
-KORONIS_GL_CORE_FUNCTIONS(X)
+FRACTALUST_GL_CORE_FUNCTIONS(X)
 #undef X
 
 void load()
@@ -27,19 +27,19 @@ void load()
   if (!(name = reinterpret_cast<type>(SDL_GL_GetProcAddress("gl" #name)))) {             \
     throw std::runtime_error("missing OpenGL function: gl" #name);                        \
   }
-  KORONIS_GL_EXT_FUNCTIONS(X)
+  FRACTALUST_GL_EXT_FUNCTIONS(X)
 #undef X
 #define X(name)                                                                           \
   if (!(name = reinterpret_cast<decltype(name)>(SDL_GL_GetProcAddress("gl" #name)))) {   \
     throw std::runtime_error("missing OpenGL function: gl" #name);                        \
   }
-  KORONIS_GL_CORE_FUNCTIONS(X)
+  FRACTALUST_GL_CORE_FUNCTIONS(X)
 #undef X
 }
 
 #endif
 
-#ifdef KORONIS_GLES
+#ifdef FRACTALUST_GLES
 
 void check_version()
 {

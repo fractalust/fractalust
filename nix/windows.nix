@@ -5,9 +5,9 @@
 # nixpkgs' openxr-loader source. Any other DLL the exe imports is copied from
 # the build's own outputs.
 #
-#   nix build .#koronisrift-win64       the folder
-#   nix build .#koronisrift-win64-zip   koronisrift-<version>-win64.zip
-#   nix run .#koronisrift-win64         that folder under Wine, in a temporary prefix
+#   nix build .#fractalust-win64       the folder
+#   nix build .#fractalust-win64-zip   fractalust-<version>-win64.zip
+#   nix run .#fractalust-win64         that folder under Wine, in a temporary prefix
 
 { pkgs
 , version
@@ -54,7 +54,7 @@ let
   };
 
   game = crossPkgs.stdenv.mkDerivation {
-    pname = "koronisrift-win64-build";
+    pname = "fractalust-win64-build";
     inherit version;
     src = source;
     nativeBuildInputs = [ pkgs.cmake ];
@@ -62,16 +62,16 @@ let
     cmakeFlags = [
       "-DCMAKE_BUILD_TYPE=Release"
       "-DBUILD_TESTING=OFF"
-      "-DKORONIS_OPENXR=ON"
+      "-DFRACTALUST_OPENXR=ON"
       "-DOpenXR_DIR=${openxrLoader}/cmake"
       "-DSDL3_DIR=${sdl3.dev}/lib/cmake/SDL3"
     ];
   };
 
   # The folder to ship: the program, the DLLs it imports, and a note.
-  win64 = pkgs.runCommand "koronisrift-win64-${version}" { } ''
+  win64 = pkgs.runCommand "fractalust-win64-${version}" { } ''
     mkdir -p $out
-    cp ${game}/bin/koronisrift.exe $out/
+    cp ${game}/bin/fractalust.exe $out/
     objdump=${cc}/bin/${cc.targetPrefix}objdump
     # SDL3.dll is in sdl3's "out" output; the default output is "lib".
     roots="${sdl3.out} ${sdl3.dev} ${crossPkgs.windows.mcfgthreads} ${openxrLoader} ${cc.cc}"
@@ -102,24 +102,25 @@ let
         seen="$seen$dll "
         system_dll "$dll" && continue
         path=$(find_dll "$dll") || {
-          echo "koronisrift: the Windows build imports $dll, which is not in the MinGW outputs" >&2
+          echo "fractalust: the Windows build imports $dll, which is not in the MinGW outputs" >&2
           exit 1
         }
         cp "$path" "$out/$(basename "$path")"
         copy_imports "$path"
       done < <("$objdump" -p "$file" | awk '/DLL Name/{print $3}')
     }
-    copy_imports $out/koronisrift.exe
+    copy_imports $out/fractalust.exe
     cat > $out/README.txt <<EOF
-    Koronis Rift ${version}
-    A port of the 1985 C64 game. The original disk and C64 ROMs are not included.
+    Fractalust ${version}
+    Runs the C64 games Koronis Rift, Rescue on Fractalus! and The Eidolon
+    with new graphics. The games and the C64 ROMs are not included.
 
-    Run from a command prompt with --rom-dir (or set KORONISRIFT_ROM_DIR) pointing
+    Run from a command prompt with --rom-dir (or set FRACTALUST_ROM_DIR) pointing
     to a directory containing basic-901226-01.bin, kernal-901227-03.bin and
-    chargen-901225-01.bin, and pass your KORONISR.D64 disk image (default:
-    KORONISR.D64 in the current directory):
+    chargen-901225-01.bin, and pass the image of a game, a .d64, .t64 or a .zip
+    with one of these (default: KORONISR.D64 in the current directory):
 
-      koronisrift.exe --rom-dir roms KORONISR.D64
+      fractalust.exe --rom-dir roms KORONISR.D64
 
     Pass --vr with a running OpenXR runtime (SteamVR, etc.) for headset support.
 
@@ -127,17 +128,17 @@ let
     graphics, F4 toggles the 3D cockpit, F10 opens the menu, F11 or Alt-Enter
     toggles fullscreen, F12 recenters in VR.
 
-    Saved games and settings are kept in %APPDATA%\\koronisrift.
+    Saved games and settings are kept in %APPDATA%\\fractalust.
     EOF
     sed -i 's/^    //; s/$/\r/' $out/README.txt
   '';
 
-  win64Zip = pkgs.runCommand "koronisrift-${version}-win64.zip" { nativeBuildInputs = [ pkgs.zip ]; } ''
+  win64Zip = pkgs.runCommand "fractalust-${version}-win64.zip" { nativeBuildInputs = [ pkgs.zip ]; } ''
     mkdir -p $out
     work=$(mktemp -d)
-    cp -r --no-preserve=mode ${win64} "$work/koronisrift-${version}-win64"
+    cp -r --no-preserve=mode ${win64} "$work/fractalust-${version}-win64"
     cd "$work"
-    zip -r -9 $out/koronisrift-${version}-win64.zip koronisrift-${version}-win64
+    zip -r -9 $out/fractalust-${version}-win64.zip fractalust-${version}-win64
   '';
 
   # Run the folder under Wine without touching ~/.wine. The caller's
@@ -146,7 +147,7 @@ let
   win64App = {
     type = "app";
     program = lib.getExe (pkgs.writeShellApplication {
-      name = "koronisrift-win64";
+      name = "fractalust-win64";
       runtimeInputs = [ pkgs.wineWow64Packages.stable pkgs.coreutils ];
       text = ''
         saved_debug="''${WINEDEBUG-}"
@@ -173,10 +174,10 @@ let
             args+=("$a")
           fi
         done
-        wine ${win64}/koronisrift.exe "''${args[@]}"
+        wine ${win64}/fractalust.exe "''${args[@]}"
       '';
     });
-    meta.description = "Run the Windows build of Koronis Rift under Wine";
+    meta.description = "Run the Windows build of Fractalust under Wine";
   };
 
 in {

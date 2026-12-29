@@ -4,9 +4,9 @@
 
 #include <string>
 
-#ifdef KORONIS_GLES
+#ifdef FRACTALUST_GLES
 #include <GLES3/gl3.h>
-#define KORONIS_GL_PROCS_DIRECT 1
+#define FRACTALUST_GL_PROCS_DIRECT 1
 #else
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -29,11 +29,11 @@
 
 // On GLES (R36S), functions are also loaded through SDL_GL_GetProcAddress so
 // nothing links directly against libGLESv2.so instead of the device driver.
-#if defined(KORONIS_GLES) && !defined(EMSCRIPTEN)
-#define KORONIS_GL_DYNAMIC_GLES 1
+#if defined(FRACTALUST_GLES) && !defined(EMSCRIPTEN)
+#define FRACTALUST_GL_DYNAMIC_GLES 1
 #endif
 
-#if defined(KORONIS_GLES) && defined(EMSCRIPTEN)
+#if defined(FRACTALUST_GLES) && defined(EMSCRIPTEN)
 
 namespace gl_api {
 
@@ -45,70 +45,70 @@ std::string glsl_source(char const* source);
 
 #else
 
-#ifdef KORONIS_GL_DYNAMIC_GLES
-#define KORONIS_GL_TYPE(proc, name) decltype(&::gl##name)
+#ifdef FRACTALUST_GL_DYNAMIC_GLES
+#define FRACTALUST_GL_TYPE(proc, name) decltype(&::gl##name)
 #else
-#define KORONIS_GL_TYPE(proc, name) proc
+#define FRACTALUST_GL_TYPE(proc, name) proc
 #endif
 
-#define KORONIS_GL_EXT_FUNCTIONS(X)                                                      \
-  X(KORONIS_GL_TYPE(PFNGLACTIVETEXTUREPROC, ActiveTexture), ActiveTexture)               \
-  X(KORONIS_GL_TYPE(PFNGLATTACHSHADERPROC, AttachShader), AttachShader)                  \
-  X(KORONIS_GL_TYPE(PFNGLBINDBUFFERPROC, BindBuffer), BindBuffer)                        \
-  X(KORONIS_GL_TYPE(PFNGLBINDFRAMEBUFFERPROC, BindFramebuffer), BindFramebuffer)         \
-  X(KORONIS_GL_TYPE(PFNGLBINDRENDERBUFFERPROC, BindRenderbuffer), BindRenderbuffer)      \
-  X(KORONIS_GL_TYPE(PFNGLBINDVERTEXARRAYPROC, BindVertexArray), BindVertexArray)         \
-  X(KORONIS_GL_TYPE(PFNGLBLENDFUNCSEPARATEPROC, BlendFuncSeparate), BlendFuncSeparate)   \
-  X(KORONIS_GL_TYPE(PFNGLBLITFRAMEBUFFERPROC, BlitFramebuffer), BlitFramebuffer)         \
-  X(KORONIS_GL_TYPE(PFNGLBUFFERDATAPROC, BufferData), BufferData)                        \
-  X(KORONIS_GL_TYPE(PFNGLCHECKFRAMEBUFFERSTATUSPROC, CheckFramebufferStatus), CheckFramebufferStatus) \
-  X(KORONIS_GL_TYPE(PFNGLCOMPILESHADERPROC, CompileShader), CompileShader)               \
-  X(KORONIS_GL_TYPE(PFNGLCREATEPROGRAMPROC, CreateProgram), CreateProgram)               \
-  X(KORONIS_GL_TYPE(PFNGLCREATESHADERPROC, CreateShader), CreateShader)                  \
-  X(KORONIS_GL_TYPE(PFNGLDELETEBUFFERSPROC, DeleteBuffers), DeleteBuffers)               \
-  X(KORONIS_GL_TYPE(PFNGLDELETEFRAMEBUFFERSPROC, DeleteFramebuffers), DeleteFramebuffers)\
-  X(KORONIS_GL_TYPE(PFNGLDELETEPROGRAMPROC, DeleteProgram), DeleteProgram)               \
-  X(KORONIS_GL_TYPE(PFNGLDELETERENDERBUFFERSPROC, DeleteRenderbuffers), DeleteRenderbuffers) \
-  X(KORONIS_GL_TYPE(PFNGLDELETESHADERPROC, DeleteShader), DeleteShader)                  \
-  X(KORONIS_GL_TYPE(PFNGLDELETEVERTEXARRAYSPROC, DeleteVertexArrays), DeleteVertexArrays)\
-  X(KORONIS_GL_TYPE(PFNGLDRAWELEMENTSINSTANCEDPROC, DrawElementsInstanced), DrawElementsInstanced) \
-  X(KORONIS_GL_TYPE(PFNGLENABLEVERTEXATTRIBARRAYPROC, EnableVertexAttribArray), EnableVertexAttribArray) \
-  X(KORONIS_GL_TYPE(PFNGLFRAMEBUFFERRENDERBUFFERPROC, FramebufferRenderbuffer), FramebufferRenderbuffer) \
-  X(KORONIS_GL_TYPE(PFNGLFRAMEBUFFERTEXTURE2DPROC, FramebufferTexture2D), FramebufferTexture2D) \
-  X(KORONIS_GL_TYPE(PFNGLFRAMEBUFFERTEXTURELAYERPROC, FramebufferTextureLayer), FramebufferTextureLayer) \
-  X(KORONIS_GL_TYPE(PFNGLGENBUFFERSPROC, GenBuffers), GenBuffers)                        \
-  X(KORONIS_GL_TYPE(PFNGLGENERATEMIPMAPPROC, GenerateMipmap), GenerateMipmap)            \
-  X(KORONIS_GL_TYPE(PFNGLGENFRAMEBUFFERSPROC, GenFramebuffers), GenFramebuffers)         \
-  X(KORONIS_GL_TYPE(PFNGLGENRENDERBUFFERSPROC, GenRenderbuffers), GenRenderbuffers)      \
-  X(KORONIS_GL_TYPE(PFNGLGENVERTEXARRAYSPROC, GenVertexArrays), GenVertexArrays)         \
-  X(KORONIS_GL_TYPE(PFNGLGETPROGRAMINFOLOGPROC, GetProgramInfoLog), GetProgramInfoLog)   \
-  X(KORONIS_GL_TYPE(PFNGLGETPROGRAMIVPROC, GetProgramiv), GetProgramiv)                  \
-  X(KORONIS_GL_TYPE(PFNGLGETSHADERINFOLOGPROC, GetShaderInfoLog), GetShaderInfoLog)      \
-  X(KORONIS_GL_TYPE(PFNGLGETSHADERIVPROC, GetShaderiv), GetShaderiv)                     \
-  X(KORONIS_GL_TYPE(PFNGLGETUNIFORMLOCATIONPROC, GetUniformLocation), GetUniformLocation)\
-  X(KORONIS_GL_TYPE(PFNGLLINKPROGRAMPROC, LinkProgram), LinkProgram)                     \
-  X(KORONIS_GL_TYPE(PFNGLRENDERBUFFERSTORAGEPROC, RenderbufferStorage), RenderbufferStorage) \
-  X(KORONIS_GL_TYPE(PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC, RenderbufferStorageMultisample), RenderbufferStorageMultisample) \
-  X(KORONIS_GL_TYPE(PFNGLSHADERSOURCEPROC, ShaderSource), ShaderSource)                  \
-  X(KORONIS_GL_TYPE(PFNGLTEXIMAGE3DPROC, TexImage3D), TexImage3D)                        \
-  X(KORONIS_GL_TYPE(PFNGLTEXSUBIMAGE3DPROC, TexSubImage3D), TexSubImage3D)               \
-  X(KORONIS_GL_TYPE(PFNGLUNIFORM1FPROC, Uniform1f), Uniform1f)                           \
-  X(KORONIS_GL_TYPE(PFNGLUNIFORM1FVPROC, Uniform1fv), Uniform1fv)                        \
-  X(KORONIS_GL_TYPE(PFNGLUNIFORM1IPROC, Uniform1i), Uniform1i)                           \
-  X(KORONIS_GL_TYPE(PFNGLUNIFORM2FPROC, Uniform2f), Uniform2f)                           \
-  X(KORONIS_GL_TYPE(PFNGLUNIFORM2IPROC, Uniform2i), Uniform2i)                           \
-  X(KORONIS_GL_TYPE(PFNGLUNIFORM3FPROC, Uniform3f), Uniform3f)                           \
-  X(KORONIS_GL_TYPE(PFNGLUNIFORM3FVPROC, Uniform3fv), Uniform3fv)                        \
-  X(KORONIS_GL_TYPE(PFNGLUNIFORM3IPROC, Uniform3i), Uniform3i)                           \
-  X(KORONIS_GL_TYPE(PFNGLUNIFORM3UIPROC, Uniform3ui), Uniform3ui)                        \
-  X(KORONIS_GL_TYPE(PFNGLUNIFORM4FPROC, Uniform4f), Uniform4f)                           \
-  X(KORONIS_GL_TYPE(PFNGLUNIFORM4FVPROC, Uniform4fv), Uniform4fv)                        \
-  X(KORONIS_GL_TYPE(PFNGLUNIFORMMATRIX4FVPROC, UniformMatrix4fv), UniformMatrix4fv)      \
-  X(KORONIS_GL_TYPE(PFNGLUSEPROGRAMPROC, UseProgram), UseProgram)                        \
-  X(KORONIS_GL_TYPE(PFNGLVERTEXATTRIBDIVISORPROC, VertexAttribDivisor), VertexAttribDivisor) \
-  X(KORONIS_GL_TYPE(PFNGLVERTEXATTRIBPOINTERPROC, VertexAttribPointer), VertexAttribPointer)
+#define FRACTALUST_GL_EXT_FUNCTIONS(X)                                                   \
+  X(FRACTALUST_GL_TYPE(PFNGLACTIVETEXTUREPROC, ActiveTexture), ActiveTexture)            \
+  X(FRACTALUST_GL_TYPE(PFNGLATTACHSHADERPROC, AttachShader), AttachShader)               \
+  X(FRACTALUST_GL_TYPE(PFNGLBINDBUFFERPROC, BindBuffer), BindBuffer)                     \
+  X(FRACTALUST_GL_TYPE(PFNGLBINDFRAMEBUFFERPROC, BindFramebuffer), BindFramebuffer)      \
+  X(FRACTALUST_GL_TYPE(PFNGLBINDRENDERBUFFERPROC, BindRenderbuffer), BindRenderbuffer)   \
+  X(FRACTALUST_GL_TYPE(PFNGLBINDVERTEXARRAYPROC, BindVertexArray), BindVertexArray)      \
+  X(FRACTALUST_GL_TYPE(PFNGLBLENDFUNCSEPARATEPROC, BlendFuncSeparate), BlendFuncSeparate) \
+  X(FRACTALUST_GL_TYPE(PFNGLBLITFRAMEBUFFERPROC, BlitFramebuffer), BlitFramebuffer)      \
+  X(FRACTALUST_GL_TYPE(PFNGLBUFFERDATAPROC, BufferData), BufferData)                     \
+  X(FRACTALUST_GL_TYPE(PFNGLCHECKFRAMEBUFFERSTATUSPROC, CheckFramebufferStatus), CheckFramebufferStatus) \
+  X(FRACTALUST_GL_TYPE(PFNGLCOMPILESHADERPROC, CompileShader), CompileShader)            \
+  X(FRACTALUST_GL_TYPE(PFNGLCREATEPROGRAMPROC, CreateProgram), CreateProgram)            \
+  X(FRACTALUST_GL_TYPE(PFNGLCREATESHADERPROC, CreateShader), CreateShader)               \
+  X(FRACTALUST_GL_TYPE(PFNGLDELETEBUFFERSPROC, DeleteBuffers), DeleteBuffers)            \
+  X(FRACTALUST_GL_TYPE(PFNGLDELETEFRAMEBUFFERSPROC, DeleteFramebuffers), DeleteFramebuffers)\
+  X(FRACTALUST_GL_TYPE(PFNGLDELETEPROGRAMPROC, DeleteProgram), DeleteProgram)            \
+  X(FRACTALUST_GL_TYPE(PFNGLDELETERENDERBUFFERSPROC, DeleteRenderbuffers), DeleteRenderbuffers) \
+  X(FRACTALUST_GL_TYPE(PFNGLDELETESHADERPROC, DeleteShader), DeleteShader)               \
+  X(FRACTALUST_GL_TYPE(PFNGLDELETEVERTEXARRAYSPROC, DeleteVertexArrays), DeleteVertexArrays)\
+  X(FRACTALUST_GL_TYPE(PFNGLDRAWELEMENTSINSTANCEDPROC, DrawElementsInstanced), DrawElementsInstanced) \
+  X(FRACTALUST_GL_TYPE(PFNGLENABLEVERTEXATTRIBARRAYPROC, EnableVertexAttribArray), EnableVertexAttribArray) \
+  X(FRACTALUST_GL_TYPE(PFNGLFRAMEBUFFERRENDERBUFFERPROC, FramebufferRenderbuffer), FramebufferRenderbuffer) \
+  X(FRACTALUST_GL_TYPE(PFNGLFRAMEBUFFERTEXTURE2DPROC, FramebufferTexture2D), FramebufferTexture2D) \
+  X(FRACTALUST_GL_TYPE(PFNGLFRAMEBUFFERTEXTURELAYERPROC, FramebufferTextureLayer), FramebufferTextureLayer) \
+  X(FRACTALUST_GL_TYPE(PFNGLGENBUFFERSPROC, GenBuffers), GenBuffers)                     \
+  X(FRACTALUST_GL_TYPE(PFNGLGENERATEMIPMAPPROC, GenerateMipmap), GenerateMipmap)         \
+  X(FRACTALUST_GL_TYPE(PFNGLGENFRAMEBUFFERSPROC, GenFramebuffers), GenFramebuffers)      \
+  X(FRACTALUST_GL_TYPE(PFNGLGENRENDERBUFFERSPROC, GenRenderbuffers), GenRenderbuffers)   \
+  X(FRACTALUST_GL_TYPE(PFNGLGENVERTEXARRAYSPROC, GenVertexArrays), GenVertexArrays)      \
+  X(FRACTALUST_GL_TYPE(PFNGLGETPROGRAMINFOLOGPROC, GetProgramInfoLog), GetProgramInfoLog) \
+  X(FRACTALUST_GL_TYPE(PFNGLGETPROGRAMIVPROC, GetProgramiv), GetProgramiv)               \
+  X(FRACTALUST_GL_TYPE(PFNGLGETSHADERINFOLOGPROC, GetShaderInfoLog), GetShaderInfoLog)   \
+  X(FRACTALUST_GL_TYPE(PFNGLGETSHADERIVPROC, GetShaderiv), GetShaderiv)                  \
+  X(FRACTALUST_GL_TYPE(PFNGLGETUNIFORMLOCATIONPROC, GetUniformLocation), GetUniformLocation)\
+  X(FRACTALUST_GL_TYPE(PFNGLLINKPROGRAMPROC, LinkProgram), LinkProgram)                  \
+  X(FRACTALUST_GL_TYPE(PFNGLRENDERBUFFERSTORAGEPROC, RenderbufferStorage), RenderbufferStorage) \
+  X(FRACTALUST_GL_TYPE(PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC, RenderbufferStorageMultisample), RenderbufferStorageMultisample) \
+  X(FRACTALUST_GL_TYPE(PFNGLSHADERSOURCEPROC, ShaderSource), ShaderSource)               \
+  X(FRACTALUST_GL_TYPE(PFNGLTEXIMAGE3DPROC, TexImage3D), TexImage3D)                     \
+  X(FRACTALUST_GL_TYPE(PFNGLTEXSUBIMAGE3DPROC, TexSubImage3D), TexSubImage3D)            \
+  X(FRACTALUST_GL_TYPE(PFNGLUNIFORM1FPROC, Uniform1f), Uniform1f)                        \
+  X(FRACTALUST_GL_TYPE(PFNGLUNIFORM1FVPROC, Uniform1fv), Uniform1fv)                     \
+  X(FRACTALUST_GL_TYPE(PFNGLUNIFORM1IPROC, Uniform1i), Uniform1i)                        \
+  X(FRACTALUST_GL_TYPE(PFNGLUNIFORM2FPROC, Uniform2f), Uniform2f)                        \
+  X(FRACTALUST_GL_TYPE(PFNGLUNIFORM2IPROC, Uniform2i), Uniform2i)                        \
+  X(FRACTALUST_GL_TYPE(PFNGLUNIFORM3FPROC, Uniform3f), Uniform3f)                        \
+  X(FRACTALUST_GL_TYPE(PFNGLUNIFORM3FVPROC, Uniform3fv), Uniform3fv)                     \
+  X(FRACTALUST_GL_TYPE(PFNGLUNIFORM3IPROC, Uniform3i), Uniform3i)                        \
+  X(FRACTALUST_GL_TYPE(PFNGLUNIFORM3UIPROC, Uniform3ui), Uniform3ui)                     \
+  X(FRACTALUST_GL_TYPE(PFNGLUNIFORM4FPROC, Uniform4f), Uniform4f)                        \
+  X(FRACTALUST_GL_TYPE(PFNGLUNIFORM4FVPROC, Uniform4fv), Uniform4fv)                     \
+  X(FRACTALUST_GL_TYPE(PFNGLUNIFORMMATRIX4FVPROC, UniformMatrix4fv), UniformMatrix4fv)   \
+  X(FRACTALUST_GL_TYPE(PFNGLUSEPROGRAMPROC, UseProgram), UseProgram)                     \
+  X(FRACTALUST_GL_TYPE(PFNGLVERTEXATTRIBDIVISORPROC, VertexAttribDivisor), VertexAttribDivisor) \
+  X(FRACTALUST_GL_TYPE(PFNGLVERTEXATTRIBPOINTERPROC, VertexAttribPointer), VertexAttribPointer)
 
-#define KORONIS_GL_CORE_FUNCTIONS(X) \
+#define FRACTALUST_GL_CORE_FUNCTIONS(X) \
   X(BindTexture)                     \
   X(BlendFunc)                       \
   X(Clear)                           \
@@ -131,10 +131,10 @@ std::string glsl_source(char const* source);
 namespace gl_api {
 
 #define X(type, name) extern type name;
-KORONIS_GL_EXT_FUNCTIONS(X)
+FRACTALUST_GL_EXT_FUNCTIONS(X)
 #undef X
 #define X(name) extern decltype(&::gl##name) name;
-KORONIS_GL_CORE_FUNCTIONS(X)
+FRACTALUST_GL_CORE_FUNCTIONS(X)
 #undef X
 
 void load();
@@ -143,7 +143,7 @@ std::string glsl_source(char const* source);
 
 } // namespace gl_api
 
-#ifndef KORONIS_GL_API_IMPL
+#ifndef FRACTALUST_GL_API_IMPL
 #define glActiveTexture gl_api::ActiveTexture
 #define glAttachShader gl_api::AttachShader
 #define glBindBuffer gl_api::BindBuffer
@@ -219,4 +219,4 @@ std::string glsl_source(char const* source);
 #define glViewport gl_api::Viewport
 #endif
 
-#endif // defined(KORONIS_GLES) && defined(EMSCRIPTEN)
+#endif // defined(FRACTALUST_GLES) && defined(EMSCRIPTEN)

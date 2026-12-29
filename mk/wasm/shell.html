@@ -6,7 +6,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-  <title>Koronis Rift</title>
+  <title>Fractalust</title>
   <style>
     html, body {
       margin: 0; padding: 0; height: 100%;
@@ -70,7 +70,8 @@
       <button type="button" id="btn-fullscreen">Fullscreen</button>
     </div>
     <div id="help">
-      The original game disk (<kbd>KORONISR.D64</kbd>) and C64 ROMs
+      Fractalust runs the C64 games Koronis Rift, Rescue on Fractalus! and The Eidolon.
+      The games and the C64 ROMs
       (<kbd>basic-901226-01.bin</kbd>, <kbd>kernal-901227-03.bin</kbd>,
       <kbd>chargen-901225-01.bin</kbd>) are not included.
       Cursor keys and <kbd>Ctrl</kbd> are the joystick;
@@ -139,7 +140,7 @@
     function syncAndRefresh() {
       statusElement.textContent = 'Saving files in this browser…';
       FS.syncfs(false, function(err) {
-        if (err) console.warn('koronisrift: storing files failed', err);
+        if (err) console.warn('fractalust: storing files failed', err);
         refreshPicker();
       });
     }
@@ -152,11 +153,11 @@
     function mountData() {
       FS.mkdirTree('/data/roms');
       FS.mount(FS.filesystems.IDBFS, {}, '/data');
-      Module.addRunDependency('koronisrift-data');
+      Module.addRunDependency('fractalust-data');
       FS.syncfs(true, function(err) {
-        if (err) console.warn('koronisrift: loading saves failed', err);
+        if (err) console.warn('fractalust: loading saves failed', err);
         FS.mkdirTree('/data/roms');
-        Module.removeRunDependency('koronisrift-data');
+        Module.removeRunDependency('fractalust-data');
         refreshPicker();
       });
     }

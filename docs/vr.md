@@ -56,7 +56,7 @@ its search path:
 
 - Without libuuid no runtime is found.
 - Without the Vulkan loader `xrCreateInstance()` fails with -2, and Steam's
-  `logs/xrclient_koronisrift.txt` has "failed to find vulkan library".
+  `logs/xrclient_fractalust.txt` has "failed to find vulkan library".
 
 `preload_libraries()` loads them before OpenXR is used, then they are found by
 name. The package has them in its RUNPATH (`postFixup` in `flake.nix`), the
@@ -69,8 +69,8 @@ from Steam first, then it has them.
 
 ## Testing without a headset
 
-`koronis-headless` writes pictures of both eyes, see `vr:` in its help. The
+`fractalust-headless` writes pictures of both eyes, see `vr:` in its help. The
 session itself works with Monado's simulated headset:
 
     sleep 1000 | XRT_COMPOSITOR_NULL=1 SIMULATED_ENABLE=1 monado-service &
-    XR_RUNTIME_JSON=.../share/openxr/1/openxr_monado.json build/koronisrift --vr ...
+    XR_RUNTIME_JSON=.../share/openxr/1/openxr_monado.json build/fractalust --vr ...

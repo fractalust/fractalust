@@ -10,9 +10,9 @@
 #
 # The 3D view needs OpenGL ES 3.0. The Mali-G31 provides it.
 #
-#   nix build .#koronisrift-r36s                the binary
-#   nix build .#koronisrift-r36s-portmaster     a PortMaster port: copy to /roms/ports/
-#   nix build .#koronisrift-r36s-portmaster-zip for PortMaster's autoinstall
+#   nix build .#fractalust-r36s                the binary
+#   nix build .#fractalust-r36s-portmaster     a PortMaster port: copy to /roms/ports/
+#   nix build .#fractalust-r36s-portmaster-zip for PortMaster's autoinstall
 
 { pkgs
 , version
@@ -172,7 +172,7 @@ let
   };
 
   r36s = pkgs.stdenv.mkDerivation {
-    pname = "koronisrift-r36s";
+    pname = "fractalust-r36s";
     inherit version;
     src = source;
     nativeBuildInputs = [ pkgs.cmake ];
@@ -189,8 +189,8 @@ let
       "-DCMAKE_BUILD_TYPE=Release"
       "-DCMAKE_SKIP_RPATH=ON"
       "-DBUILD_TESTING=OFF"
-      "-DKORONIS_OPENXR=OFF"
-      "-DKORONIS_GLES=ON"
+      "-DFRACTALUST_OPENXR=OFF"
+      "-DFRACTALUST_GLES=ON"
       "-DSDL3_INCLUDE_DIRS=${sdl3}/include"
       "-DSDL3_LIBRARIES=${sdl3}/lib/libSDL3.so"
     ];
@@ -198,41 +198,41 @@ let
     dontPatchELF = true;
     dontPatchShebangs = true;
     postInstall = ''
-      ${binutils}/bin/${tp}-strip $out/bin/koronisrift
+      ${binutils}/bin/${tp}-strip $out/bin/fractalust
     '';
     dontStrip = true;
   };
 
   portmaster = pkgs.stdenvNoCC.mkDerivation {
-    pname = "koronisrift-r36s-portmaster";
+    pname = "fractalust-r36s-portmaster";
     inherit version;
     dontUnpack = true;
     dontPatchShebangs = true; # the launcher runs with the device's bash
     dontFixup = true;
     installPhase = ''
-      mkdir -p $out/koronisrift/libs
-      install -m755 ${r36s}/bin/koronisrift $out/koronisrift/koronisrift
+      mkdir -p $out/fractalust/libs
+      install -m755 ${r36s}/bin/fractalust $out/fractalust/fractalust
       # CMake installs libSDL3.so and libSDL3.so.0 as symlinks to the
       # versioned file. PortMaster copies onto exFAT, which cannot store
       # a symlink, and the loader looks up the SONAME by name.
-      cp -L ${sdl3}/lib/libSDL3.so.0 $out/koronisrift/libs/libSDL3.so.0
-      chmod 755 $out/koronisrift/libs/libSDL3.so.0
+      cp -L ${sdl3}/lib/libSDL3.so.0 $out/fractalust/libs/libSDL3.so.0
+      chmod 755 $out/fractalust/libs/libSDL3.so.0
       if find $out -type l | grep -q .; then
         echo "the port contains a symlink; PortMaster cannot install those" >&2
         find $out -type l >&2
         exit 1
       fi
-      cp ${source}/mk/r36s/KoronisRift.sh $out/KoronisRift.sh
-      chmod +x $out/KoronisRift.sh
+      cp ${source}/mk/r36s/Fractalust.sh $out/Fractalust.sh
+      chmod +x $out/Fractalust.sh
       substitute ${source}/mk/r36s/port.json $out/port.json --subst-var-by version ${version}
       cp ${source}/mk/r36s/README.md $out/README.md
     '';
   };
 
-  portmasterZip = pkgs.runCommand "koronisrift-${version}-r36s-portmaster.zip" { nativeBuildInputs = [ pkgs.zip ]; } ''
+  portmasterZip = pkgs.runCommand "fractalust-${version}-r36s-portmaster.zip" { nativeBuildInputs = [ pkgs.zip ]; } ''
     mkdir -p $out
     cd ${portmaster}
-    zip -r -9 $out/koronisrift.zip .
+    zip -r -9 $out/fractalust.zip .
   '';
 
 in {

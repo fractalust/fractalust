@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
 #
-# Koronis Rift, PortMaster launcher for the R36S / ArkOS.
+# Fractalust, PortMaster launcher for the R36S / ArkOS.
 
 XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 if [ -d "/opt/system/Tools/PortMaster/" ]; then
@@ -17,12 +17,13 @@ source "$controlfolder/control.txt"
 [ -f "${controlfolder}/mod_${CFW_NAME}.txt" ] && source "${controlfolder}/mod_${CFW_NAME}.txt"
 get_controls
 
-GAMEDIR="/$directory/ports/koronisrift"
+GAMEDIR="/$directory/ports/fractalust"
 cd "$GAMEDIR" || exit 1
 > "$GAMEDIR/log.txt" && exec > >(tee "$GAMEDIR/log.txt") 2>&1
 
-# The C64 ROMs and game disk are not part of the port. Put the ROMs in
-# koronisrift/roms/ (or koronisrift/) and KORONISR.D64 in koronisrift/.
+# The C64 ROMs and the games are not part of the port. Put the ROMs in
+# fractalust/roms/ (or fractalust/) and the .d64 or .t64 of a game in fractalust/.
+# KORONISR.D64 is preferred, otherwise it is the first one found.
 if [ -d "$GAMEDIR/roms" ]; then
   ROMDIR="$GAMEDIR/roms"
 else
@@ -54,8 +55,8 @@ if [ -z "${SDL_EGL_LIBRARY:-}" ] && [ -e /usr/lib/aarch64-linux-gnu/libMali.so ]
 fi
 
 # Select+Start quits. SDL3 is the one shipped in libs/ (ArkOS does not have it).
-$GPTOKEYB "koronisrift" &
-pm_platform_helper "$GAMEDIR/koronisrift"
+$GPTOKEYB "fractalust" &
+pm_platform_helper "$GAMEDIR/fractalust"
 export LD_LIBRARY_PATH="$GAMEDIR/libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-./koronisrift --fullscreen --rom-dir "$ROMDIR" --save-dir "$GAMEDIR/conf" "$DISK"
+./fractalust --fullscreen --rom-dir "$ROMDIR" --save-dir "$GAMEDIR/conf" "$DISK"
 pm_finish

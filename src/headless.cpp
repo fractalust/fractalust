@@ -26,7 +26,7 @@
 namespace {
 
 constexpr char USAGE[] =
-  "Usage: koronis-headless ROM_DIR IMAGE SAVE_DIR [COMMAND]...\n"
+  "Usage: fractalust-headless ROM_DIR IMAGE SAVE_DIR [COMMAND]...\n"
   "\n"
   "IMAGE is Koronis Rift, Rescue on Fractalus! or The Eidolon, as .d64, .t64 or .zip\n"
   "\n"
@@ -99,7 +99,7 @@ struct GlOutput
 {
   static inline int width = 1101;
   static inline int height = 816;
-  GlWindow window{"koronis-headless", width, height, SDL_WINDOW_HIDDEN};
+  GlWindow window{"fractalust-headless", width, height, SDL_WINDOW_HIDDEN};
   Renderer renderer;
   Overlay overlay;
 };
@@ -519,6 +519,6 @@ try {
   }
   return EXIT_SUCCESS;
 } catch (std::exception const& err) {
-  fprintf(stderr, "koronis-headless: %s\n", err.what());
+  fprintf(stderr, "fractalust-headless: %s\n", err.what());
   return EXIT_FAILURE;
 }

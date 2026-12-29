@@ -115,7 +115,7 @@ void SaveStates::overwrite(fs::path const& path, Machine const& machine) const
     fs::rename(temporary, path, ec);
     if (!ec) {
 #ifdef __EMSCRIPTEN__
-      EM_ASM({ FS.syncfs(false, function(err) { if (err) console.warn("koronisrift: saving failed", err); }); });
+      EM_ASM({ FS.syncfs(false, function(err) { if (err) console.warn("fractalust: saving failed", err); }); });
 #endif
       return;
     }

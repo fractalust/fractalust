@@ -3,7 +3,7 @@
 
 """Disassemble a RAM dump, using execution traces to tell code from data.
 
-Both inputs are written by koronis-headless ("ram:FILE", "trace:SECONDS:FILE").
+Both inputs are written by fractalust-headless ("ram:FILE", "trace:SECONDS:FILE").
 Only code that ran in one of the traces is shown as instructions, unless
 --linear is given. The symbols file has lines "ADDR NAME [; COMMENT]", a line
 with "-" as name only adds a comment.

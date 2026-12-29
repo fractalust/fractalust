@@ -1,6 +1,6 @@
 # How Rescue on Fractalus! works
 
-Lucasfilm Games made both games with the same fractal landscape: the same path of
+Lucasfilm Games made this game and Koronis Rift with the same fractal landscape: the same path of
 45 vertices, the same splitting of edges, and a grid of heights instead of stored
 mountains. The rest differs. Here is what is different from Koronis Rift, which
 [engine.md](engine.md) explains. Names of routines are in `symbols-fractalus.txt`.

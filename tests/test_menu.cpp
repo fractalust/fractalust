@@ -53,7 +53,7 @@ int main()
 {
   using enum Menu::Input;
   namespace fs = std::filesystem;
-  std::string pattern = (fs::temp_directory_path() / "koronis-test-XXXXXX").string();
+  std::string pattern = (fs::temp_directory_path() / "fractalust-test-XXXXXX").string();
   CHECK(mkdtemp(pattern.data()));
   fs::path const dir = pattern;
   struct Cleanup

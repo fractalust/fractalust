@@ -1,5 +1,8 @@
 # How Koronis Rift works
 
+The first of the three games of Fractalust. The other two are described by their
+differences from it, in [fractalus.md](fractalus.md) and [eidolon.md](eidolon.md).
+
 Addresses are valid while driving in a rift. The terrain part is verified:
 `tools/terrain.py` calculates it from this description and compares the result
 with the RAM of the running game. Names of routines are in `symbols.txt`.

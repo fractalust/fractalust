@@ -1083,7 +1083,7 @@ static inline void _m6569_test_mob_data_col(m6569_t* vic, uint16_t bmc, uint16_t
 */
 static inline uint8_t _m6569_color_multiplex(uint16_t bmc, uint16_t sc, uint8_t mdp) {
     uint8_t c;
-    // koronisrift: tag sprite pixels with the number of the sprite + 1
+    // fractalust: tag sprite pixels with the number of the sprite + 1
     const uint8_t tag = (sc>>8) ? (uint8_t)((__builtin_ctz(sc>>8) + 1)<<4) : 0;
     if (sc == 0) {
         // sprite unit didn't produce a color, use the bitmap color

@@ -10,7 +10,7 @@
 GlWindow::GlWindow(char const* title, int width, int height, SDL_WindowFlags flags,
                    bool antialias)
 {
-#ifdef KORONIS_GLES
+#ifdef FRACTALUST_GLES
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
@@ -38,7 +38,7 @@ GlWindow::GlWindow(char const* title, int width, int height, SDL_WindowFlags fla
       m_window = nullptr;
     }
   }
-#ifdef KORONIS_GLES
+#ifdef FRACTALUST_GLES
   throw std::runtime_error("cannot create an OpenGL ES 3.0 window: " + std::string(SDL_GetError()));
 #else
   throw std::runtime_error("cannot create an OpenGL 3.3 window: " + std::string(SDL_GetError()));

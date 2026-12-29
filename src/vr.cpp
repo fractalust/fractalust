@@ -4,7 +4,7 @@
 
 #include <stdexcept>
 
-#ifdef KORONIS_OPENXR
+#ifdef FRACTALUST_OPENXR
 
 #include <algorithm>
 #include <array>
@@ -299,7 +299,7 @@ void VrSession::Impl::create_instance(bool egl)
   XrInstanceCreateInfo info{};
   info.type = XR_TYPE_INSTANCE_CREATE_INFO;
   // SteamVR makes a key from this, so no special characters
-  snprintf(info.applicationInfo.applicationName, XR_MAX_APPLICATION_NAME_SIZE, "Koronis Rift");
+  snprintf(info.applicationInfo.applicationName, XR_MAX_APPLICATION_NAME_SIZE, "Fractalust");
   info.applicationInfo.applicationVersion = 1;
   info.applicationInfo.apiVersion = XR_API_VERSION_1_0;
   info.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
@@ -309,7 +309,7 @@ void VrSession::Impl::create_instance(bool egl)
     instance = XR_NULL_HANDLE;
   }
   check(result, "cannot connect to the runtime, is it running? Start SteamVR from Steam first, its "
-                "log is logs/xrclient_koronisrift.txt there");
+                "log is logs/xrclient_fractalust.txt there");
 }
 
 void VrSession::Impl::create_target(Target& target, XrViewConfigurationView const& config,

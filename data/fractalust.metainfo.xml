@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com> -->
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<component type="desktop-application">
+  <id>fractalust</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Fractalust</name>
+  <summary>Play Koronis Rift, Rescue on Fractalus! and The Eidolon</summary>
+  <developer id="org.grumbel">
+    <name>Ingo Ruhnke</name>
+  </developer>
+  <description>
+    <p>Runs Koronis Rift, Rescue on Fractalus! and The Eidolon, the three C64 games with fractal landscapes, with new graphics, gamepad support and virtual reality.</p>
+    <p>The games and the C64 ROMs are not included.</p>
+  </description>
+  <launchable type="desktop-id">fractalust.desktop</launchable>
+  <url type="homepage">https://fractalust.github.io/</url>
+  <content_rating type="oars-1.1">
+    <content_attribute id="violence-fantasy">mild</content_attribute>
+  </content_rating>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>gamepad</control>
+  </supports>
+</component>

@@ -104,6 +104,9 @@ target_compile_definitions(fractalust PRIVATE FRACTALUST_VERSION="${PROJECT_VERS
 target_link_libraries(fractalust PRIVATE fractalust_gl)
 
 if(WIN32)
+  enable_language(RC)
+  configure_file(mk/windows/fractalust.rc.in fractalust.rc @ONLY)
+  target_sources(fractalust PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/fractalust.rc)
   target_compile_definitions(fractalust_gl PRIVATE _WIN32_WINNT=0x0601)
   target_compile_definitions(fractalust PRIVATE _WIN32_WINNT=0x0601)
   if(MINGW)

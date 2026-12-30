@@ -226,6 +226,7 @@ let
       fi
       cp ${source}/mk/r36s/Fractalust.sh $out/Fractalust.sh
       chmod +x $out/Fractalust.sh
+      cp ${../data/icons/fractalust-256.png} $out/fractalust/cover.png
       substitute ${source}/mk/r36s/port.json $out/port.json --subst-var-by version ${version}
       cp ${source}/mk/r36s/README.md $out/README.md
     '';

@@ -7,6 +7,7 @@
 #include <string>
 
 #include "gl_api.hpp"
+#include "app_icon.h"
 
 GlWindow::GlWindow(char const* title, int width, int height, SDL_WindowFlags flags,
                    bool antialias)
@@ -31,6 +32,7 @@ GlWindow::GlWindow(char const* title, int width, int height, SDL_WindowFlags fla
     m_window = SDL_CreateWindow(title, width, height, flags | SDL_WINDOW_OPENGL);
     m_context = m_window ? SDL_GL_CreateContext(m_window) : nullptr;
     if (m_context) {
+      app_icon_set(m_window);
       gl_api::load();
       return;
     }

@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Type=Application
+Name=Fractalust
+GenericName=Science Fiction Game
+Comment=Play Koronis Rift, Rescue on Fractalus! and The Eidolon
+Exec=fractalust
+Icon=fractalust
+Terminal=false
+Categories=Game;ActionGame;
+Keywords=c64;koronis;fractalus;eidolon;
+StartupWMClass=fractalust
+SingleMainWindow=true

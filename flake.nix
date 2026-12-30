@@ -54,6 +54,7 @@
       packages = forLinux (system:
         let
           inherit (buildsFor system) pkgs source win wasm r36s site;
+          launcher = import ./nix/launcher.nix { inherit pkgs; game = "fractalust"; };
         in {
           default = self.packages.${system}.fractalust;
 
@@ -66,6 +67,7 @@
             buildInputs = [ pkgs.sdl3 pkgs.openxr-loader pkgs.openvr pkgs.libglvnd ];
             cmakeFlags = [ "-DPROJECT_VERSION_FULL=${version}" ];
             doCheck = true;
+            postInstall = launcher.install;
             postFixup = ''
               patchelf --add-rpath ${openxrLibraryPath pkgs} $out/bin/fractalust
             '';

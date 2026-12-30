@@ -24,6 +24,7 @@ inline constexpr std::array<char const*, 3> HEADSET_MODE_LABELS = {"Off", "On", 
 
 struct Settings
 {
+  bool original = false;          // the graphics of the game, not saved
   bool fullscreen = false;
   PictureSize picture_size = PictureSize::ORIGINAL;
   Minimap minimap = Minimap::TERRAIN; // while its button is held

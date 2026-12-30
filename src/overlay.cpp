@@ -408,7 +408,7 @@ int Overlay::gamepad(Menu const& menu, int x, int y, int width, int scale, bool 
   named_button(left, y, scale, m_pad_labels.left_shoulder);
   line(eidolon ? "Hide/show panel" : "Hide/show cockpit");
   named_button(left, y, scale, m_pad_labels.back);
-  line("New/old graphics");
+  line("Pause");
   named_button(left, y, scale, m_pad_labels.start);
   line("Menu");
   if (menu.has_headset()) {

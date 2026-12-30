@@ -42,13 +42,13 @@ These keys are the same in all games, the others are explained with each game:
 | Space            | Pause, but not in The Eidolon        |
 | Escape           | RUN/STOP, in Koronis Rift quits the game when paused |
 | Y                | Photo from orbit or map while held   |
-| F2               | New or original graphics             |
+| Alt-G            | New or original graphics             |
 | F4               | 3D cockpit, or the panel of The Eidolon |
 | Tab              | Fast forward while held              |
 | F9               | Swap joystick port                   |
-| F10              | Menu                                 |
+| F12              | Menu                                 |
 | F11, Alt-Enter   | Fullscreen                           |
-| F12              | With `--vr`: look straight ahead     |
+| Ctrl-R           | With `--vr`: look straight ahead     |
 
 Saved games are stored in `~/.local/state/fractalust/`, with a directory for each game
 (`koronis-rift`, `fractalus`, `eidolon`) that has the game's own saves in `files/` and those
@@ -108,7 +108,7 @@ same time:
 | Right shoulder (RB)      | Headlight on or off                             |
 | Left shoulder (LB)       | Hide or show the cockpit                        |
 | Start                    | Menu, A selects and B goes back                 |
-| Back                     | New or original graphics                        |
+| Back                     | Pause                                           |
 | Press right stick        | With `--vr`: look straight ahead                |
 
 A, X and Y are the lower, left and upper one of the four buttons, whatever is printed on
@@ -177,7 +177,7 @@ but as the ceiling. Each of the eight levels ends with a dragon:
 | Ctrl   | Shoot             | A or right trigger     | Start, shoot            |
 | 1 to 4 | Red, gold, green, blue fireballs | D-pad left, up, right, down | The same in this order |
 | Space  | Capture what is straight ahead | X         | Capture                 |
-| P      | Pause             | Start                  | Menu                    |
+| P      | Pause             | Back                   | Pause                   |
 | Y      | Hold: map         | Y                      | Hold: map               |
 
 There is no cockpit. The instruments are on a panel that floats at the bottom of the
@@ -198,7 +198,7 @@ saucers and the robot use the game's pictures of them with smooth outlines, at
 full detail at any distance. The cockpit, crosshair, shots and debris are the
 original picture, except that the crosshair is brighter and has an outline to be
 easier to see. With "Objects: 3D" in the menu hulks, saucers and the robot are
-solid models, made from the same pictures. F2 switches to the original graphics and back at any time,
+solid models, made from the same pictures. Alt-G switches to the original graphics and back at any time,
 `--original` starts with them. The game itself is the same either way.
 
 As the view is longer than in the original, mountains and hulks can be seen that
@@ -339,10 +339,10 @@ starts it:
 The landscape is all around, the cockpit is a flat picture in front of you with
 the 3D view cut out. Straight ahead everything is where the game's own picture has
 it, so aiming is the same. Everything outside of the rifts, and the original
-graphics, are a flat screen. F12 or pressing the right stick makes the current
+graphics, are a flat screen. Ctrl-R or pressing the right stick makes the current
 place and direction of the head the new center.
 
-The same switch is in the pause menu (F10 or Start) under "Headset...":
+The same switch is in the pause menu (F12 or Start) under "Headset...":
 "VR headset" cycles between Off, On and Auto. Auto keeps the OpenXR session
 running and shows the ordinary window while the headset is not worn, returning
 to the headset when it is put back on. The choice is for this run only.
@@ -365,7 +365,7 @@ the picture of the left eye. See
 
 ## Menu
 
-Start on the gamepad or F10 stops the game and opens a menu. Below it is a short
+Start on the gamepad or F12 stops the game and opens a menu. Below it is a short
 explanation of the gamepad, with the buttons named as on the one used last. It is
 left out if the window is too small.
 

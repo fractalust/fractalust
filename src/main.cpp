@@ -76,14 +76,14 @@ constexpr char USAGE[] =
   "  --version         Show the version\n"
   "\n"
   "Keys: Cursor keys and Ctrl are the joystick, Escape is RUN/STOP, other keys\n"
-  "are typed. F2: switch between new and original graphics, F4: 3D cockpit,\n"
-  "Tab: fast forward, F9: swap joystick port, F10: menu,\n"
-  "F11 or Alt-Enter: fullscreen, F12: with --vr, look straight ahead,\n"
+  "are typed. Alt-G: switch between new and original graphics, F4: 3D cockpit,\n"
+  "Tab: fast forward, F9: swap joystick port, F12: menu,\n"
+  "F11 or Alt-Enter: fullscreen, Ctrl-R: with --vr, look straight ahead,\n"
   "hold Y: photo of the rift from orbit\n"
   "Gamepad: left stick drives, right stick aims, A shoots, D-pad and X use the\n"
   "buttons, hold Y: photo from orbit, RB: headlight, LB: hide or show the\n"
-  "cockpit, Start: menu, Back: like F2,\n"
-  "press right stick: like F12\n"
+  "cockpit, Start: menu, Back: pause,\n"
+  "press right stick: like Ctrl-R\n"
   "\n"
   "Rescue on Fractalus!, keys: , and . thrust, L land, S systems, A airlock,\n"
   "B boosters, Space pause. On the title F3 and F5 select the level, Ctrl launches\n"
@@ -454,6 +454,7 @@ private:
   App(Options const& opts, Medium medium, std::filesystem::path const& state_dir);
   App(Options const& opts, Medium medium, Game game, std::filesystem::path const& state_dir);
   void handle_event(SDL_Event const& event);
+  void press_c64_key(int key, bool down);
   void handle_menu_event(SDL_Event const& event);
   void open_menu();
   /** The last one used, null if there is none */
@@ -478,7 +479,6 @@ private:
   bool m_quit = false;
   bool m_warp = false;
   bool m_port2 = false;
-  bool m_original;
   bool m_cockpit = true; // shown in the new graphics
   PictureSize m_flat_picture = PictureSize::ORIGINAL; // restored by F4
   uint8_t m_keys = 0;
@@ -526,8 +526,7 @@ App::App(Options const& opts, Medium medium, std::filesystem::path const& state_
 {}
 
 App::App(Options const& opts, Medium medium, Game game, std::filesystem::path const& state_dir)
-  : m_original(opts.original),
-    m_settings_path(user_path(USER_CONFIG) / "config"),
+  : m_settings_path(user_path(USER_CONFIG) / "config"),
     m_settings(load_settings(m_settings_path)),
     m_machine(Roms::load(opts.rom_dir),
               Drive(std::move(medium), state_dir / info(game).directory / "files"), SAMPLE_RATE,
@@ -541,6 +540,7 @@ App::App(Options const& opts, Medium medium, Game game, std::filesystem::path co
   m_port2 = info(m_machine.game()).port2;
   m_machine.set_verbose(opts.verbose);
   m_settings.fullscreen |= opts.fullscreen;
+  m_settings.original = opts.original;
   if (m_settings.picture_size != PictureSize::COCKPIT) {
     m_flat_picture = m_settings.picture_size;
   }
@@ -727,7 +727,7 @@ void App::handle_menu_event(SDL_Event const& event)
 
   std::optional<Menu::Input> input;
   if (event.type == SDL_EVENT_KEY_DOWN) {
-    if (event.key.key == SDLK_F10 && !event.key.repeat) {
+    if (event.key.key == SDLK_F12 && !event.key.repeat) {
       m_menu.close();
     }
     input = menu_input(event.key.key);
@@ -759,6 +759,17 @@ void App::handle_menu_event(SDL_Event const& event)
   after_menu();
 }
 
+void App::press_c64_key(int key, bool down)
+{
+  m_c64_keys.erase(std::remove(m_c64_keys.begin(), m_c64_keys.end(), key), m_c64_keys.end());
+  if (down) {
+    m_c64_keys.push_back(key);
+    m_machine.key_down(key);
+  } else {
+    m_machine.key_up(key);
+  }
+}
+
 void App::handle_event(SDL_Event const& event)
 {
   if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
@@ -777,7 +788,8 @@ void App::handle_event(SDL_Event const& event)
     return;
   }
   bool const recenters =
-    (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F12 && !event.key.repeat) ||
+    (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_R &&
+     (event.key.mod & SDL_KMOD_CTRL) && !event.key.repeat) ||
     (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
      event.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK);
   if (vr_controls() && recenters) {
@@ -813,8 +825,9 @@ void App::handle_event(SDL_Event const& event)
       SDL_Keycode const key = event.key.key;
       if (key == SDLK_TAB) {
         m_warp = down;
-      } else if (key == SDLK_F2) {
-        m_original ^= down;
+      } else if (key == SDLK_G && (event.key.mod & SDL_KMOD_ALT)) {
+        m_settings.original ^= down;
+        m_menu.refresh();
       } else if (key == SDLK_F4) {
         if (down) {
           if (m_settings.picture_size == PictureSize::COCKPIT) {
@@ -828,7 +841,7 @@ void App::handle_event(SDL_Event const& event)
         }
       } else if (key == SDLK_F9) {
         m_port2 ^= down;
-      } else if (key == SDLK_F10) {
+      } else if (key == SDLK_F12) {
         if (down) {
           open_menu();
         }
@@ -841,14 +854,7 @@ void App::handle_event(SDL_Event const& event)
           m_machine.release_pad();
         }
       } else if (int const c64_key = translate_key(key)) {
-        m_c64_keys.erase(std::remove(m_c64_keys.begin(), m_c64_keys.end(), c64_key),
-                         m_c64_keys.end());
-        if (down) {
-          m_c64_keys.push_back(c64_key);
-          m_machine.key_down(c64_key);
-        } else {
-          m_machine.key_up(c64_key);
-        }
+        press_c64_key(c64_key, down);
       }
       break;
     }
@@ -856,12 +862,12 @@ void App::handle_event(SDL_Event const& event)
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
     case SDL_EVENT_GAMEPAD_BUTTON_UP:
       if (event.gbutton.button == SDL_GAMEPAD_BUTTON_BACK) {
-        m_original ^= event.gbutton.down;
+        press_c64_key(m_machine.game() == Game::EIDOLON ? 'P' : C64_KEY_SPACE, event.gbutton.down); // pause
       } else if (event.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
         if (event.gbutton.down) {
           open_menu();
         }
-      } else if (event.gbutton.down && !m_original && m_machine.in_rift()) {
+      } else if (event.gbutton.down && !m_settings.original && m_machine.in_rift()) {
         // Only where the effect is visible
         if (event.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
           m_settings.headlight = !m_settings.headlight;
@@ -982,7 +988,7 @@ void App::draw(double elapsed, std::optional<vr::Eyes> const& eyes)
   std::optional<RiftView> view;
   if (m_machine.in_rift()) {
     RiftView const smooth = m_motion.update(m_machine.flight_frame(), m_clock);
-    if (!m_original) {
+    if (!m_settings.original) {
       view = smooth;
     }
   } else {

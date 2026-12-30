@@ -126,13 +126,15 @@ std::vector<Menu::Item> Menu::make_items(Page page)
               list("Picture", s.picture_size, PICTURE_SIZES.size(),
                    s.picture_size == PictureSize::COCKPIT ? "Floating panel"
                                                           : info(s.picture_size).label),
-              list("Map", s.minimap, MINIMAPS.size(), info(s.minimap).label)};
+              list("Map", s.minimap, MINIMAPS.size(), info(s.minimap).label),
+              choice("3D view", s.original, "New", "Original")};
     }
     return {toggle("Fullscreen", s.fullscreen),
             list("Picture", s.picture_size, PICTURE_SIZES.size(), info(s.picture_size).label),
             list("Minimap", s.minimap, MINIMAPS.size(), info(s.minimap).label),
             list("Planet", s.planet, PLANETS.size(), info(s.planet).label),
-            list("Time of day", s.time_of_day, TIMES_OF_DAY.size(), info(s.time_of_day).label)};
+            list("Time of day", s.time_of_day, TIMES_OF_DAY.size(), info(s.time_of_day).label),
+            choice("3D view", s.original, "New", "Original")};
   case Page::GRAPHICS:
     if (eidolon) {
       return {list("View distance", s.view_distance, VIEW_DISTANCES.size(),

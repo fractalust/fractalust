@@ -35,7 +35,7 @@ For Koronis Rift. The other games have different ones, shown in the pause menu:
 | Y | hold: orbit photo |
 | RB | headlight |
 | LB | hide/show cockpit |
-| Back | new/old graphics |
+| Select | pause |
 | Start | menu |
 | Select+Start | quit |
 

@@ -67,7 +67,7 @@ port=$(cat "$port_file")
 url="http://127.0.0.1:${port}/fractalust.html?v=$(date +%s)"
 
 echo "Serving Fractalust at $url  (Ctrl-C to stop)"
-echo "  Saves for this browser stay with 127.0.0.1:${port}. Choose the C64 ROMs and disk image in the page."
+echo "  Saves for this browser stay with 127.0.0.1:${port}. Choose the game image in the page."
 
 if [ -n "${BROWSER:-}" ]; then
   "$BROWSER" "$url" >/dev/null 2>&1 || true

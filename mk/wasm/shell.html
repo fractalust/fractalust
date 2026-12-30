@@ -1,8 +1,8 @@
 <!doctype html>
 <!-- SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com> -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Emscripten shell. The C64 ROMs and game disk are not part of the page:
-     the player picks them and they are kept in this browser along with saves. -->
+<!-- Emscripten shell. The game disk is not part of the page:
+     the player picks it and it is kept in this browser along with saves. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -65,17 +65,14 @@
     <div id="status">Loading…</div>
     <div id="progress"><div id="progress-bar"></div></div>
     <div class="toolbar" id="picker" hidden>
-      <button type="button" id="btn-continue" hidden>Continue with saved files</button>
+      <button type="button" id="btn-continue" hidden>Continue with saved game</button>
       <label>Choose game (.d64, .t64, .zip)<input type="file" id="file-disk" accept=".d64,.t64,.zip"></label>
-      <label>Choose C64 ROMs (3 .bin files)<input type="file" id="file-roms" accept=".bin" multiple></label>
       <button type="button" id="btn-start" hidden>Start</button>
       <button type="button" id="btn-fullscreen">Fullscreen</button>
     </div>
     <div id="help">
       Fractalust runs the C64 games Koronis Rift, Rescue on Fractalus! and The Eidolon.
-      The games and the C64 ROMs
-      (<kbd>basic-901226-01.bin</kbd>, <kbd>kernal-901227-03.bin</kbd>,
-      <kbd>chargen-901225-01.bin</kbd>) are not included.
+      The games are not included; no C64 ROMs are needed.
       Cursor keys and <kbd>Ctrl</kbd> are the joystick;
       <kbd>Alt</kbd>+<kbd>G</kbd> switches new/original graphics, <kbd>F4</kbd> toggles the 3D cockpit,
       <kbd>F12</kbd> opens the menu, <kbd>F11</kbd> fills the screen.
@@ -84,11 +81,6 @@
   <script>
     var statusElement = document.getElementById('status');
     var progressBar = document.getElementById('progress-bar');
-    var REQUIRED_ROMS = [
-      { target: 'basic-901226-01.bin', key: 'basic', size: 8192 },
-      { target: 'kernal-901227-03.bin', key: 'kernal', size: 8192 },
-      { target: 'chargen-901225-01.bin', key: 'chargen', size: 4096 }
-    ];
 
     function toggleFullscreen() {
       var wrap = document.getElementById('wrap');
@@ -108,34 +100,22 @@
       }
     }
 
-    function missingFiles() {
-      var missing = [];
-      if (!fileExists('/data/disk.d64')) missing.push('game (.d64, .t64 or .zip)');
-      for (var i = 0; i < REQUIRED_ROMS.length; i++) {
-        if (!fileExists('/data/roms/' + REQUIRED_ROMS[i].target)) {
-          missing.push(REQUIRED_ROMS[i].target);
-        }
-      }
-      return missing;
-    }
-
     function refreshPicker() {
-      var missing = missingFiles();
-      var ready = missing.length === 0;
+      var ready = fileExists('/data/disk.d64');
       document.getElementById('btn-continue').hidden = !ready;
       document.getElementById('btn-start').hidden = true;
       document.getElementById('picker').hidden = false;
       document.getElementById('progress').style.display = 'none';
       statusElement.textContent = ready
-        ? 'Saved disk and ROMs found in this browser. Ready to start.'
-        : 'Still needed: ' + missing.join(', ') + '.';
+        ? 'Saved game found in this browser. Ready to start.'
+        : 'Choose a game (.d64, .t64 or .zip) to start.';
     }
 
     function launch() {
       document.getElementById('picker').hidden = true;
       document.getElementById('help').style.display = 'none';
       statusElement.textContent = '';
-      Module.callMain(['--rom-dir', '/data/roms', '/data/disk.d64']);
+      Module.callMain(['/data/disk.d64']);
       document.getElementById('canvas').focus();
     }
 
@@ -153,12 +133,11 @@
     }
 
     function mountData() {
-      FS.mkdirTree('/data/roms');
+      FS.mkdirTree('/data');
       FS.mount(FS.filesystems.IDBFS, {}, '/data');
       Module.addRunDependency('fractalust-data');
       FS.syncfs(true, function(err) {
         if (err) console.warn('fractalust: loading saves failed', err);
-        FS.mkdirTree('/data/roms');
         Module.removeRunDependency('fractalust-data');
         refreshPicker();
       });
@@ -175,27 +154,6 @@
         syncAndRefresh();
       };
       reader.readAsArrayBuffer(file);
-    };
-    document.getElementById('file-roms').onchange = function(ev) {
-      var files = Array.prototype.slice.call(ev.target.files || []);
-      if (!files.length) return;
-      var remaining = files.length;
-      files.forEach(function(file) {
-        var reader = new FileReader();
-        reader.onload = function() {
-          var bytes = new Uint8Array(reader.result);
-          var lower = file.name.toLowerCase();
-          for (var i = 0; i < REQUIRED_ROMS.length; i++) {
-            var spec = REQUIRED_ROMS[i];
-            if ((lower === spec.target || lower.indexOf(spec.key) !== -1) && bytes.length === spec.size) {
-              FS.writeFile('/data/roms/' + spec.target, bytes);
-              break;
-            }
-          }
-          if (--remaining === 0) syncAndRefresh();
-        };
-        reader.readAsArrayBuffer(file);
-      });
     };
 
     var Module = {

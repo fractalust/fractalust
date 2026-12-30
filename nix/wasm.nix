@@ -4,7 +4,7 @@
 # The WebAssembly build: the game compiled with Emscripten into a web page
 # (index.html / fractalust.html, fractalust.js, fractalust.wasm). SDL3 is
 # built from source so nothing is downloaded during the build. The page asks
-# for the C64 ROMs and game disk; they are not part of the package. Drawing
+# for the game disk; it is not part of the package. Drawing
 # is WebGL 2, which is OpenGL ES 3.0.
 #
 #   nix build .#fractalust-wasm   the site, in result/

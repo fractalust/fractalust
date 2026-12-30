@@ -110,11 +110,8 @@ footer {
 <p>The original programs run on an emulated C64, so the games play as they did. The landscape is drawn with OpenGL from the game's own map, in the resolution of the window, with a longer view and smooth motion. There is a 3D cockpit for Koronis Rift and Rescue on Fractalus!, and settings for fog, shadows, planets, time of day and more. <kbd>F2</kbd> switches to the original graphics and back at any time.</p>
 
 <h2 id="files">What you need</h2>
-<p>The games and the ROMs of the C64 are not included. You need:</p>
-<ul>
-  <li>an image of a game: a <code>.d64</code>, a <code>.t64</code>, or a <code>.zip</code> with one of them. The game is detected from it. The supported Koronis Rift is the Remember release (<code>KORONISR.D64</code>).</li>
-  <li>three ROM files, as shipped with the emulator VICE: <code>basic-901226-01.bin</code>, <code>kernal-901227-03.bin</code> and <code>chargen-901225-01.bin</code>.</li>
-</ul>
+<p>The games are not included. You need an image of a game: a <code>.d64</code>, a <code>.t64</code>, or a <code>.zip</code> with one of them. The game is detected from it. The supported Koronis Rift is the Remember release (<code>KORONISR.D64</code>).</p>
+<p>No C64 ROMs are needed: a minimal built-in replacement handles the routines the three games use. Real C64 ROMs from VICE can still be passed with <code>--rom-dir</code> or <code>$FRACTALUST_ROM_DIR</code>.</p>
 
 <h2 id="download">Download</h2>
 <p class="ver">Version <span class="rev">@version@</span> — @version-note@</p>
@@ -130,22 +127,22 @@ footer {
 
 <details open>
   <summary>Windows</summary>
-  <p>Extract the ZIP, put the ROMs into a folder <code>roms</code> and the game next to <code>fractalust.exe</code>. Then run it from a command prompt in that folder:</p>
-  <pre>fractalust.exe --rom-dir roms KORONISR.D64</pre>
+  <p>Extract the ZIP and put the game next to <code>fractalust.exe</code>. Start it, or pass the game on a command prompt:</p>
+  <pre>fractalust.exe KORONISR.D64</pre>
   <p>It needs OpenGL 3.3. Saved games and settings are in <code>%APPDATA%\fractalust</code>.</p>
 </details>
 <details>
   <summary>R36S, ArkOS and other PortMaster handhelds</summary>
-  <p>Put the zip in <code>ports/PortMaster/autoinstall/</code> and start PortMaster once, or extract <code>Fractalust.sh</code> and the <code>fractalust/</code> folder into <code>/roms/ports/</code>. Copy the <code>.d64</code> or <code>.t64</code> of one game into <code>ports/fractalust/</code>, a <code>.zip</code> has to be unpacked, and the ROMs into <code>ports/fractalust/roms/</code>. Saves and settings are in <code>fractalust/conf/</code>. <kbd>Select+Start</kbd> quits.</p>
+  <p>Put the zip in <code>ports/PortMaster/autoinstall/</code> and start PortMaster once, or extract <code>Fractalust.sh</code> and the <code>fractalust/</code> folder into <code>/roms/ports/</code>. Copy the <code>.d64</code> or <code>.t64</code> of one game into <code>ports/fractalust/</code> (a <code>.zip</code> has to be unpacked). Saves and settings are in <code>fractalust/conf/</code>. <kbd>Select+Start</kbd> quits.</p>
 </details>
 <details>
   <summary>Browser</summary>
-  <p><a href="wasm/">Open the page</a> and choose the game and the ROMs. Everything runs in the browser with WebGL 2, nothing is uploaded. The files and your saved games are kept in the storage of the browser for this site. There is no VR.</p>
+  <p><a href="wasm/">Open the page</a> and choose the game. Everything runs in the browser with WebGL 2, nothing is uploaded. The file and your saved games are kept in the storage of the browser for this site. There is no VR.</p>
 </details>
 <details>
   <summary>Linux</summary>
-  <p>Run it with Nix. This package takes the ROMs from VICE:</p>
-  <pre>nix run github:fractalust/fractalust#with-vice-roms -- KORONISR.D64</pre>
+  <p>Run it with Nix:</p>
+  <pre>nix run github:fractalust/fractalust -- KORONISR.D64</pre>
   <p>It can also be built with CMake and SDL3, and the OpenXR loader for VR. <code>--help</code> shows all options.</p>
 </details>
 

@@ -98,7 +98,7 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fractalust-headless PRIVATE fractalust_gl)
 endif()
 
-add_executable(fractalust src/main.cpp src/user_dirs.c src/startup_report.c)
+add_executable(fractalust src/main.cpp src/game_data.c src/user_dirs.c src/startup_report.c)
 target_compile_options(fractalust PRIVATE -Wall -Wextra)
 target_compile_definitions(fractalust PRIVATE FRACTALUST_VERSION="${PROJECT_VERSION_FULL}")
 target_link_libraries(fractalust PRIVATE fractalust_gl)

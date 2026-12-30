@@ -30,7 +30,9 @@ release (`KORONISR.D64`, main program `KORONIS RIFT+`).
     nix run .#with-vice-roms -- --skip-intro ../The-Eidolon_C64_EN.zip
 
 The C64 ROMs are not included either, that package takes them from VICE. The
-default package needs `--rom-dir` or `$FRACTALUST_ROM_DIR`. See `--help` for
+default package takes them from `--rom-dir` or `$FRACTALUST_ROM_DIR`, or asks for
+their directory in a window and remembers it. The same goes for the game, which can
+also be in `$FRACTALUST_DATA`. See `--help` for
 all options.
 
 These keys are the same in all games, the others are explained with each game:

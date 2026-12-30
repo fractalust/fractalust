@@ -26,6 +26,7 @@
 #endif
 
 #include "ambience.hpp"
+#include "game_data.h"
 #include "gl_window.hpp"
 #include "machine.hpp"
 #include "menu.hpp"
@@ -59,7 +60,8 @@ constexpr char USAGE[] =
   "Usage: fractalust [OPTION]... [IMAGE]\n"
   "\n"
   "  IMAGE             Koronis Rift, Rescue on Fractalus! or The Eidolon, as\n"
-  "                    .d64, .t64 or a .zip with one of these. Default KORONISR.D64\n"
+  "                    .d64, .t64 or a .zip with one of these. Without it, KORONISR.D64\n"
+  "                    in this directory, or a window that asks and remembers it\n"
   "  --rom-dir DIR     Directory with the C64 ROMs, as shipped with VICE:\n"
   "                    basic-901226-01.bin, kernal-901227-03.bin and\n"
   "                    chargen-901225-01.bin. Default $FRACTALUST_ROM_DIR\n"
@@ -97,7 +99,7 @@ constexpr char USAGE[] =
 
 struct Options
 {
-  std::string disk = "KORONISR.D64";
+  std::string disk;
   std::string rom_dir;
   bool skip_intro = false;
   bool original = false;
@@ -111,9 +113,6 @@ struct Options
 std::optional<Options> parse_args(int argc, char** argv)
 {
   Options opts;
-  if (char const* dir = SDL_getenv("FRACTALUST_ROM_DIR")) {
-    opts.rom_dir = dir;
-  }
   for (int i = 1; i < argc; ++i) {
     std::string_view const arg = argv[i];
     auto const value = [&]() -> std::string {
@@ -150,10 +149,63 @@ std::optional<Options> parse_args(int argc, char** argv)
       opts.disk = arg;
     }
   }
-  if (opts.rom_dir.empty() && !opts.show_paths) {
-    throw std::runtime_error("no C64 ROMs, use --rom-dir or $FRACTALUST_ROM_DIR");
-  }
   return opts;
+}
+
+/** Calls the function and says whether it did not throw. */
+template<typename F>
+bool succeeds(F function)
+{
+  try {
+    function();
+    return true;
+  } catch (std::exception const& err) {
+    fprintf(stderr, "fractalust: %s\n", err.what());
+    return false;
+  }
+}
+
+std::string find(GameData const& wanted, char const* const* places)
+{
+  char* const found = game_data_find(&wanted, places, true);
+  std::string const path = found ? found : "";
+  SDL_free(found);
+  return path;
+}
+
+/** What is not given is looked for, or asked for in a window. */
+bool find_data(Options& opts)
+{
+  if (opts.rom_dir.empty()) {
+    GameData wanted{};
+    wanted.title = "Fractalust: C64 ROMs";
+    wanted.expected = "Choose the directory with the ROMs of the C64: basic-901226-01.bin, "
+                      "kernal-901227-03.bin and chargen-901225-01.bin.";
+    wanted.hint = "The emulator VICE has them, in share/vice/C64.";
+    wanted.variable = "FRACTALUST_ROM_DIR";
+    wanted.settings = user_dir(USER_CONFIG);
+    wanted.key = "roms";
+    wanted.fullscreen = opts.fullscreen;
+    wanted.valid = [](char const* path, void*) { return succeeds([&] { Roms::load(path); }); };
+    opts.rom_dir = find(wanted, nullptr);
+  }
+  if (!opts.rom_dir.empty() && opts.disk.empty()) {
+    GameData wanted{};
+    wanted.title = "Fractalust";
+    wanted.expected = "Choose Koronis Rift, Rescue on Fractalus! or The Eidolon for the C64, "
+                      "as .d64, .t64 or .zip.";
+    wanted.variable = "FRACTALUST_DATA";
+    wanted.settings = user_dir(USER_CONFIG);
+    wanted.key = "games";
+    wanted.filter_name = "C64 disks and tapes";
+    wanted.filter = "d64;t64;zip;D64;T64;ZIP";
+    wanted.several = true;
+    wanted.fullscreen = opts.fullscreen;
+    wanted.valid = [](char const* path, void*) { return succeeds([&] { load_medium(path); }); };
+    char const* const places[] = {"KORONISR.D64", nullptr};
+    opts.disk = find(wanted, places);
+  }
+  return !opts.rom_dir.empty() && !opts.disk.empty();
 }
 
 template<typename T>
@@ -1113,7 +1165,7 @@ try {
     return openvr_wear_report();
   }
   user_dirs_init("fractalust");
-  auto const opts = parse_args(argc, argv);
+  auto opts = parse_args(argc, argv);
   if (!opts) {
     fputs(USAGE, stdout);
     return EXIT_SUCCESS;
@@ -1129,6 +1181,9 @@ try {
   report_program("fractalust", FRACTALUST_VERSION);
   user_dirs_show(stderr);
   SDL_SetAppMetadata("Fractalust", FRACTALUST_VERSION, "fractalust");
+  if (!find_data(*opts)) {
+    return EXIT_FAILURE;
+  }
   check(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD));
   SdlQuit const quit;
   if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {

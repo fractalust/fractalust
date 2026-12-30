@@ -39,6 +39,8 @@ public:
       been covered. Without one, this is SteamVR's standby, then a presence
       extension, then whether the runtime is showing the picture. */
   bool worn() const;
+  /** The runtime has quit or wants the headset back */
+  bool ended() const;
   void begin_eye(int eye); // binds a framebuffer
   void end_eye(int eye);
   void end_frame();

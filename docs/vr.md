@@ -54,7 +54,7 @@ available, and otherwise whether the session is showing the picture. If the
 headset exits or goes to sleep, the game continues in the window.
 
 The window's context is GLX, or EGL if the runtime has `XR_MNDX_egl_enable` as
-Monado and WiVRn do. `--vr` prefers X11 because SteamVR has only GLX. Colors are
+SteamVR, Monado and WiVRn do. Colors are
 already sRGB and copied to an sRGB swapchain without conversion. The mirror copy
 to the window uses a textured quad so it works when the window's default
 framebuffer is multisampled.

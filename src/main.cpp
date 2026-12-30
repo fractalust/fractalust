@@ -1033,6 +1033,10 @@ void App::tick(uint64_t& last)
   update_cursor();
   // Use the same predicted head orientation for input and for both eyes.
   std::optional<vr::Eyes> eyes;
+  if (m_vr && m_vr->ended()) { // the game goes on in the window
+    fprintf(stderr, "fractalust: headset: the runtime has ended\n");
+    set_headset(HeadsetMode::OFF);
+  }
   if (m_vr) {
     vr::Eyes vr_eyes{};
     switch (m_vr->begin_frame(vr_eyes, m_headset == HeadsetMode::AUTO)) {

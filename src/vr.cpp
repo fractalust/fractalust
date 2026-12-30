@@ -61,6 +61,12 @@ extern char** environ;
 
 namespace {
 
+/** SteamVR takes errors that are already there for its own */
+void forget_gl_errors()
+{
+  for (int i = 0; i < 64 && glGetError() != GL_NO_ERROR; ++i) {}
+}
+
 constexpr int SAMPLES = 4;
 constexpr auto STEREO = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
 
@@ -390,6 +396,7 @@ struct VrSession::Impl
   XrEnvironmentBlendMode blend_mode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
   std::string description;
   bool running = false;
+  bool ended = false; // the runtime has quit or wants the headset back
   bool frame_begun = false;
   bool presence_ext = false;
   bool user_present = true;
@@ -487,7 +494,7 @@ bool VrSession::Impl::create_instance(bool egl)
     if (std::none_of(available.begin(), available.end(),
                      [&](auto const& e) { return name == e.extensionName; })) {
       throw std::runtime_error("OpenXR: the runtime does not support " + std::string(name) +
-                               (egl ? ", try SDL_VIDEO_DRIVER=x11" : ""));
+                               (egl ? ", which a Wayland window needs; update it" : ""));
     }
   }
   bool const presence_available = std::any_of(available.begin(), available.end(), [](auto const& e) {
@@ -527,6 +534,7 @@ void VrSession::Impl::create_target(Target& target, XrViewConfigurationView cons
   info.faceCount = 1;
   info.arraySize = 1;
   info.mipCount = 1;
+  forget_gl_errors();
   check(xrCreateSwapchain(session, &info, &target.swapchain), "cannot create a swapchain");
   uint32_t count = 0;
   check(xrEnumerateSwapchainImages(target.swapchain, 0, &count, nullptr), "no swapchain images");
@@ -642,6 +650,7 @@ void VrSession::Impl::init()
   session_info.next = glx ? static_cast<void const*>(&*glx) : static_cast<void const*>(&*egl);
 #endif
   session_info.systemId = system;
+  forget_gl_errors();
   check(xrCreateSession(instance, &session_info, &session), "cannot create a session");
 
   XrReferenceSpaceCreateInfo space_info{};
@@ -683,7 +692,8 @@ void VrSession::Impl::poll()
   wear.poll();
   XrEventDataBuffer event{};
   event.type = XR_TYPE_EVENT_DATA_BUFFER;
-  while (xrPollEvent(instance, &event) == XR_SUCCESS) {
+  XrResult result;
+  while ((result = xrPollEvent(instance, &event)) == XR_SUCCESS) {
     if (event.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING &&
         reinterpret_cast<XrEventDataReferenceSpaceChangePending const&>(event).referenceSpaceType ==
           XR_REFERENCE_SPACE_TYPE_LOCAL) {
@@ -712,15 +722,21 @@ void VrSession::Impl::poll()
       case XR_SESSION_STATE_EXITING:
       case XR_SESSION_STATE_LOSS_PENDING:
         running = false; // the game goes on in the window
+        ended = true;
         break;
       default:
         break;
       }
     } else if (event.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING) {
       running = false;
+      ended = true;
     }
     event = {};
     event.type = XR_TYPE_EVENT_DATA_BUFFER;
+  }
+  if (XR_FAILED(result)) { // It has crashed.
+    running = false;
+    ended = true;
   }
 }
 
@@ -750,6 +766,7 @@ void VrSession::Impl::end(bool show)
   info.environmentBlendMode = blend_mode;
   info.layerCount = show ? 1 : 0;
   info.layers = show ? &layers : nullptr;
+  forget_gl_errors();
   xrEndFrame(session, &info);
 }
 
@@ -781,6 +798,7 @@ VrSession::Step VrSession::begin_frame(vr::Eyes& eyes, bool window_when_off)
   }
   XrFrameBeginInfo begin_info{};
   begin_info.type = XR_TYPE_FRAME_BEGIN_INFO;
+  forget_gl_errors();
   if (XR_FAILED(xrBeginFrame(s.session, &begin_info))) {
     return Step::IDLE;
   }
@@ -826,6 +844,11 @@ VrSession::Step VrSession::begin_frame(vr::Eyes& eyes, bool window_when_off)
   return Step::RENDER;
 }
 
+bool VrSession::ended() const
+{
+  return m_impl->ended;
+}
+
 bool VrSession::worn() const
 {
   return m_impl->worn();
@@ -868,6 +891,7 @@ void VrSession::end_eye(int eye)
   }
   XrSwapchainImageReleaseInfo release_info{};
   release_info.type = XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO;
+  forget_gl_errors();
   xrReleaseSwapchainImage(target.swapchain, &release_info);
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
@@ -992,6 +1016,7 @@ VrSession::~VrSession() = default;
 std::string const& VrSession::description() const { return m_impl->description; }
 VrSession::Step VrSession::begin_frame(vr::Eyes&, bool) { return Step::IDLE; }
 bool VrSession::worn() const { return false; }
+bool VrSession::ended() const { return false; }
 void VrSession::begin_eye(int) {}
 void VrSession::end_eye(int) {}
 void VrSession::end_frame() {}

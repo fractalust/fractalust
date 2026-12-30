@@ -127,7 +127,8 @@ std::string glsl_source(char const* source);
   X(Scissor)                         \
   X(TexImage2D)                      \
   X(TexParameteri)                   \
-  X(Viewport)
+  X(Viewport)                        \
+  X(GetError)
 
 namespace gl_api {
 
@@ -218,6 +219,7 @@ std::string glsl_source(char const* source);
 #define glVertexAttribDivisor gl_api::VertexAttribDivisor
 #define glVertexAttribPointer gl_api::VertexAttribPointer
 #define glViewport gl_api::Viewport
+#define glGetError gl_api::GetError
 #endif
 
 #endif // defined(FRACTALUST_GLES) && defined(EMSCRIPTEN)

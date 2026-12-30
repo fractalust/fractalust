@@ -384,7 +384,10 @@ left out if the window is too small.
 ## Building
 
     nix develop
-    cmake -B build -G Ninja && cmake --build build && ctest --test-dir build
+    fractalust-build && ctest --test-dir "$FRACTALUST_BUILD_DIR"
+
+`fractalust-build` builds, `fractalust-run` builds and starts it and `fractalust-run-gdb` does so in
+the debugger; the files go to `/tmp/fractalust-build` or `$FRACTALUST_BUILD_DIR`.
 
 OpenXR is used if CMake finds its loader, `-DFRACTALUST_OPENXR=OFF` turns it off.
 

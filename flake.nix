@@ -96,7 +96,12 @@
         } // site.packages);
 
       # `nix flake check` only evaluates packages, but it builds checks
-      checks = self.packages;
+      checks = forLinux (system:
+        let pkgs = nixpkgs.legacyPackages.${system};
+        in self.packages.${system} // import ./nix/checks.nix {
+          inherit pkgs self version;
+          programs = { fractalust = self.packages.${system}.fractalust; };
+        });
 
       apps = forLinux (system:
         let
@@ -109,13 +114,16 @@
       devShells = forLinux (system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          dev = import ./nix/dev-commands.nix {
+            inherit pkgs;
+            game = "fractalust";
+            libraries = [ pkgs.libuuid pkgs.libglvnd pkgs.vulkan-loader ];
+          };
         in {
           default = pkgs.mkShell {
             inputsFrom = [ self.packages.${system}.fractalust ];
-            # For --vr with a program from build/
-            shellHook = ''
-              export LD_LIBRARY_PATH=${openxrLibraryPath pkgs}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-            '';
+            packages = dev.packages;
+            inherit (dev) shellHook;
           };
         });
     };

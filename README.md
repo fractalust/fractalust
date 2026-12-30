@@ -25,15 +25,15 @@ You need an image of the game, which is not included: a `.d64`, a `.t64` or a `.
 one of them. The game is detected from it. The supported Koronis Rift is the Remember
 release (`KORONISR.D64`, main program `KORONIS RIFT+`).
 
-    nix run .#with-vice-roms -- --skip-intro ../KORONISR.D64
-    nix run .#with-vice-roms -- --skip-intro ../Rescue-on-Fractalus_C64_EN.zip
-    nix run .#with-vice-roms -- --skip-intro ../The-Eidolon_C64_EN.zip
+    nix run . -- --skip-intro ../KORONISR.D64
+    nix run . -- --skip-intro ../Rescue-on-Fractalus_C64_EN.zip
+    nix run . -- --skip-intro ../The-Eidolon_C64_EN.zip
 
-The C64 ROMs are not included either, that package takes them from VICE. The
-default package takes them from `--rom-dir` or `$FRACTALUST_ROM_DIR`, or asks for
-their directory in a window and remembers it. The same goes for the game, which can
-also be in `$FRACTALUST_DATA`. See `--help` for
-all options.
+No C64 ROMs are needed: a minimal built-in replacement handles the routines the three
+games use. Real C64 ROMs from VICE can still be passed with `--rom-dir`,
+`$FRACTALUST_ROM_DIR`, or `nix run .#with-vice-roms`. The game itself can also be set
+in `$FRACTALUST_DATA`, otherwise a window asks for it and remembers the choice. See
+`--help` for all options.
 
 These keys are the same in all games, the others are explained with each game:
 
@@ -412,7 +412,7 @@ the number of commits and the revision to a `-dev` version.
 always with the same result. It takes the images of all three games.
 This reaches the surface of the first rift of Koronis Rift:
 
-    build/fractalust-headless ROM_DIR ../KORONISR.D64 SAVE_DIR skip-intro \
+    build/fractalust-headless - ../KORONISR.D64 SAVE_DIR skip-intro \
       run:25 joy:10 run:.3 joy:0 run:40 joy:10 run:.4 joy:0 run:80 \
       joy:10 run:.3 joy:0 run:50 shot:rift.ppm ram:rift.bin
 

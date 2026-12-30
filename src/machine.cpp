@@ -26,15 +26,63 @@ enum Trap : uint16_t
   TRAP_CLOSE = 0xffc3,
   TRAP_LOAD = 0xffd5,
   TRAP_SAVE = 0xffd8,
+
+  // Additional entry points handled when running with Roms::builtin()
+  TRAP_BASIC_CLR = 0xa659,
+  TRAP_BASIC_RUN = 0xa7ae,
+  TRAP_INIT = 0xe3bf,
+  TRAP_CLRSCR = 0xe544,
+  TRAP_SCNKEY = 0xea87,
+  TRAP_SETMSG = 0xff90,
+  TRAP_SETLFS = 0xffba,
+  TRAP_SETNAM = 0xffbd,
+  TRAP_CHKOUT = 0xffc9,
+  TRAP_CLRCHN = 0xffcc,
+  TRAP_CHROUT = 0xffd2,
+  TRAP_GETIN = 0xffe4,
+  TRAP_CLALL = 0xffe7,
 };
+
+// Built-in KERNAL reset and vector addresses
+constexpr uint16_t BUILTIN_IOINIT = 0xe000;
+constexpr uint16_t BUILTIN_IRQ_DEFAULT = 0xea31;
+constexpr uint16_t BUILTIN_IRQ_EXIT = 0xea7e;
+constexpr uint16_t BUILTIN_IRQ_RESTORE = 0xea81;
+constexpr uint16_t BUILTIN_VECTOR_TABLE = 0xfd30;
+constexpr uint16_t BUILTIN_RESET = 0xfce2;
+constexpr uint16_t BUILTIN_READY = 0xfcf9;
+constexpr uint16_t BUILTIN_NMI = 0xfe47;
+constexpr uint16_t BUILTIN_IRQ = 0xff48;
+constexpr uint16_t BUILTIN_RTS = 0xfff0;
 
 // KERNAL zero page
 constexpr uint16_t ZP_STATUS = 0x90;
+constexpr uint16_t ZP_STKEY = 0x91;
+constexpr uint16_t ZP_OPEN_FILES = 0x98;
+constexpr uint16_t ZP_DFLTN = 0x99;
+constexpr uint16_t ZP_DFLTO = 0x9a;
+constexpr uint16_t ZP_MSGFLG = 0x9d;
+constexpr uint16_t ZP_TIME = 0xa0;
 constexpr uint16_t ZP_LOAD_END = 0xae;
 constexpr uint16_t ZP_NAME_LEN = 0xb7;
+constexpr uint16_t ZP_LFN = 0xb8;
 constexpr uint16_t ZP_SECONDARY = 0xb9;
 constexpr uint16_t ZP_DEVICE = 0xba;
 constexpr uint16_t ZP_NAME_PTR = 0xbb;
+constexpr uint16_t ZP_LSTX = 0xc5;
+constexpr uint16_t ZP_NDX = 0xc6;
+constexpr uint16_t ZP_SFDX = 0xcb;
+constexpr uint16_t ZP_TBLX = 0xd6;
+constexpr uint16_t ZP_PNTR = 0xd3;
+constexpr uint16_t ZP_KEYBUF = 0x0277;
+constexpr uint16_t ZP_COLOR = 0x0286;
+constexpr uint16_t ZP_HIBASE = 0x0288;
+constexpr uint16_t ZP_XMAX = 0x0289;
+constexpr uint16_t ZP_RPTFLG = 0x028a;
+constexpr uint16_t ZP_KOUNT = 0x028b;
+constexpr uint16_t ZP_DELAY = 0x028c;
+constexpr uint16_t ZP_SHFLAG = 0x028d;
+constexpr uint16_t ZP_LSTSHF = 0x028e;
 
 constexpr uint8_t STATUS_EOF = 0x40;
 constexpr uint8_t STATUS_TIMEOUT = 0x02;
@@ -44,10 +92,11 @@ constexpr double RIFT_TIMEOUT = 0.6;
 constexpr double OTHER_TIMEOUT = 1.0;
 
 constexpr uint8_t OPCODE_RTS = 0x60;
+constexpr uint8_t OPCODE_JMP = 0x4c;
 constexpr uint8_t ERROR_FILE_NOT_FOUND = 4;
 constexpr uint8_t COMMAND_CHANNEL = 15;
 
-bool is_trap(uint16_t addr)
+bool is_disk_trap(uint16_t addr)
 {
   switch (addr) {
     case TRAP_TKSA:
@@ -62,6 +111,151 @@ bool is_trap(uint16_t addr)
     default:
       return false;
   }
+}
+
+bool is_builtin_trap(uint16_t addr)
+{
+  switch (addr) {
+    case TRAP_INIT:
+    case TRAP_CLRSCR:
+    case TRAP_SCNKEY:
+    case TRAP_SETMSG:
+    case TRAP_SETLFS:
+    case TRAP_SETNAM:
+    case TRAP_CHKOUT:
+    case TRAP_CLRCHN:
+    case TRAP_CHROUT:
+    case TRAP_GETIN:
+    case TRAP_CLALL:
+      return true;
+    default:
+      return false;
+  }
+}
+
+void write_bytes(Bytes& rom, uint16_t base, uint16_t addr, std::initializer_list<uint8_t> code)
+{
+  std::copy(code.begin(), code.end(), rom.begin() + (addr - base));
+}
+
+void write_word(Bytes& rom, uint16_t base, uint16_t addr, uint16_t value)
+{
+  rom[addr - base] = static_cast<uint8_t>(value);
+  rom[addr - base + 1] = static_cast<uint8_t>(value >> 8);
+}
+
+void clear_screen(c64_t& sys)
+{
+  uint8_t const color = sys.ram[ZP_COLOR];
+  for (uint16_t i = 0; i < 40 * 25; ++i) {
+    sys.ram[0x0400 + i] = 0x20;
+    sys.color_ram[i] = color;
+  }
+  sys.ram[ZP_TBLX] = 0;
+  sys.ram[ZP_PNTR] = 0;
+}
+
+void init_kernal_state(c64_t& sys)
+{
+  auto& ram = sys.ram;
+  std::copy_n(sys.rom_kernal + (BUILTIN_VECTOR_TABLE - 0xe000), 32, ram + 0x0314);
+  ram[0x2b] = 0x01;
+  ram[0x2c] = 0x08;
+  ram[0x37] = 0x00;
+  ram[0x38] = 0xa0;
+  ram[ZP_STKEY] = 0xff;
+  ram[ZP_DFLTN] = 0;
+  ram[ZP_DFLTO] = 3;
+  ram[ZP_LSTX] = 0x40;
+  ram[ZP_NDX] = 0;
+  ram[ZP_SFDX] = 0x40;
+  ram[0x0281] = 0x00;
+  ram[0x0282] = 0x08;
+  ram[0x0283] = 0x00;
+  ram[0x0284] = 0xa0;
+  ram[ZP_COLOR] = 14;
+  ram[ZP_HIBASE] = 0x04;
+  ram[ZP_XMAX] = 10;
+  ram[ZP_RPTFLG] = 0;
+  ram[ZP_KOUNT] = 1;
+  ram[ZP_DELAY] = 16;
+  ram[ZP_SHFLAG] = 0;
+  ram[ZP_LSTSHF] = 0;
+}
+
+void scan_keyboard(c64_t& sys)
+{
+  auto& ram = sys.ram;
+  // Advance 24-bit big-endian jiffy clock (wraps at 24 hours at 60 Hz)
+  uint32_t jiffies = (uint32_t{ram[ZP_TIME]} << 16) | (uint32_t{ram[ZP_TIME + 1]} << 8) |
+                     uint32_t{ram[ZP_TIME + 2]};
+  jiffies = (jiffies + 1) % 0x4f1a00u;
+  ram[ZP_TIME] = static_cast<uint8_t>(jiffies >> 16);
+  ram[ZP_TIME + 1] = static_cast<uint8_t>(jiffies >> 8);
+  ram[ZP_TIME + 2] = static_cast<uint8_t>(jiffies);
+
+  auto const pressed = [&](int col, int line) {
+    return (sys.kbd.scanout_column_masks[line] & (1u << col)) != 0;
+  };
+  uint8_t const shflag = static_cast<uint8_t>(
+    (pressed(7, 1) || pressed(4, 6) ? 1 : 0) | // Shift
+    (pressed(5, 7) ? 2 : 0) |                  // C=
+    (pressed(2, 7) ? 4 : 0));                  // Ctrl
+  ram[ZP_LSTSHF] = ram[ZP_SHFLAG];
+  ram[ZP_SHFLAG] = shflag;
+  ram[ZP_STKEY] = pressed(7, 7) ? 0x7f : 0xff; // RUN/STOP
+
+  uint8_t matrix = 0x40;
+  for (int line = 0; line < 8 && matrix == 0x40; ++line) {
+    for (int col = 0; col < 8; ++col) {
+      if ((col == 7 && line == 1) || (col == 4 && line == 6) ||
+          (col == 5 && line == 7) || (col == 2 && line == 7)) {
+        continue; // modifiers
+      }
+      if (pressed(col, line)) {
+        matrix = static_cast<uint8_t>(line * 8 + col);
+        break;
+      }
+    }
+  }
+  uint8_t const prev = ram[ZP_LSTX];
+  ram[ZP_SFDX] = matrix;
+  ram[ZP_LSTX] = matrix;
+  if (matrix != 0x40 && matrix != prev && ram[ZP_NDX] < ram[ZP_XMAX]) {
+    for (auto const& key : sys.kbd.key_buffer) {
+      if (key.mask != 0 && key.key > 0 && key.key < 0x100) {
+        ram[ZP_KEYBUF + ram[ZP_NDX]++] = static_cast<uint8_t>(key.key);
+        break;
+      }
+    }
+  }
+}
+
+/** Parse the target address of a BASIC "SYS <decimal>" line at $0801. */
+std::optional<uint16_t> parse_basic_sys(uint8_t const* ram)
+{
+  uint16_t addr = 0x0805; // skip next-line pointer and line number
+  while (addr < 0x0840 && ram[addr] != 0) {
+    if (ram[addr] == 0x9e) { // BASIC SYS token
+      ++addr;
+      while (addr < 0x0840 && (ram[addr] == ' ' || ram[addr] == '(')) {
+        ++addr;
+      }
+      uint32_t value = 0;
+      bool digits = false;
+      while (addr < 0x0840 && ram[addr] >= '0' && ram[addr] <= '9') {
+        value = value * 10 + (ram[addr] - '0');
+        digits = true;
+        ++addr;
+      }
+      if (digits && value <= 0xffff) {
+        return static_cast<uint16_t>(value);
+      }
+      return std::nullopt;
+    }
+    ++addr;
+  }
+  return std::nullopt;
 }
 
 // The Eidolon loads with code that runs in the disk drive
@@ -178,11 +372,113 @@ Roms Roms::load(std::filesystem::path const& dir)
 {
   return {load_rom(dir / "basic-901226-01.bin", 0x2000),
           load_rom(dir / "kernal-901227-03.bin", 0x2000),
-          load_rom(dir / "chargen-901225-01.bin", 0x1000)};
+          load_rom(dir / "chargen-901225-01.bin", 0x1000), false};
+}
+
+Roms Roms::builtin()
+{
+  Roms roms{Bytes(0x2000, OPCODE_RTS), Bytes(0x2000, OPCODE_RTS), Bytes(0x1000, 0), true};
+
+  // IOINIT ($ff84 -> $e000): configure CIA-1, CIA-2 (VIC bank 0), VIC-II and SID
+  // through the emulated hardware buses.
+  write_bytes(roms.kernal, 0xe000, BUILTIN_IOINIT, {
+    0xa9, 0xff, 0x8d, 0x02, 0xdc,                   // CIA-1 DDRA=$ff
+    0xa9, 0x7f, 0x8d, 0x00, 0xdc,                   // CIA-1 PRA=$7f (last row scanned by SCNKEY, incl. SPACE)
+    0xa9, 0x00, 0x8d, 0x03, 0xdc, 0x8d, 0x03, 0xdd, // CIA-1/2 DDRB=$00
+    0xa9, 0x3f, 0x8d, 0x02, 0xdd,                   // CIA-2 DDRA=$3f
+    0xa9, 0x97, 0x8d, 0x00, 0xdd,                   // CIA-2 PRA=$97 (VIC bank 0)
+    0xa9, 0x25, 0x8d, 0x04, 0xdc,                   // CIA-1 TA lo=$25
+    0xa9, 0x40, 0x8d, 0x05, 0xdc,                   // CIA-1 TA hi=$40 (~60 Hz PAL)
+    0xa9, 0x81, 0x8d, 0x0d, 0xdc,                   // enable CIA-1 Timer A IRQ
+    0xa9, 0x11, 0x8d, 0x0e, 0xdc,                   // start CIA-1 Timer A
+    0xa9, 0x1b, 0x8d, 0x11, 0xd0,                   // VIC ctrl1
+    0xa9, 0xc8, 0x8d, 0x16, 0xd0,                   // VIC ctrl2
+    0xa9, 0x15, 0x8d, 0x18, 0xd0,                   // VIC mem ($0400/$1000)
+    0xa9, 0x0e, 0x8d, 0x20, 0xd0,                   // border light blue
+    0xa9, 0x06, 0x8d, 0x21, 0xd0,                   // background blue
+    0xa9, 0x00, 0x8d, 0x18, 0xd4,                   // SID volume 0
+    OPCODE_RTS,
+  });
+  write_bytes(roms.kernal, 0xe000, 0xfda3, {OPCODE_JMP, BUILTIN_IOINIT & 0xff, BUILTIN_IOINIT >> 8});
+  write_bytes(roms.kernal, 0xe000, 0xff84, {OPCODE_JMP, BUILTIN_IOINIT & 0xff, BUILTIN_IOINIT >> 8});
+
+  // Default IRQ handler ($ea31): scan keyboard (trapped at $ea87), ack CIA-1, RTI
+  write_bytes(roms.kernal, 0xe000, BUILTIN_IRQ_DEFAULT, {
+    0x20, TRAP_SCNKEY & 0xff, TRAP_SCNKEY >> 8,
+    OPCODE_JMP, BUILTIN_IRQ_EXIT & 0xff, BUILTIN_IRQ_EXIT >> 8,
+  });
+  write_bytes(roms.kernal, 0xe000, BUILTIN_IRQ_EXIT, {
+    0xad, 0x0d, 0xdc, // LDA $dc0d (ack CIA-1 IRQ)
+  });
+  write_bytes(roms.kernal, 0xe000, BUILTIN_IRQ_RESTORE, {
+    0x68, 0xa8, 0x68, 0xaa, 0x68, 0x40, // PLA; TAY; PLA; TAX; PLA; RTI
+  });
+
+  // NMI stub ($fe47): RTI
+  write_bytes(roms.kernal, 0xe000, BUILTIN_NMI, {0x40});
+
+  // Hardware IRQ/BRK entry ($ff48)
+  write_bytes(roms.kernal, 0xe000, BUILTIN_IRQ, {
+    0x48, 0x8a, 0x48, 0x98, 0x48,       // PHA; TXA; PHA; TYA; PHA
+    0xba, 0xbd, 0x04, 0x01,             // TSX; LDA $0104,X
+    0x29, 0x10, 0xf0, 0x03,             // AND #$10; BEQ irq
+    0x6c, 0x16, 0x03,                   // JMP ($0316)
+    0x6c, 0x14, 0x03,                   // JMP ($0314)
+  });
+
+  // Default vector table ($fd30-$fd4f), copied to $0314-$0333
+  uint16_t const vectors[16] = {
+    BUILTIN_IRQ_DEFAULT, BUILTIN_IRQ_RESTORE, BUILTIN_NMI,
+    BUILTIN_RTS, BUILTIN_RTS, BUILTIN_RTS, BUILTIN_RTS, BUILTIN_RTS,
+    BUILTIN_RTS, BUILTIN_RTS, BUILTIN_RTS, BUILTIN_RTS, BUILTIN_RTS,
+    BUILTIN_RTS, BUILTIN_RTS, BUILTIN_RTS,
+  };
+  for (uint16_t i = 0; i < 16; ++i) {
+    write_word(roms.kernal, 0xe000, static_cast<uint16_t>(BUILTIN_VECTOR_TABLE + i * 2), vectors[i]);
+  }
+
+  // Reset routine ($fce2): init CPU port, chips, ZP/vectors and screen, then park
+  // at BUILTIN_READY ($fcf9) where autostart() patches the jump target.
+  write_bytes(roms.kernal, 0xe000, BUILTIN_RESET, {
+    0x78, 0xd8, 0xa2, 0xff, 0x9a,                         // SEI; CLD; LDX #$ff; TXS
+    0xa9, 0x37, 0x85, 0x01, 0xa9, 0x2f, 0x85, 0x00,       // PORT=$37, then DDR=$2f
+    0x20, 0x84, 0xff,                                     // JSR IOINIT
+    0x20, TRAP_INIT & 0xff, TRAP_INIT >> 8,               // JSR INIT
+    0x20, TRAP_CLRSCR & 0xff, TRAP_CLRSCR >> 8,           // JSR CLRSCR
+    0x58,                                                 // CLI
+    OPCODE_JMP, BUILTIN_READY & 0xff, BUILTIN_READY >> 8, // patched by autostart()
+  });
+
+  // 6502 CPU vectors
+  write_word(roms.kernal, 0xe000, 0xfffa, BUILTIN_NMI);
+  write_word(roms.kernal, 0xe000, 0xfffc, BUILTIN_RESET);
+  write_word(roms.kernal, 0xe000, 0xfffe, BUILTIN_IRQ);
+
+  // Clean-room 8x8 glyphs for the 6 letters (E, N, P, R, S, T) read by
+  // The Eidolon's intro screen from the lowercase/uppercase character bank.
+  struct Glyph
+  {
+    uint16_t addr;
+    uint8_t rows[8];
+  };
+  constexpr Glyph GLYPHS[] = {
+    {0xda28, {0x7e, 0x60, 0x60, 0x7c, 0x60, 0x60, 0x7e, 0x00}}, // E
+    {0xda70, {0x66, 0x76, 0x7e, 0x6e, 0x66, 0x66, 0x66, 0x00}}, // N
+    {0xda80, {0x7c, 0x66, 0x66, 0x7c, 0x60, 0x60, 0x60, 0x00}}, // P
+    {0xda90, {0x7c, 0x66, 0x66, 0x7c, 0x6c, 0x66, 0x66, 0x00}}, // R
+    {0xda98, {0x3c, 0x66, 0x60, 0x3c, 0x06, 0x66, 0x3c, 0x00}}, // S
+    {0xdaa0, {0x7e, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x00}}, // T
+  };
+  for (auto const& glyph : GLYPHS) {
+    std::copy(std::begin(glyph.rows), std::end(glyph.rows),
+              roms.chargen.begin() + (glyph.addr - 0xd000));
+  }
+  return roms;
 }
 
 Machine::Machine(Roms const& roms, Drive drive, int sample_rate, AudioCallback audio)
-  : m_drive(std::move(drive)), m_game(m_drive.game()), m_audio(std::move(audio)), m_sys(std::make_unique<c64_t>())
+  : m_drive(std::move(drive)), m_game(m_drive.game()), m_audio(std::move(audio)),
+    m_sys(std::make_unique<c64_t>()), m_builtin_roms(roms.is_builtin)
 {
   c64_desc_t desc{};
   desc.debug.callback.func = &Machine::on_tick;
@@ -244,7 +540,15 @@ void Machine::on_tick(void* user_data, uint64_t pins)
     self.m_stopped = true;
     return;
   }
-  if (addr < 0xe000 || !is_trap(addr)) {
+  if (self.m_builtin_roms && (addr == TRAP_BASIC_CLR || addr == TRAP_BASIC_RUN) &&
+      (sys.cpu_port & (C64_CPUPORT_HIRAM | C64_CPUPORT_LORAM)) ==
+        (C64_CPUPORT_HIRAM | C64_CPUPORT_LORAM)) {
+    self.m_trap = addr;
+    self.m_trapped = true;
+    self.m_stopped = true;
+    return;
+  }
+  if (addr < 0xe000 || (!is_disk_trap(addr) && !(self.m_builtin_roms && is_builtin_trap(addr)))) {
     return;
   }
   if (!(sys.cpu_port & C64_CPUPORT_HIRAM)) { // RAM under the KERNAL
@@ -432,6 +736,78 @@ void Machine::handle_trap()
                      static_cast<uint16_t>(ram[0x80] | ram[0x81] << 8));
       break;
 
+    case TRAP_INIT:
+      init_kernal_state(*m_sys);
+      break;
+
+    case TRAP_CLRSCR:
+      clear_screen(*m_sys);
+      break;
+
+    case TRAP_SCNKEY:
+      scan_keyboard(*m_sys);
+      break;
+
+    case TRAP_SETMSG:
+      ram[ZP_MSGFLG] = cpu.A;
+      break;
+
+    case TRAP_SETLFS:
+      ram[ZP_LFN] = cpu.A;
+      ram[ZP_DEVICE] = cpu.X;
+      ram[ZP_SECONDARY] = cpu.Y;
+      break;
+
+    case TRAP_SETNAM:
+      ram[ZP_NAME_LEN] = cpu.A;
+      ram[ZP_NAME_PTR] = cpu.X;
+      ram[ZP_NAME_PTR + 1] = cpu.Y;
+      break;
+
+    case TRAP_CHROUT:
+      if (cpu.A == 0x93) { // CLR/HOME
+        clear_screen(*m_sys);
+      }
+      break;
+
+    case TRAP_GETIN:
+      if (ram[ZP_NDX] > 0) {
+        cpu.A = ram[ZP_KEYBUF];
+        for (int i = 1; i < ram[ZP_NDX]; ++i) {
+          ram[ZP_KEYBUF + i - 1] = ram[ZP_KEYBUF + i];
+        }
+        --ram[ZP_NDX];
+      } else {
+        cpu.A = 0;
+      }
+      break;
+
+    case TRAP_CLRCHN:
+      ram[ZP_DFLTN] = 0;
+      ram[ZP_DFLTO] = 3;
+      break;
+
+    case TRAP_CLALL:
+      m_drive.close();
+      ram[ZP_OPEN_FILES] = 0;
+      ram[ZP_DFLTN] = 0;
+      ram[ZP_DFLTO] = 3;
+      break;
+
+    case TRAP_BASIC_RUN:
+      if (auto const entry = parse_basic_sys(ram)) {
+        ram[0x39] = ram[0x0803];
+        ram[0x3a] = ram[0x0804];
+        m_sys->rom_basic[TRAP_BASIC_RUN - 0xa000] = OPCODE_JMP;
+        m_sys->rom_basic[TRAP_BASIC_RUN - 0xa000 + 1] = static_cast<uint8_t>(*entry);
+        m_sys->rom_basic[TRAP_BASIC_RUN - 0xa000 + 2] = static_cast<uint8_t>(*entry >> 8);
+        M6502_SET_DATA(m_sys->pins, OPCODE_JMP);
+        return;
+      }
+      break;
+
+    case TRAP_BASIC_CLR:
+    case TRAP_CHKOUT:
     default: // bus handshakes, nothing to do
       break;
   }
@@ -449,13 +825,13 @@ void Machine::handle_trap()
 
 void Machine::run(double seconds)
 {
-  // c64_exec() only takes whole microseconds, carry over the rest. A trap ends
-  // a slice early, which makes disk access slightly faster than real time.
+  // c64_exec() only takes whole microseconds, carry over the rest.
   m_debt_us += seconds * 1'000'000;
   while (m_debt_us >= 2) {
     auto const slice = static_cast<uint32_t>(std::min(m_debt_us, 20'000.0));
+    uint64_t const before = m_ticks;
     c64_exec(m_sys.get(), slice);
-    m_debt_us -= slice;
+    bool const early = m_stopped;
     if (m_stopped) {
       m_stopped = false;
       if (m_trapped) {
@@ -463,9 +839,13 @@ void Machine::run(double seconds)
         handle_trap();
       }
       if (m_break_hit || m_frame_done) {
+        m_debt_us -= slice;
         return;
       }
     }
+    m_debt_us -= early ? std::max(1.0, static_cast<double>(m_ticks - before) * 1'000'000.0 /
+                                         C64_FREQUENCY)
+                       : slice;
   }
 }
 
@@ -523,6 +903,32 @@ void Machine::autostart()
   auto prg = m_drive.load(info(m_game).program);
   if (!prg) {
     throw std::runtime_error("program not found: " + std::string(info(m_game).program));
+  }
+  if (m_builtin_roms) {
+    // Match the C64 power-on RAM test (RAMTAS) by clearing zero page and system RAM.
+    std::fill(m_sys->ram + 0x0002, m_sys->ram + 0x0100, uint8_t{0});
+    std::fill(m_sys->ram + 0x0200, m_sys->ram + 0x0400, uint8_t{0});
+    if (!run_until(BUILTIN_READY, 0.1)) {
+      throw std::runtime_error("built-in reset did not finish");
+    }
+    c64_quickload(m_sys.get(), {prg->data(), prg->size()});
+    m_sys->ram[ZP_DEVICE] = 8;
+    uint16_t entry = 0;
+    if (m_game == Game::EIDOLON) {
+      // The file replaces the vector that BASIC uses when LOAD is done
+      entry = static_cast<uint16_t>(m_sys->ram[0x0302] | m_sys->ram[0x0303] << 8);
+    } else if (auto const sys_addr = parse_basic_sys(m_sys->ram)) {
+      // C64 crunchers often store their target address in the BASIC line number (CURLIN, $39/$3a).
+      m_sys->ram[0x39] = m_sys->ram[0x0803];
+      m_sys->ram[0x3a] = m_sys->ram[0x0804];
+      entry = *sys_addr;
+    } else {
+      throw std::runtime_error("cannot find SYS entry address in " +
+                               std::string(info(m_game).program));
+    }
+    m_sys->rom_kernal[BUILTIN_READY - 0xe000 + 1] = static_cast<uint8_t>(entry);
+    m_sys->rom_kernal[BUILTIN_READY - 0xe000 + 2] = static_cast<uint8_t>(entry >> 8);
+    return;
   }
   run(3.0);
   c64_quickload(m_sys.get(), {prg->data(), prg->size()});

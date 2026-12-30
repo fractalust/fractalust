@@ -294,5 +294,17 @@ int main()
 
   CHECK((wrap_text("one two three", 7) == std::vector<std::string>{"one two", "three"}));
   CHECK((wrap_text("abcdef", 4) == std::vector<std::string>{"abcd", "ef"}));
+
+  // Built-in ROMs complete reset, clear screen and initialize default vectors
+  Roms const builtin = Roms::builtin();
+  CHECK(builtin.is_builtin);
+  Machine builtin_machine(builtin, Drive(D64(Bytes(174848)), dir), 44100);
+  CHECK(builtin_machine.run_until(0xfcf9, 0.1));
+  CHECK(builtin_machine.sys().ram[0x0314] == 0x31 && builtin_machine.sys().ram[0x0315] == 0xea);
+  CHECK(builtin_machine.sys().ram[0x0400] == 0x20);
+  CHECK(builtin_machine.sys().ram[0x0091] == 0xff && builtin_machine.sys().ram[0x00cb] == 0x40);
+  Bytes const builtin_state = builtin_machine.save_state();
+  builtin_machine.load_state(builtin_state);
+  CHECK(builtin_machine.sys().ram[0x0314] == 0x31 && builtin_machine.sys().ram[0x0315] == 0xea);
   return EXIT_SUCCESS;
 }

@@ -22,9 +22,13 @@ struct Roms
   Bytes basic;
   Bytes kernal;
   Bytes chargen;
+  bool is_builtin = false;
 
   /** Load from a directory with VICE style file names */
   static Roms load(std::filesystem::path const& dir);
+
+  /** Minimal built-in replacement for the supported games, no ROM files needed */
+  static Roms builtin();
 };
 
 /** A C64 running from a disk image. The KERNAL disk routines are
@@ -175,4 +179,5 @@ private:
   bool m_trapped = false;
   bool m_stopped = false;
   bool m_verbose = false;
+  bool m_builtin_roms = false;
 };

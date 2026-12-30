@@ -29,6 +29,7 @@ namespace {
 constexpr char USAGE[] =
   "Usage: fractalust-headless ROM_DIR IMAGE SAVE_DIR [COMMAND]...\n"
   "\n"
+  "ROM_DIR is a directory with C64 ROMs, or '-' to use the built-in replacements\n"
   "IMAGE is Koronis Rift, Rescue on Fractalus! or The Eidolon, as .d64, .t64 or .zip\n"
   "\n"
   "Commands, times are emulated seconds:\n"
@@ -504,7 +505,8 @@ try {
   Ambience ambience(SAMPLE_RATE);
   std::vector<float> mixed;
   Machine* playing = nullptr;
-  Machine machine(Roms::load(argv[1]), Drive(load_medium(argv[2]), argv[3]), SAMPLE_RATE,
+  Roms const roms = std::string_view(argv[1]) == "-" ? Roms::builtin() : Roms::load(argv[1]);
+  Machine machine(roms, Drive(load_medium(argv[2]), argv[3]), SAMPLE_RATE,
                   [&](float const* samples, int count) {
                     if (g_recording && playing) {
                       ambience.follow(*playing, g_settings.music, g_settings.atmosphere);

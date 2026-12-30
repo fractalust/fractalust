@@ -62,9 +62,9 @@ constexpr char USAGE[] =
   "  IMAGE             Koronis Rift, Rescue on Fractalus! or The Eidolon, as\n"
   "                    .d64, .t64 or a .zip with one of these. Without it, KORONISR.D64\n"
   "                    in this directory, or a window that asks and remembers it\n"
-  "  --rom-dir DIR     Directory with the C64 ROMs, as shipped with VICE:\n"
+  "  --rom-dir DIR     Optional directory with C64 ROMs, as shipped with VICE:\n"
   "                    basic-901226-01.bin, kernal-901227-03.bin and\n"
-  "                    chargen-901225-01.bin. Default $FRACTALUST_ROM_DIR\n"
+  "                    chargen-901225-01.bin. Uses built-in replacements by default\n"
   "  --config-dir DIR  Directory for the settings\n"
   "  --state-dir DIR   Directory for saved games\n"
   "  --show-paths      Print these directories and exit\n"
@@ -177,19 +177,15 @@ std::string find(GameData const& wanted, char const* const* places)
 bool find_data(Options& opts)
 {
   if (opts.rom_dir.empty()) {
-    GameData wanted{};
-    wanted.title = "Fractalust: C64 ROMs";
-    wanted.expected = "Choose the directory with the ROMs of the C64: basic-901226-01.bin, "
-                      "kernal-901227-03.bin and chargen-901225-01.bin.";
-    wanted.hint = "The emulator VICE has them, in share/vice/C64.";
-    wanted.variable = "FRACTALUST_ROM_DIR";
-    wanted.settings = user_dir(USER_CONFIG);
-    wanted.key = "roms";
-    wanted.fullscreen = opts.fullscreen;
-    wanted.valid = [](char const* path, void*) { return succeeds([&] { Roms::load(path); }); };
-    opts.rom_dir = find(wanted, nullptr);
+    if (char const* const env = SDL_getenv("FRACTALUST_ROM_DIR"); env && *env) {
+      if (succeeds([&] { Roms::load(env); })) {
+        opts.rom_dir = env;
+      } else {
+        fprintf(stderr, "FRACTALUST_ROM_DIR: ignoring unusable ROM directory: %s\n", env);
+      }
+    }
   }
-  if (!opts.rom_dir.empty() && opts.disk.empty()) {
+  if (opts.disk.empty()) {
     GameData wanted{};
     wanted.title = "Fractalust";
     wanted.expected = "Choose Koronis Rift, Rescue on Fractalus! or The Eidolon for the C64, "
@@ -205,7 +201,7 @@ bool find_data(Options& opts)
     char const* const places[] = {"KORONISR.D64", nullptr};
     opts.disk = find(wanted, places);
   }
-  return !opts.rom_dir.empty() && !opts.disk.empty();
+  return !opts.disk.empty();
 }
 
 template<typename T>
@@ -580,7 +576,7 @@ App::App(Options const& opts, Medium medium, std::filesystem::path const& state_
 App::App(Options const& opts, Medium medium, Game game, std::filesystem::path const& state_dir)
   : m_settings_path(user_path(USER_CONFIG) / "config"),
     m_settings(load_settings(m_settings_path)),
-    m_machine(Roms::load(opts.rom_dir),
+    m_machine(opts.rom_dir.empty() ? Roms::builtin() : Roms::load(opts.rom_dir),
               Drive(std::move(medium), state_dir / info(game).directory / "files"), SAMPLE_RATE,
               [this](float const* s, int n) { queue_audio(s, n); }),
     m_menu(SaveStates(state_dir / info(game).directory / "savestates"), m_machine, m_settings,

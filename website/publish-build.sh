@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Ingo Ruhnke
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # publish-build.sh TAG TARGET DIR      (nix run .#publish-build -- …)
 #

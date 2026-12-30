@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests what is read from The Eidolon, on made up memory of the game
 

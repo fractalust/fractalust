@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Gamepad for The Eidolon. The game has a digital joystick to drive and shoot, and keys
 // for the color of the fireballs and to capture things.

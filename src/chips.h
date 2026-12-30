@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // All floooh/chips headers needed for the C64, in the order they require.
 #pragma once

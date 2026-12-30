@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Draws the caves of The Eidolon. It has the same landscape as the other games, but as
 // ceiling: there is nothing above it, and rock where it reaches the floor.

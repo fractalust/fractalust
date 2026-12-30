@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The R36S handheld (RK3326, 640x480) running ArkOS, whose userland is
 # Ubuntu 19.10 (eoan): glibc 2.30, libstdc++ from GCC 9. A binary built

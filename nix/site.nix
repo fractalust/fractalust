@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The website (https://fractalust.github.io, sources in website/) and the
 # downloads it serves. fractalust/fractalust.github.io only deploys; it does not

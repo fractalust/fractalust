@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Colors and light of the rifts, by planet and time of day
 

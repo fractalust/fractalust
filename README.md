@@ -454,3 +454,9 @@ The files on the disk of Koronis Rift:
 - `SI.`, the colors of the Scoutcraft, and the saved games `SG.` are not
   compressed, `$0179` loads them with the KERNAL's `LOAD` (`$FFD5`).
 - During the game the KERNAL is banked out, it is only used for disk access.
+
+## License
+
+GPL-3.0-or-later, see [LICENSES](LICENSES). The original game is not part of this
+repository and stays under its own license.
+`third_party/chips` is by Andre Weissflog, under the zlib license.

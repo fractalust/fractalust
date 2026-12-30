@@ -1,4 +1,5 @@
 <!-- SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com> -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 
 # Fractalust for the R36S (ArkOS) and other PortMaster handhelds
 

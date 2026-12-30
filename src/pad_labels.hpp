@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // What is printed on the buttons of a gamepad. SDL knows it for the four face
 // buttons, the names of the others depend on the type. SDL has no pictures of

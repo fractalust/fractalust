@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Gamepad for Rescue on Fractalus!. The game has a digital joystick to fly and keys for
 // everything else.

@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Music and atmospheric sounds while exploring a rift. Not from the game, which
 // is silent there, and synthesized without any samples.

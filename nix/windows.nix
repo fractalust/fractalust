@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # 64-bit Windows, cross-compiled with MinGW, following indy89. SDL3 is
 # nixpkgs' own, with desktop OpenGL (WGL) turned back on. OpenXR is built from

@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The WebAssembly build: the game compiled with Emscripten into a web page
 # (index.html / fractalust.html, fractalust.js, fractalust.wasm). SDL3 is

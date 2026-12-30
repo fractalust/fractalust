@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 {
   description = "Fractalust: Koronis Rift, Rescue on Fractalus! and The Eidolon (C64) for Linux, Windows, WebAssembly and R36S";
@@ -68,7 +69,10 @@
             postFixup = ''
               patchelf --add-rpath ${openxrLibraryPath pkgs} $out/bin/fractalust
             '';
-            meta.mainProgram = "fractalust";
+            meta = {
+              mainProgram = "fractalust";
+              license = pkgs.lib.licenses.gpl3Plus;
+            };
           };
 
           # Uses the C64 ROMs from the VICE package

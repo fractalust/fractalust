@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Full 3D cockpit interiors: of the Scavenger Mk IV Modular Planetary Surface Rover, and
 // of the Valkyrie fighter for Rescue on Fractalus!

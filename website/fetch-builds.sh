@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Ingo Ruhnke
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # fetch-builds.sh DIR
 #

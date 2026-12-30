@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Explains the symbols on the modules and the displays of the rover, after the
 // manual. The symbols themselves are taken from the memory of the game.

@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Controls for gamepads and headsets. The game has one joystick for a crosshair
 // that also steers the rover and has to leave the window to use the buttons

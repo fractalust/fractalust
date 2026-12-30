@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: Ingo Ruhnke <grumbel@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The Valkyrie fighter of Rescue on Fractalus!: a glass canopy with the two slanted
 // struts of the original, its instruments on the dashboard, and the airlock behind the

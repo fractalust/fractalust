@@ -8,6 +8,7 @@
 #define USER_DIRS_H
 
 #include <stdbool.h>
+#include <stdio.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -25,8 +26,9 @@ bool user_dirs_option(const char *option, const char *directory);
    none. The directory may not exist yet. The path stays valid until the end. */
 const char *user_dir(UserDir kind);
 
-/* All directories and where they come from, for --show-paths. */
-void user_dirs_show(void);
+/* All directories and where they come from: to stdout for --show-paths, to
+   stderr for the startup report. */
+void user_dirs_show(FILE *out);
 
 /* Creates a directory with its parents, or prints why it cannot. */
 bool user_dir_create(const char *path);

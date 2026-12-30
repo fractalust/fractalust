@@ -4,7 +4,6 @@
 #include "user_dirs.h"
 
 #include <SDL3/SDL.h>
-#include <stdio.h>
 #include <string.h>
 
 typedef struct {
@@ -106,10 +105,10 @@ const char *user_dir(UserDir kind)
     return paths[kind];
 }
 
-void user_dirs_show(void)
+void user_dirs_show(FILE *out)
 {
     for (int i = 0; i < USER_DIR_COUNT; ++i)
-        printf("%-7s %s (%s)\n", kinds[i].name, paths[i] ? paths[i] : "none",
+        fprintf(out, "%-7s %s (%s)\n", kinds[i].name, paths[i] ? paths[i] : "none",
                paths[i] ? origins[i] : "no home directory");
 }
 

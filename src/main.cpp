@@ -137,7 +137,7 @@ std::optional<Options> parse_args(int argc, char** argv)
       opts.skip_intro = true;
     } else if (arg == "--original") {
       opts.original = true;
-    } else if (arg == "--fullscreen") {
+    } else if (arg == "-f" || arg == "--fullscreen") {
       opts.fullscreen = true;
     } else if (arg == "--vr") {
       opts.vr = true;
@@ -1113,7 +1113,7 @@ try {
     return EXIT_SUCCESS;
   }
   if (opts->show_paths) {
-    user_dirs_show();
+    user_dirs_show(stdout);
     return EXIT_SUCCESS;
   }
   SDL_SetAppMetadata("Fractalust", FRACTALUST_VERSION, "fractalust");

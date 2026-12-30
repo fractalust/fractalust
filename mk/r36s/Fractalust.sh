@@ -42,8 +42,8 @@ if [ ! -f "$DISK" ]; then
 fi
 
 mkdir -p "$GAMEDIR/conf"
-export XDG_CONFIG_HOME="$GAMEDIR/conf"
-export XDG_DATA_HOME="$GAMEDIR/conf"
+export XDG_CONFIG_HOME="$GAMEDIR/conf/config"
+export XDG_STATE_HOME="$GAMEDIR/conf/state"
 export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-kmsdrm}"
 export SDL_AUDIODRIVER="${SDL_AUDIODRIVER:-alsa}"
@@ -59,5 +59,5 @@ fi
 $GPTOKEYB "fractalust" &
 pm_platform_helper "$GAMEDIR/fractalust"
 export LD_LIBRARY_PATH="$GAMEDIR/libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-./fractalust --fullscreen --rom-dir "$ROMDIR" --save-dir "$GAMEDIR/conf" "$DISK"
+./fractalust --fullscreen --rom-dir "$ROMDIR" "$DISK"
 pm_finish

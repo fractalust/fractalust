@@ -134,7 +134,7 @@
       document.getElementById('picker').hidden = true;
       document.getElementById('help').style.display = 'none';
       statusElement.textContent = '';
-      Module.callMain(['--rom-dir', '/data/roms', '--save-dir', '/data', '/data/disk.d64']);
+      Module.callMain(['--rom-dir', '/data/roms', '/data/disk.d64']);
       document.getElementById('canvas').focus();
     }
 
@@ -147,8 +147,8 @@
     }
 
     function prepareEnv() {
-      ENV.XDG_CONFIG_HOME = '/data';
-      ENV.XDG_DATA_HOME = '/data';
+      ENV.XDG_CONFIG_HOME = '/data/config';
+      ENV.XDG_STATE_HOME = '/data/state';
     }
 
     function mountData() {

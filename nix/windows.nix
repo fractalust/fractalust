@@ -130,7 +130,9 @@ let
     graphics, F4 toggles the 3D cockpit, F10 opens the menu, F11 or Alt-Enter
     toggles fullscreen, F12 recenters in VR.
 
-    Saved games and settings are kept in %APPDATA%\\fractalust.
+    Saved games and settings are kept in %APPDATA%\\fractalust. To keep them
+    here instead, create a folder named userdata next to fractalust.exe, and
+    take it along to a new version.
     EOF
     sed -i 's/^    //; s/$/\r/' $out/README.txt
   '';

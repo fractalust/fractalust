@@ -17,6 +17,7 @@ constexpr uint32_t GAME_COUNT = 3;
 struct GameInfo
 {
   char const* title;
+  char const* directory; // of its saves
   char const* program; // to start, PETSCII
   bool port2;          // for the joystick
 };
@@ -24,9 +25,9 @@ struct GameInfo
 constexpr GameInfo info(Game game)
 {
   switch (game) {
-  case Game::FRACTALUS: return {"Rescue on Fractalus!", "RESCUE ON FRACT.", true};
-  case Game::EIDOLON: return {"The Eidolon", "THE EIDOLON", false};
+  case Game::FRACTALUS: return {"Rescue on Fractalus!", "fractalus", "RESCUE ON FRACT.", true};
+  case Game::EIDOLON: return {"The Eidolon", "eidolon", "THE EIDOLON", false};
   case Game::KORONIS_RIFT: break;
   }
-  return {"Koronis Rift", "KORONIS RIFT+", false};
+  return {"Koronis Rift", "koronis-rift", "KORONIS RIFT+", false};
 }

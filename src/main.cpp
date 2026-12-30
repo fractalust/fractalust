@@ -32,6 +32,7 @@
 #include "overlay.hpp"
 #include "pad_labels.hpp"
 #include "renderer.hpp"
+#include "user_dirs.h"
 #include "vr.hpp"
 
 namespace {
@@ -61,7 +62,9 @@ constexpr char USAGE[] =
   "  --rom-dir DIR     Directory with the C64 ROMs, as shipped with VICE:\n"
   "                    basic-901226-01.bin, kernal-901227-03.bin and\n"
   "                    chargen-901225-01.bin. Default $FRACTALUST_ROM_DIR\n"
-  "  --save-dir DIR    Directory for saved games\n"
+  "  --config-dir DIR  Directory for the settings\n"
+  "  --state-dir DIR   Directory for saved games\n"
+  "  --show-paths      Print these directories and exit\n"
   "  --skip-intro      Go directly to the game, without crack intro and trainer\n"
   "  --original        Start with the original graphics\n"
   "  --fullscreen      Start in fullscreen, even if it was not the last time\n"
@@ -95,13 +98,13 @@ struct Options
 {
   std::string disk = "KORONISR.D64";
   std::string rom_dir;
-  std::string save_dir;
   bool skip_intro = false;
   bool original = false;
   bool fullscreen = false;
   bool vr = false;
   bool verbose = false;
   bool version = false;
+  bool show_paths = false;
 };
 
 std::optional<Options> parse_args(int argc, char** argv)
@@ -120,13 +123,16 @@ std::optional<Options> parse_args(int argc, char** argv)
     };
     if (arg == "-h" || arg == "--help") {
       return std::nullopt;
-    } else if (arg == "--version") {
+    } else if (arg == "-v" || arg == "--version") {
       opts.version = true;
       return opts;
     } else if (arg == "--rom-dir") {
       opts.rom_dir = value();
-    } else if (arg == "--save-dir") {
-      opts.save_dir = value();
+    } else if (arg == "--config-dir" || arg == "--state-dir") {
+      std::string const directory = value();
+      user_dirs_option(std::string(arg).c_str(), directory.c_str());
+    } else if (arg == "--show-paths") {
+      opts.show_paths = true;
     } else if (arg == "--skip-intro") {
       opts.skip_intro = true;
     } else if (arg == "--original") {
@@ -143,7 +149,7 @@ std::optional<Options> parse_args(int argc, char** argv)
       opts.disk = arg;
     }
   }
-  if (opts.rom_dir.empty()) {
+  if (opts.rom_dir.empty() && !opts.show_paths) {
     throw std::runtime_error("no C64 ROMs, use --rom-dir or $FRACTALUST_ROM_DIR");
   }
   return opts;
@@ -375,7 +381,10 @@ void save_settings(std::filesystem::path const& path, Settings const& settings)
 {
   std::error_code ec;
   std::filesystem::create_directories(path.parent_path(), ec);
-  std::ofstream out(path);
+  // Never leave half a file under the final name
+  std::filesystem::path temporary = path;
+  temporary += ".tmp";
+  std::ofstream out(temporary);
   out << (settings.fullscreen ? FULLSCREEN : "fullscreen=0") << '\n'
       << PICTURE_SIZE << info(settings.picture_size).key << '\n'
       << MINIMAP << info(settings.minimap).key << '\n'
@@ -400,7 +409,11 @@ void save_settings(std::filesystem::path const& path, Settings const& settings)
       << (settings.atmosphere ? ATMOSPHERE : "atmosphere=0") << '\n'
       << (settings.black_surroundings ? BLACK_SURROUNDINGS : "black_surroundings=0") << '\n'
       << (settings.head_aim ? HEAD_AIM : "head_aim=0") << '\n';
-  if (!out.flush()) {
+  out.close();
+  if (!out.fail()) {
+    std::filesystem::rename(temporary, path, ec);
+  }
+  if (out.fail() || ec) {
     SDL_Log("Cannot write %s", path.string().c_str());
   } else {
     persist_files();
@@ -437,7 +450,8 @@ public:
   void tick(uint64_t& last);
 
 private:
-  App(Options const& opts, std::filesystem::path const& save_dir);
+  App(Options const& opts, Medium medium, std::filesystem::path const& state_dir);
+  App(Options const& opts, Medium medium, Game game, std::filesystem::path const& state_dir);
   void handle_event(SDL_Event const& event);
   void handle_menu_event(SDL_Event const& event);
   void open_menu();
@@ -492,59 +506,32 @@ private:
   uint64_t m_mouse_used = SDL_GetTicksNS();
 };
 
-/** The program was called koronisrift before. Its directory is renamed,
-    unless there is already something in the new one. */
-void adopt_old_saves(std::filesystem::path const& save_dir)
+std::filesystem::path user_path(UserDir kind)
 {
-  namespace fs = std::filesystem;
-  fs::path const dir = save_dir.has_filename() ? save_dir : save_dir.parent_path();
-  fs::path const old = dir.parent_path() / "koronisrift";
-  std::error_code err;
-  if (!fs::is_directory(old, err) || !fs::is_empty(dir, err) || err) {
-    return;
+  char const* path = user_dir(kind);
+  if (!path) {
+    throw std::runtime_error("no directory for the player's files");
   }
-  fs::remove(dir, err); // only works while it is empty
-  if (!err) {
-    fs::rename(old, dir, err);
-  }
-  if (err) {
-    fprintf(stderr, "fractalust: can not move the saved games from %s: %s\n",
-            old.string().c_str(), err.message().c_str());
-    fs::create_directories(dir, err);
-  }
-}
-
-std::string default_save_dir()
-{
-  char* path = check(SDL_GetPrefPath("", "fractalust"));
-  std::string result = path;
-  SDL_free(path);
-  adopt_old_saves(result);
-  return result;
-}
-
-/** Each game has its own list */
-std::filesystem::path states_dir(std::filesystem::path const& save_dir, Game game)
-{
-  switch (game) {
-  case Game::FRACTALUS: return save_dir / "fractalus" / "states";
-  case Game::EIDOLON: return save_dir / "eidolon" / "states";
-  case Game::KORONIS_RIFT: break;
-  }
-  return save_dir / "states";
+  return reinterpret_cast<char8_t const*>(path);
 }
 
 App::App(Options const& opts)
-  : App(opts, opts.save_dir.empty() ? default_save_dir() : opts.save_dir)
+  : App(opts, load_medium(opts.disk), user_path(USER_STATE))
 {}
 
-App::App(Options const& opts, std::filesystem::path const& save_dir)
+/** Each game has its own directory */
+App::App(Options const& opts, Medium medium, std::filesystem::path const& state_dir)
+  : App(opts, medium, Drive(medium, {}).game(), state_dir)
+{}
+
+App::App(Options const& opts, Medium medium, Game game, std::filesystem::path const& state_dir)
   : m_original(opts.original),
-    m_settings_path(save_dir / "settings.txt"),
+    m_settings_path(user_path(USER_CONFIG) / "config"),
     m_settings(load_settings(m_settings_path)),
-    m_machine(Roms::load(opts.rom_dir), Drive(load_medium(opts.disk), save_dir), SAMPLE_RATE,
+    m_machine(Roms::load(opts.rom_dir),
+              Drive(std::move(medium), state_dir / info(game).directory / "files"), SAMPLE_RATE,
               [this](float const* s, int n) { queue_audio(s, n); }),
-    m_menu(SaveStates(states_dir(save_dir, m_machine.game())), m_machine, m_settings,
+    m_menu(SaveStates(state_dir / info(game).directory / "savestates"), m_machine, m_settings,
            OPENXR_AVAILABLE),
     m_window(info(m_machine.game()).title, WINDOW_WIDTH, WINDOW_HEIGHT,
              SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
@@ -1111,6 +1098,7 @@ try {
   if (argc > 1 && std::string_view(argv[1]) == "--openvr-wear") {
     return openvr_wear_report();
   }
+  user_dirs_init("fractalust");
   auto const opts = parse_args(argc, argv);
   if (!opts) {
     fputs(USAGE, stdout);
@@ -1120,13 +1108,11 @@ try {
     puts("fractalust " FRACTALUST_VERSION);
     return EXIT_SUCCESS;
   }
-  SDL_SetAppMetadata("Fractalust", FRACTALUST_VERSION, "fractalust");
-#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
-  if (opts->vr && !SDL_getenv("SDL_VIDEO_DRIVER") && !SDL_getenv("SDL_VIDEODRIVER")) {
-    // SteamVR only supports GLX, that is X11
-    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
+  if (opts->show_paths) {
+    user_dirs_show();
+    return EXIT_SUCCESS;
   }
-#endif
+  SDL_SetAppMetadata("Fractalust", FRACTALUST_VERSION, "fractalust");
   check(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD));
   SdlQuit const quit;
   if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {

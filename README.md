@@ -50,13 +50,10 @@ These keys are the same in all games, the others are explained with each game:
 | F11, Alt-Enter   | Fullscreen                           |
 | F12              | With `--vr`: look straight ahead     |
 
-Saved games are stored in `~/.local/share/fractalust/`, those of the menu in
-`states/` there, `fractalus/states/` for Rescue on Fractalus! and `eidolon/states/` for
-The Eidolon. The disk image is never written to.
-
-The program was called `koronisrift` before. Its directory with saved games and settings
-is renamed at the first start, unless `--save-dir` is used. `$KORONISRIFT_ROM_DIR` is now
-`$FRACTALUST_ROM_DIR`.
+Saved games are stored in `~/.local/state/fractalust/`, with a directory for each game
+(`koronis-rift`, `fractalus`, `eidolon`) that has the game's own saves in `files/` and those
+of the menu in `savestates/`. Settings are in `~/.config/fractalust/config`. `--show-paths`
+prints the directories. The disk image is never written to.
 
 ## Koronis Rift
 

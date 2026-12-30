@@ -21,9 +21,6 @@ The games and C64 ROMs are not included. Copy:
 Copy `Fractalust.sh` and the `fractalust/` folder to `/roms/ports/`, or put
 the zip into `ports/PortMaster/autoinstall/` and start PortMaster once.
 
-Earlier versions were called `koronisrift`. To keep the saves, copy
-`koronisrift/conf/` to `fractalust/conf/`, and the game and ROMs as well.
-
 ## Controls
 
 For Koronis Rift. The other games have different ones, shown in the pause menu:

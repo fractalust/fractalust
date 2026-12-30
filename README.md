@@ -336,7 +336,7 @@ They are only heard in a rift, and also while the menu is open there.
 first. SteamVR has to be started from Steam, on NixOS it does not work if the game
 starts it:
 
-    nix run .#with-vice-roms -- --vr --skip-intro ../KORONISR.D64
+    nix run . -- --vr --skip-intro ../KORONISR.D64
 
 The landscape is all around, the cockpit is a flat picture in front of you with
 the 3D view cut out. Straight ahead everything is where the game's own picture has

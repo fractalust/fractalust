@@ -5,8 +5,8 @@
   "items_opt": null,
   "attr": {
     "title": "Fractalust",
-    "desc": "Runs the C64 games Koronis Rift, Rescue on Fractalus! and The Eidolon with new graphics. The games and C64 ROMs are not included.",
-    "inst": "Copy the .d64 or .t64 image of one game into ports/fractalust/ and basic-901226-01.bin, kernal-901227-03.bin, chargen-901225-01.bin into ports/fractalust/roms/, then start the port. Version @version@.",
+    "desc": "Runs the C64 games Koronis Rift, Rescue on Fractalus! and The Eidolon with new graphics. The games are not included; no C64 ROMs are needed.",
+    "inst": "Copy the .d64 or .t64 image of one game into ports/fractalust/, then start the port. Version @version@.",
     "genres": ["action", "adventure"],
     "porter": ["Ingo Ruhnke"],
     "image": {},

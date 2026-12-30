@@ -22,14 +22,9 @@ GAMEDIR="/$directory/ports/fractalust"
 cd "$GAMEDIR" || exit 1
 > "$GAMEDIR/log.txt" && exec > >(tee "$GAMEDIR/log.txt") 2>&1
 
-# The C64 ROMs and the games are not part of the port. Put the ROMs in
-# fractalust/roms/ (or fractalust/) and the .d64 or .t64 of a game in fractalust/.
+# The games are not part of the port. Put the .d64 or .t64 of a game in fractalust/.
+# No C64 ROMs are needed; built-in replacements are used by default.
 # KORONISR.D64 is preferred, otherwise it is the first one found.
-if [ -d "$GAMEDIR/roms" ]; then
-  ROMDIR="$GAMEDIR/roms"
-else
-  ROMDIR="$GAMEDIR"
-fi
 
 DISK="$GAMEDIR/KORONISR.D64"
 if [ ! -f "$DISK" ]; then
@@ -59,5 +54,5 @@ fi
 $GPTOKEYB "fractalust" &
 pm_platform_helper "$GAMEDIR/fractalust"
 export LD_LIBRARY_PATH="$GAMEDIR/libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-./fractalust --fullscreen --rom-dir "$ROMDIR" "$DISK"
+./fractalust --fullscreen "$DISK"
 pm_finish

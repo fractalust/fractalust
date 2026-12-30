@@ -115,14 +115,16 @@ let
     cat > $out/README.txt <<EOF
     Fractalust ${version}
     Runs the C64 games Koronis Rift, Rescue on Fractalus! and The Eidolon
-    with new graphics. The games and the C64 ROMs are not included.
+    with new graphics. The games are not included. No C64 ROMs are needed;
+    built-in replacements are used by default.
 
-    Run from a command prompt with --rom-dir (or set FRACTALUST_ROM_DIR) pointing
-    to a directory containing basic-901226-01.bin, kernal-901227-03.bin and
-    chargen-901225-01.bin, and pass the image of a game, a .d64, .t64 or a .zip
-    with one of these (default: KORONISR.D64 in the current directory):
+    Start fractalust.exe, or pass the image of a game (.d64, .t64 or .zip) on
+    a command prompt (default: KORONISR.D64 in the current directory):
 
-      fractalust.exe --rom-dir roms KORONISR.D64
+      fractalust.exe KORONISR.D64
+
+    Real C64 ROMs from VICE can still be passed with --rom-dir or
+    FRACTALUST_ROM_DIR.
 
     Pass --vr with a running OpenXR runtime (SteamVR, etc.) for headset support.
 

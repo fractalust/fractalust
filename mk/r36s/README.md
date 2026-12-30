@@ -8,13 +8,10 @@ original code runs on an emulated C64; the 3D view is drawn with OpenGL ES 3.0. 
 ArkOS-era (Ubuntu 19.10) userland. SDL3 comes in `libs/` because ArkOS does
 not ship it.
 
-The games and C64 ROMs are not included. Copy:
-
-- the `.d64` or `.t64` image of one game into `fractalust/`. With several,
-  `KORONISR.D64` is preferred, otherwise the first one is used. A `.zip` has to be
-  unpacked
-- `basic-901226-01.bin`, `kernal-901227-03.bin` and `chargen-901225-01.bin`
-  into `fractalust/roms/` (or `fractalust/`)
+The games are not included. No C64 ROMs are needed; built-in replacements are
+used by default. Copy the `.d64` or `.t64` image of one game into `fractalust/`.
+With several, `KORONISR.D64` is preferred, otherwise the first one is used. A
+`.zip` has to be unpacked.
 
 ## Install
 

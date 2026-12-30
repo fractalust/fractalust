@@ -58,7 +58,7 @@
         in {
           default = self.packages.${system}.fractalust;
 
-          # Needs --rom-dir or $FRACTALUST_ROM_DIR
+          # Uses built-in C64 ROM replacements by default (--rom-dir or $FRACTALUST_ROM_DIR override)
           fractalust = pkgs.stdenv.mkDerivation {
             pname = "fractalust";
             inherit version;

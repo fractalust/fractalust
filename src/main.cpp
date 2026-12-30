@@ -34,6 +34,7 @@
 #include "renderer.hpp"
 #include "user_dirs.h"
 #include "vr.hpp"
+#include "startup_report.h"
 
 namespace {
 
@@ -553,6 +554,7 @@ App::App(Options const& opts, Medium medium, Game game, std::filesystem::path co
   } else {
     set_window_vsync();
   }
+  report_video(m_window.get());
 
   // No sound before this point, the boot process runs at full speed
   m_machine.autostart();
@@ -565,6 +567,7 @@ App::App(Options const& opts, Medium medium, Game game, std::filesystem::path co
     SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr));
   if (m_audio) {
     SDL_ResumeAudioStreamDevice(m_audio.get());
+    report_audio(SDL_GetAudioStreamDevice(m_audio.get()));
   } else {
     SDL_Log("No sound: %s", SDL_GetError());
   }
@@ -878,6 +881,7 @@ void App::handle_event(SDL_Event const& event)
     case SDL_EVENT_GAMEPAD_ADDED:
       if (SDL_Gamepad* const pad = SDL_OpenGamepad(event.gdevice.which)) {
         m_gamepads.emplace_back(pad);
+        report_gamepad(pad);
       }
       break;
 
@@ -1116,6 +1120,8 @@ try {
     user_dirs_show(stdout);
     return EXIT_SUCCESS;
   }
+  report_program("fractalust", FRACTALUST_VERSION);
+  user_dirs_show(stderr);
   SDL_SetAppMetadata("Fractalust", FRACTALUST_VERSION, "fractalust");
   check(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD));
   SdlQuit const quit;
